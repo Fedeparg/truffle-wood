@@ -86,3 +86,4 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
 - ✅ Forest remembers you: each picked truffle leaves a small hole (until it regrows). After 15 truffles under a tree, mushrooms sprout there; after 45, wildflowers. Permanent, saved. (Owner: "depends how it's done": judge in play.)
 - ✅ The cart grows with lifetime earnings: cart → cart with crates (40, +10% price) → market stall with bunting and lanterns (150, +25%) → truffle stall with striped awning (500, +50%).
 - ✅ (owner, assumed from Quadrillion Carrots) **Zones with keys**: finishing a zone earns an item that opens the next zone. Next step: zone 2 behind a gate in the hedge. 💡 Key idea: the zone-1 key is bought at the truffle stall tier or earned at N truffles harvested in zone 1.
+- ✅ (owner) **Picked truffles never come back**: gone for good, their hole stays. Truffle placement is seeded so picks persist across saves. (Makes each zone finite, which suits zones + keys.)
