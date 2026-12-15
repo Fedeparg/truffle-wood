@@ -232,7 +232,7 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
 
 ## 22. Chests and collectibles (owner, Dec 15)
 - ✅ (owner) **Chests.** There is an opening animation, and the coins go straight to you with a visible floating "+N" showing what was inside.
-- ✅ (owner) **Collectibles.** Hidden, randomly placed collectibles, unrelated to the chests.
+- ⏸ (owner) **Collectibles:** parked for now ("no tengo ni idea"). Only the chests are being built.
 - My defaults for zone 1:
   - **3 chests,** each with a reason to look:
     1. On top of a big rock ledge reached by jumping across smaller rocks. You need Springy soles, and the double jump makes it easier. Contains 60 coins.
@@ -243,3 +243,18 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
     - A small HUD toast shows "Figurine 3/8".
     - The Stall tab shows the collection.
     - Each one adds +2% to the sell price, so the full set gives +16%.
+
+## 23. Level design: one connected map (owner, Dec 15). Proposal, awaiting OK
+- (owner) The world is **one big connected map**, not separate levels.
+- (owner) It must not look like an infinite world: **natural barriers** close it in and separate the zones.
+- 💡 My proposal: a valley closed in by cliffs and mountains on the far sides, about 3–4× the current area. Zones run in a loop around a central hill, each opened by a natural barrier:
+  1. **Truffle Wood (zone 1)**, the current beech/oak grove. The cart and the starting area are here.
+  2. **Riverside (zone 2)**: across a stream. The bridge is broken; you pay to repair it, which works as the "key". The first pigs are here.
+  3. **Bramble Hollow (zone 3)**: behind a wall of thorny brambles that you clear with a tool upgrade (shears).
+  4. **Misty Pines (zone 4)**: up the hill on a cliff path. You need jump upgrades and a rope ladder.
+- **Edges:**
+  - Steep rock cliffs, a lake shore, and a dense dark treeline with fog.
+  - The edges stay visible from inside, so the space feels bounded but big.
+- **Readable landmarks** for orientation: a big hollow tree, a windmill on the hill, a waterfall.
+- **The current zone 1 map** stays the core of zone 1.
+- **Secrets** (ledges, buried chests) are spread across all zones.
