@@ -45,20 +45,26 @@ pigs[1].position.set(1.25, 0, 0); pigs[1].rotation.y = -0.3;
 pigs.forEach((p) => scene.add(p));
 window.__pigs = pigs; window.__cam = cam; window.__controls = controls;
 
-let state = 'idle';
+let state = 'idle', track = false;
+const mouse = new THREE.Vector2(), ray = new THREE.Raycaster(), target = new THREE.Vector3();
+addEventListener('pointermove', (e) => { mouse.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1); });
 const ui = document.getElementById('ui');
-for (const s of ['idle', 'walk', 'sniff', 'happy']) {
+for (const s of ['idle', 'walk', 'sniff', 'happy', 'surprised', 'sleep']) {
   const b = document.createElement('button'); b.textContent = s;
-  b.onclick = () => { state = s; window.__state = s; [...ui.children].forEach((c) => c.classList.toggle('on', c === b)); };
+  b.onclick = () => { state = s; window.__state = s; [...ui.children].filter((c) => c !== tb).forEach((c) => c.classList.toggle('on', c === b)); };
   if (s === 'idle') b.classList.add('on');
   ui.appendChild(b);
 }
 window.__setState = (s) => { state = s; };
+const tb = document.createElement('button'); tb.textContent = 'look at cursor: off'; tb.style.marginLeft = '12px';
+tb.onclick = () => { track = !track; tb.textContent = 'look at cursor: ' + (track ? 'on' : 'off'); tb.classList.toggle('on', track); };
+ui.appendChild(tb); window.__track = (v) => { track = v; };
 addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); });
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
   const t = clock.getElapsedTime();
-  pigs.forEach((p, i) => animatePig(p, t + i * 0.7, state));
+  if (track) { ray.setFromCamera(mouse, cam); ray.ray.at(cam.position.distanceTo(controls.target) * 0.8, target); }
+  pigs.forEach((p, i) => animatePig(p, t + i * 0.7, track ? { state, lookAt: target } : state));
   controls.update();
   renderer.render(scene, cam);
 });
