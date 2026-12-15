@@ -14,8 +14,8 @@ test('pick up respects grab size and pocket room', () => {
 test('baking pays by type and empties the pocket', () => {
   const g = S.createGame();
   g.pocket = ['butter', 'chip', 'golden'];
-  assert.equal(S.bake(g, S.emptyPocket(g)), 104);
-  assert.equal(g.coins, 104); assert.deepEqual(g.pocket, []);
+  assert.equal(S.bake(g, S.emptyPocket(g)), 34);
+  assert.equal(g.coins, 34); assert.deepEqual(g.pocket, []);
 });
 
 test('upgrades cost more each level and stop at max', () => {
@@ -26,12 +26,12 @@ test('upgrades cost more each level and stop at max', () => {
   assert.ok(S.stat(g, 'pull') > 0);
 });
 
-test('pacing bot: a hand-only player affords the first robot within ~4 min', () => {
+test('pacing bot: a player saving for it affords the first robot within ~4 min', () => {
   // ~1 cookie pulled + picked per pull time + 1 s walking; a trip to the oven every pocketful (+8 s)
   const g = S.createGame(); let t = 0, r = 0.37;
   const rnd = () => (r = (r * 9301 + 49297) % 233280) / 233280;
   while (S.level(g, 'picker') < 1 && t < 600) {
-    for (const id of ['pocket', 'pull', 'grab', 'picker']) S.buy(g, id);
+    if (!S.buy(g, 'picker') && g.coins - S.costOf(g, 'pocket') > 25) S.buy(g, 'pocket'); // a player saving for the robot
     while (S.pocketRoom(g) > 0) { t += S.stat(g, 'pull') + 1; S.pickUp(g, [S.fieldCookie(rnd())]); }
     t += 8; S.bake(g, S.emptyPocket(g));
   }

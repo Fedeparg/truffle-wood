@@ -237,6 +237,7 @@ const keys = new Set();
 
 // ---------- robots ----------
 const robots = [];
+const ROBOT_PULL_S = 2.5; // robots pull buried cookies slower than your hands
 function makeRobot() {
   const g = new THREE.Group();
   const body = outline(new THREE.Mesh(new THREE.CapsuleGeometry(0.32, 0.3, 6, 14), toon(0x9fd6c8)), 1.05); body.position.y = 0.55;
@@ -247,7 +248,7 @@ function makeRobot() {
   const basket = outline(new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.16, 0.18, 12, 1, true), toon(0xc49a5a, { side: THREE.DoubleSide })), 1.04); basket.position.set(0, 0.62, -0.32);
   body.castShadow = true; g.add(body, eye, shine, ant, bulb, basket);
   g.position.set(OVEN.x - 2 + Math.random() * 2, 0, OVEN.z + 2); scene.add(g);
-  return { g, carry: [], target: null, cap: 4, speed: 3.2, bob: Math.random() * 6 };
+  return { g, carry: [], target: null, dig: null, digT: 0, think: 0, cap: 4, speed: 3.2, bob: Math.random() * 6 };
 }
 function syncRobots() { while (robots.length < S.stat(G, 'picker')) robots.push(makeRobot()); }
 syncRobots();
@@ -332,7 +333,7 @@ function rayHit(p, radius) { // distance along the view ray, or Infinity
 function aimed() {
   let best = null, bt = Infinity;
   for (const c of loose) { if (c.claimed) continue; const t = rayHit(c.body.translation(), 0.42); if (t < bt) { bt = t; best = { kind: 'loose', c }; } }
-  for (const b of buried) { if (!b.alive) continue; const t = rayHit({ x: b.x, y: 0.15, z: b.z }, 0.45); if (t < bt) { bt = t; best = { kind: 'buried', b }; } }
+  for (const b of buried) { if (!b.alive || b.claimed) continue; const t = rayHit({ x: b.x, y: 0.15, z: b.z }, 0.45); if (t < bt) { bt = t; best = { kind: 'buried', b }; } }
   return best;
 }
 const nearOven = () => Math.hypot(eye.x - ovenMouth.x, eye.z - ovenMouth.z) < 3;
@@ -416,7 +417,7 @@ function frame(now) {
       const b = a.b; b.alive = false; placeBuried(b); G.stats.pulled++;
       spawnLoose(b.type, new THREE.Vector3(b.x, 0.35, b.z), { x: (Math.random() - 0.5) * 2, y: 4 + Math.random() * 2, z: (Math.random() - 0.5) * 2 });
       sfx.pop(); pullTarget = null; pullT = 0;
-      if (b.type === 'golden') toast('A golden cookie! Worth 100 coins in the oven.');
+      if (b.type === 'golden') toast('A golden cookie! Worth 30 coins in the oven.');
     }
   } else {
     if (pullTarget) placeBuried(pullTarget); pullTarget = null; pullT = 0; $('pull').style.display = 'none';
@@ -426,26 +427,44 @@ function frame(now) {
   if (nearOven() && G.pocket.length) prompt = `E: bake ${G.pocket.length} cookies (+${S.valueOf(G.pocket)} 🪙)`;
 
   syncRobots();
-  // robots: find a loose cookie, pick it up, bake when full or nothing left
+  // robots: go for the nearest loose cookie; if there are none, pull the nearest buried one
+  // themselves (slower than the player); bake when the basket is full or there's nothing left.
   for (const r of robots) {
-    r.bob += dt * 8;
-    let goal = null;
-    if (r.carry.length >= r.cap || (r.carry.length && !loose.some((c) => !c.claimed || c.claimed === r))) goal = ovenMouth;
-    else {
-      if (!r.target || !loose.includes(r.target)) {
-        r.target = null; let bd = Infinity;
-        for (const c of loose) { if (c.claimed) continue; const p = c.body.translation(); if (p.y > 0.6) continue; const d = Math.hypot(p.x - r.g.position.x, p.z - r.g.position.z); if (d < bd) { bd = d; r.target = c; } }
-        if (r.target) r.target.claimed = r;
+    r.bob += dt * 8; r.think -= dt;
+    const unclaimed = (c) => !c.claimed || c.claimed === r;
+    const here = r.g.position;
+    const dist = (x, z) => Math.hypot(x - here.x, z - here.z);
+    const release = () => { if (r.target) r.target.claimed = null; if (r.dig) r.dig.claimed = null; r.target = r.dig = null; r.digT = 0; };
+    if (r.target && !loose.includes(r.target)) r.target = null;
+    if (r.dig && !r.dig.alive) { r.dig = null; r.digT = 0; }
+    // re-think a few times a second so it always heads for the closest job
+    if (r.carry.length < r.cap && r.think <= 0) {
+      r.think = 0.4;
+      let best = null, bd = Infinity;
+      for (const c of loose) { if (!unclaimed(c)) continue; const p = c.body.translation(); if (p.y > 0.6) continue; const d = dist(p.x, p.z); if (d < bd) { bd = d; best = c; } }
+      if (best && best !== r.target) { release(); r.target = best; best.claimed = r; }
+      if (!best && !r.dig) {
+        let bb = null, bbd = Infinity;
+        for (const k of buried) { if (!k.alive || k.claimed) continue; const d = dist(k.x, k.z); if (d < bbd) { bbd = d; bb = k; } }
+        if (bb) { release(); r.dig = bb; bb.claimed = r; r.digT = 0; }
       }
-      if (r.target) { const p = r.target.body.translation(); goal = new THREE.Vector3(p.x, 0, p.z); }
     }
+    let goal = null;
+    if (r.carry.length >= r.cap || (r.carry.length && !r.target && !r.dig)) goal = ovenMouth;
+    else if (r.target) { const p = r.target.body.translation(); goal = { x: p.x, z: p.z }; }
+    else if (r.dig) goal = { x: r.dig.x, z: r.dig.z };
     if (!goal) { r.g.position.y = Math.abs(Math.sin(r.bob * 0.3)) * 0.05; continue; }
-    const dx = goal.x - r.g.position.x, dz = goal.z - r.g.position.z, d = Math.hypot(dx, dz);
+    const dx = goal.x - here.x, dz = goal.z - here.z, d = Math.hypot(dx, dz);
     r.g.rotation.y = Math.atan2(dx, dz);
-    const reach = goal === ovenMouth ? 1.8 : 0.45;
-    if (d > reach) { const s = Math.min(d, r.speed * dt); r.g.position.x += (dx / d) * s; r.g.position.z += (dz / d) * s; r.g.position.y = Math.abs(Math.sin(r.bob)) * 0.08; }
+    const reach = goal === ovenMouth ? 1.8 : 0.5;
+    if (d > reach) { const st = Math.min(d, r.speed * dt); here.x += (dx / d) * st; here.z += (dz / d) * st; here.y = Math.abs(Math.sin(r.bob)) * 0.08; }
     else if (goal === ovenMouth) { const v = S.bake(G, r.carry); r.carry = []; pop(`+${v}`, ovenMouth.clone().setY(2.2), '#bff5e6'); beep(880, 880, 0.06, 'square', 0.03); }
-    else { r.carry.push(r.target.type); removeLoose(r.target); r.target = null; }
+    else if (r.target) { r.carry.push(r.target.type); removeLoose(r.target); r.target = null; r.think = 0; }
+    else if (r.dig) { // robot pulling: 2.5 s, wiggles the cookie, then it goes straight in the basket
+      r.digT += dt; here.y = Math.abs(Math.sin(r.bob * 2)) * 0.12;
+      placeBuried(r.dig, Math.sin(G.time * 40) * 0.1);
+      if (r.digT >= ROBOT_PULL_S) { const k = r.dig; k.alive = false; k.claimed = null; placeBuried(k); G.stats.pulled++; r.carry.push(k.type); r.dig = null; r.digT = 0; r.think = 0; beep(400, 800, 0.08, 'sine', 0.04); }
+    }
   }
 
   // HUD

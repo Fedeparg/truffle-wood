@@ -5,7 +5,7 @@ export const COOKIES = {
   chip: { name: 'Chocolate chip', coins: 3, color: 0xf0c27a },
   double: { name: 'Double chocolate', coins: 8, color: 0x5a3422 },
   sandwich: { name: 'Sandwich cookie', coins: 20, color: 0x2b1d18 },
-  golden: { name: 'Golden cookie', coins: 100, color: 0xf2c94c },
+  golden: { name: 'Golden cookie', coins: 30, color: 0xf2c94c },
 };
 
 // Each upgrade: cost = base * growth^level, value(level) is what it gives.
@@ -16,7 +16,7 @@ export const UPGRADES = {
     value: (l) => [6, 12, 20, 32, 50, 75, 110, 160, 230][l] },
   pull: { name: 'Strong wrists', desc: 'Pull cookies out of the dough faster', base: 12, growth: 1.8, max: 6,
     value: (l) => 0.7 * Math.pow(0.68, l) }, // seconds of holding per cookie
-  picker: { name: 'Picker robot', desc: 'A little robot that picks up loose cookies and bakes them', base: 60, growth: 1.6, max: 8,
+  picker: { name: 'Picker robot', desc: 'Picks up loose cookies (or slowly pulls its own) and bakes them', base: 40, growth: 1.6, max: 8,
     value: (l) => l }, // number of robots
 };
 
@@ -59,4 +59,4 @@ export function bake(g, types) {
 export function emptyPocket(g) { const t = g.pocket; g.pocket = []; return t; }
 
 /** Weighted pick of a cookie type for field 1. rnd in [0,1). */
-export function fieldCookie(rnd) { return rnd < 0.82 ? 'butter' : rnd < 0.995 ? 'chip' : 'golden'; }
+export function fieldCookie(rnd) { return rnd < 0.82 ? 'butter' : rnd < 0.997 ? 'chip' : 'golden'; }
