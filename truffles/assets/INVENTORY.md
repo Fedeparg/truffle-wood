@@ -221,16 +221,18 @@ Mushroom, bridge, basket, machete/knife, true pebbles, dedicated black pig, and 
 
 ## custom (made in-house in Blender, CC0)
 
-Built by `assets-src/custom/build_custom.py` (sources: `assets-src/custom/custom_props.blend`). Y-up, metres, origin at base centre, flat colours. `COL_*` nodes are box colliders (hide them in the renderer). Machete: handle bottom at origin, blade points +Y, curves toward -Z.
+Built by `assets-src/custom/build_custom.py` (re-run it inside Blender to regenerate; sources `assets-src/custom/custom_props.blend`). Stays low-poly (owner decision); a high-detail attempt is kept unused as `build_custom_v2_highdetail_unused.py`. Y-up, metres, origin at base centre, flat colours. `COL_*` nodes are box colliders (hide them in the renderer). Machete: handle bottom at origin, blade points +Y, curves toward +Z.
 
 | File | What | Tris | Size |
 |---|---|---|---|
-| custom/Mushroom_Cep.glb | Brown cep, ~0.2 m cap | 128 | 7 KB |
+| custom/Mushroom_Cep.glb | Brown cep | 128 | 7 KB |
 | custom/Mushroom_Toadstool.glb | Red cap, white spots | 380 | 24 KB |
-| custom/Mushroom_Group.glb | Cluster of 6 small tan mushrooms | 768 | 35 KB |
+| custom/Mushroom_Group.glb | Cluster of 6 small mushrooms | 768 | 35 KB |
 | custom/Truffle_Black.glb | Lumpy dark truffle, ~8 cm | 80 | 7 KB |
 | custom/Truffle_White.glb | White truffle variant | 80 | 7 KB |
-| custom/Bridge_Plank.glb | 12 x 2.5 m plank bridge, rope rails, deck top at 0.6 m; COL_deck, COL_rail_L/R | 1248 | 72 KB |
-| custom/Bridge_Plank_Broken.glb | Same, 3 m gap, 2 planks hanging; COL_deck_A/B, COL_rail_*_A/B | 1064 | 66 KB |
-| custom/Pannier_Baskets.glb | Pair of open wicker baskets (centres at +-0.4 m) with leather saddle strap at 0.5 m | 916 | 52 KB |
-| custom/Machete.glb | Wooden handle, curved steel blade, ~0.6 m | 169 | 12 KB |
+| custom/Bridge_Plank.glb | 12 x 2.5 m plank bridge, rope rails, deck top 0.6 m; COL_deck, COL_rail_L/R | 1248 | 72 KB |
+| custom/Bridge_Plank_Broken.glb | Same with a 3 m gap, hanging planks; COL_deck_A/B, COL_rail_*_A/B | 1064 | 66 KB |
+| custom/Machete.glb | Wooden handle, curved blade | 169 | 12 KB |
+| custom/Pannier_Baskets.glb | Pair of wicker baskets + leather strap with buckle, fitted to the **game pig** | 960 | 54 KB |
+
+**Pannier fit (game pig, `pig-bjs.js` kind `pink`):** modelled in the pig's root space at scale 1 (body ellipsoid centre y 0.676, semi-axes x 0.62 / y 0.55 / z 0.72, head toward +Z). Origin = strap top centre: place it at **(0, 1.256, -0.12)** in the pig root space (parent it to `root`; the game's 0.55 pig scale then applies automatically). Baskets sit at x +-0.77, y 0.70 to 1.02, inner wall touching the flank, tops leaning out 0.12 rad; the strap follows the back, 0.03 above the surface. Same x/z as `PANNIER` in `pig-anims.js` (0.78, 0.9, -0.12).
