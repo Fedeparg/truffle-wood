@@ -56,6 +56,14 @@ A cat arrives every so often, sits on the scarf and unravels it until you walk o
 - "Wrap the whole world" is in doubt: moving around a whole planet in first/third person isn't practical.
 - Current candidate: wrap ever-bigger things in the valley, with a gag finale. To decide after playing v2.
 
+## Art direction (approved sketch: `src/sketch/`)
+- **Cel shading** (3-band toon ramp) + **dark ink outlines** (inverted hull), so it reads like a drawing, not solid 3D.
+- **Round, soft shapes**, not hard low poly: smooth spheres and blobs, enough segments that silhouettes look round.
+- **Miniature-diorama blur** (tilt-shift) on, **no pixel look**.
+- Warm, soft palette; inspired by cosy hiking games but our own.
+- **Grannies must be instantly distinguishable from the gameplay camera** (far and above): different silhouettes, body shapes, heights, colours and props, not small details.
+- **Continuity:** the game can start inside the cottage, so the cottage must be a real place with an interior (living room, armchair, spinning wheel, fireplace…) in the same style, and walking out the door leads straight into the valley.
+
 ## Scale and tech
 - Three.js + Vite. Toon shading, fixed palette, all models from primitives. Aim for **more detail** than v1 (faces, clothing folds, wool tufts, props).
 - World: a small valley map (cottage, meadow, village bits). World units = metres. The scarf is drawn as a bounded polyline laid along her path.
