@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite --port 5173 --strictPort",
     "build": "vite build",
-    "test": "node --test src/sim/*.test.js cookies/*.test.js"
+    "test": "node --test src/sim/*.test.js cookies/*.test.js truffles/*.test.js"
   },
   "dependencies": {
     "@babylonjs/core": "^9.40.0",
