@@ -11,6 +11,7 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { HorizontalTiltShiftShader } from 'three/addons/shaders/HorizontalTiltShiftShader.js';
 import { VerticalTiltShiftShader } from 'three/addons/shaders/VerticalTiltShiftShader.js';
 import { VignetteShader } from 'three/addons/shaders/VignetteShader.js';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const C = {
   sky: 0xf6d6b0, skyTop: 0x9cc7d8, grass: 0x8fbf6a, grass2: 0x77a85a, grassLight: 0xb4d77e,
@@ -26,8 +27,7 @@ renderer.setSize(innerWidth, innerHeight);
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
+renderer.toneMapping = THREE.NoToneMapping;
 document.body.appendChild(renderer.domElement);
 
 const scene = new THREE.Scene();
@@ -35,7 +35,7 @@ scene.fog = new THREE.Fog(C.sky, 70, 140);
 
 // sky: vertical gradient dome
 {
-  const g = new THREE.SphereGeometry(200, 24, 12);
+  const g = new THREE.SphereGeometry(200, 20, 14);
   const m = new THREE.ShaderMaterial({
     side: THREE.BackSide, depthWrite: false, fog: false,
     uniforms: { top: { value: new THREE.Color(C.skyTop) }, bottom: { value: new THREE.Color(C.sky) } },
@@ -55,8 +55,9 @@ controls.autoRotateSpeed = 0.35;
 controls.maxPolarAngle = 1.25;
 
 // soft warm key + cool fill
-scene.add(new THREE.HemisphereLight(0xfff1dc, 0x7a8f6a, 1.4));
-const sun = new THREE.DirectionalLight(0xffe2b8, 2.4);
+const hemi = new THREE.HemisphereLight(0xfff1dc, 0x9aa88a, 1.2);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xffe7c4, 2.2);
 sun.position.set(-14, 22, 10);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
@@ -66,20 +67,34 @@ sun.shadow.radius = 4;
 scene.add(sun);
 
 // ---------- helpers ----------
+const ramp = (() => {
+  const t = new THREE.DataTexture(new Uint8Array([95, 95, 95, 255, 185, 185, 185, 255, 255, 255, 255, 255]), 3, 1);
+  t.minFilter = t.magFilter = THREE.NearestFilter;
+  t.needsUpdate = true;
+  return t;
+})();
+const style = { cel: true };
 const mats = new Map();
-const mat = (color, flat = true) => {
-  const key = color + ':' + flat;
-  if (!mats.has(key)) mats.set(key, new THREE.MeshLambertMaterial({ color, flatShading: flat }));
-  return mats.get(key);
+const allMats = [];
+const makeMat = (opts) => {
+  const m = style.cel ? new THREE.MeshToonMaterial({ ...opts, gradientMap: ramp }) : new THREE.MeshLambertMaterial(opts);
+  allMats.push({ m, opts });
+  return m;
+};
+const mat = (color) => {
+  if (!mats.has(color)) mats.set(color, makeMat({ color }));
+  return mats.get(color);
 };
 const jitter = (geo, amt) => {
+  geo = geo.index ? geo : mergeVertices(geo, 1e-4);
+  amt *= 0.6;
   const p = geo.attributes.position;
   for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) + (Math.random() - 0.5) * amt, p.getY(i) + (Math.random() - 0.5) * amt, p.getZ(i) + (Math.random() - 0.5) * amt);
   geo.computeVertexNormals();
   return geo;
 };
 const add = (parent, geo, color, x = 0, y = 0, z = 0, opts = {}) => {
-  const m = new THREE.Mesh(geo, opts.mat || mat(color, opts.flat !== false));
+  const m = new THREE.Mesh(geo, opts.mat || mat(color));
   m.position.set(x, y, z);
   if (opts.rot) m.rotation.set(...opts.rot);
   if (opts.scale) m.scale.set(...opts.scale);
@@ -114,7 +129,8 @@ const heightAt = (x, z) => {
       pos.push(x, y, z);
       // winding dirt path from the cottage door to the meadow gate
       const onPath = Math.abs(z - (2.2 + Math.sin(x * 0.35) * 1.4)) < 0.75 && x > -6 && x < 9;
-      const c = onPath ? cPath : cGrass[(r * 7 + s * 3) % 3].clone().lerp(new THREE.Color(0xd8e8a0), Math.max(0, y - 2) * 0.08);
+      const n = 0.5 + 0.5 * Math.sin(x * 0.45 + Math.sin(z * 0.3) * 2) * Math.cos(z * 0.4 - x * 0.1);
+      const c = onPath ? cPath : cGrass[1].clone().lerp(cGrass[2], n * 0.8).lerp(new THREE.Color(0xd8e8a0), Math.max(0, y - 2) * 0.08);
       col.push(c.r, c.g, c.b);
     }
   }
@@ -127,7 +143,8 @@ const heightAt = (x, z) => {
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   g.setIndex(idx);
   g.computeVertexNormals();
-  const ground = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true }));
+  const ground = new THREE.Mesh(g, makeMat({ vertexColors: true }));
+  ground.userData.noInk = true;
   ground.receiveShadow = true;
   scene.add(ground);
 
@@ -136,14 +153,14 @@ const heightAt = (x, z) => {
   let y = 0;
   layers.forEach(([c, h], i) => {
     const lg = jitter(new THREE.CylinderGeometry(R - i * 0.9, R - (i + 1) * 0.9 - 0.4, h, 40, 1, true), 0.18);
-    add(scene, lg, c, 0, y - h / 2 - 0.12, 0, { shadow: false, mat: new THREE.MeshLambertMaterial({ color: c, flatShading: true, side: THREE.DoubleSide }) });
+    add(scene, lg, c, 0, y - h / 2 - 0.12, 0, { shadow: false, mat: makeMat({ color: c, side: THREE.DoubleSide }) }).userData.noInk = true;
     y -= h;
   });
   { const cap = new THREE.Mesh(new THREE.CircleGeometry(0.6, 12), mat(C.grass)); cap.rotation.x = -Math.PI / 2; cap.position.y = heightAt(0, 0) + 0.01; cap.receiveShadow = true; scene.add(cap); }
   // little hanging rocks under the base
   for (let i = 0; i < 7; i++) {
     const a = Math.random() * Math.PI * 2, r = 4 + Math.random() * 7;
-    add(scene, jitter(new THREE.IcosahedronGeometry(0.8 + Math.random() * 1.2, 0), 0.3), C.rock, Math.cos(a) * r, -4.6 - Math.random() * 1.2, Math.sin(a) * r);
+    add(scene, jitter(new THREE.IcosahedronGeometry(0.8 + Math.random() * 1.2, 3), 0.3), C.rock, Math.cos(a) * r, -4.6 - Math.random() * 1.2, Math.sin(a) * r);
   }
 }
 const place = (obj, x, z, rot = 0) => { obj.position.set(x, heightAt(x, z), z); obj.rotation.y = rot; scene.add(obj); return obj; };
@@ -151,16 +168,16 @@ const place = (obj, x, z, rot = 0) => { obj.position.set(x, heightAt(x, z), z); 
 // ---------- props ----------
 function tree(scale = 1) {
   const g = new THREE.Group();
-  add(g, new THREE.CylinderGeometry(0.16, 0.24, 1.4, 6), C.trunk, 0, 0.7, 0);
+  add(g, new THREE.CylinderGeometry(0.16, 0.24, 1.4, 16), C.trunk, 0, 0.7, 0);
   const blobs = [[0, 1.9, 0, 1.0], [0.55, 1.6, 0.2, 0.7], [-0.5, 1.7, -0.2, 0.75], [0.1, 2.5, -0.1, 0.7]];
-  blobs.forEach(([x, y, z, r], i) => add(g, jitter(new THREE.IcosahedronGeometry(r, 1), 0.12), i % 2 ? C.leaf2 : C.leaf, x, y, z));
+  blobs.forEach(([x, y, z, r], i) => add(g, jitter(new THREE.IcosahedronGeometry(r, 3), 0.12), i % 2 ? C.leaf2 : C.leaf, x, y, z));
   g.scale.setScalar(scale);
   return g;
 }
 function pine(scale = 1) {
   const g = new THREE.Group();
-  add(g, new THREE.CylinderGeometry(0.12, 0.18, 0.8, 6), C.trunk, 0, 0.4, 0);
-  [[1.1, 1.3, 1.1], [0.85, 1.1, 1.8], [0.55, 0.9, 2.45]].forEach(([r, h, y]) => add(g, jitter(new THREE.ConeGeometry(r, h, 7), 0.06), C.pine, 0, y, 0));
+  add(g, new THREE.CylinderGeometry(0.12, 0.18, 0.8, 16), C.trunk, 0, 0.4, 0);
+  [[1.1, 1.3, 1.1], [0.85, 1.1, 1.8], [0.55, 0.9, 2.45]].forEach(([r, h, y]) => add(g, jitter(new THREE.ConeGeometry(r, h, 18), 0.06), C.pine, 0, y, 0));
   g.scale.setScalar(scale);
   return g;
 }
@@ -185,14 +202,14 @@ function cottage() {
   add(g, new THREE.BoxGeometry(0.72, 0.16, 0.72), 0x8f5644, 1.3, 4.45, -0.6);
   // door + windows with frames and flower boxes
   add(g, new THREE.BoxGeometry(0.9, 1.5, 0.12), C.woodLight, -0.7, 1.1, 1.63);
-  add(g, new THREE.SphereGeometry(0.06, 6, 4), C.scarfB, -0.38, 1.1, 1.71);
+  add(g, new THREE.SphereGeometry(0.06, 20, 14), C.scarfB, -0.38, 1.1, 1.71);
   for (const x of [0.95]) {
     add(g, new THREE.BoxGeometry(1.0, 0.85, 0.08), C.window, x, 1.75, 1.63, { mat: new THREE.MeshBasicMaterial({ color: C.window }) });
     add(g, new THREE.BoxGeometry(1.12, 0.1, 0.14), C.wood, x, 2.2, 1.66);
     add(g, new THREE.BoxGeometry(1.12, 0.1, 0.14), C.wood, x, 1.3, 1.66);
     add(g, new THREE.BoxGeometry(0.08, 0.85, 0.12), C.wood, x, 1.75, 1.67);
     add(g, new THREE.BoxGeometry(1.1, 0.22, 0.3), C.wood, x, 1.18, 1.8);
-    for (let i = 0; i < 5; i++) add(g, new THREE.IcosahedronGeometry(0.1, 0), [C.flowerA, C.flowerB, C.flowerC][i % 3], x - 0.4 + i * 0.2, 1.36, 1.82);
+    for (let i = 0; i < 5; i++) add(g, new THREE.IcosahedronGeometry(0.1, 3), [C.flowerA, C.flowerB, C.flowerC][i % 3], x - 0.4 + i * 0.2, 1.36, 1.82);
   }
   return g;
 }
@@ -204,28 +221,32 @@ function fence(len, posts = Math.round(len / 1.2)) {
 }
 function sheep(sheared = false) {
   const g = new THREE.Group();
-  for (const [x, z] of [[-0.25, -0.15], [0.25, -0.15], [-0.25, 0.15], [0.25, 0.15]]) add(g, new THREE.CylinderGeometry(0.06, 0.06, 0.35, 5), C.sheepFace, x, 0.18, z);
-  if (sheared) add(g, new THREE.SphereGeometry(0.38, 8, 6), 0xf4c6c0, 0, 0.55, 0, { scale: [1.25, 0.8, 0.85] });
-  else for (let i = 0; i < 9; i++) add(g, new THREE.IcosahedronGeometry(0.26, 0), C.wool, (i % 3 - 1) * 0.26, 0.55 + (i % 2) * 0.12, (Math.floor(i / 3) - 1) * 0.18);
-  add(g, new THREE.BoxGeometry(0.26, 0.3, 0.26), C.sheepFace, 0.55, 0.62, 0);
+  for (const [x, z] of [[-0.25, -0.15], [0.25, -0.15], [-0.25, 0.15], [0.25, 0.15]]) add(g, new THREE.CylinderGeometry(0.06, 0.06, 0.35, 16), C.sheepFace, x, 0.18, z);
+  if (sheared) add(g, new THREE.SphereGeometry(0.38, 20, 14), 0xf4c6c0, 0, 0.55, 0, { scale: [1.25, 0.8, 0.85] });
+  else {
+    add(g, new THREE.SphereGeometry(0.42, 24, 18), C.wool, 0, 0.58, 0, { scale: [1.2, 0.9, 0.95] });
+    for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; add(g, new THREE.SphereGeometry(0.2, 16, 12), C.wool, Math.cos(a) * 0.4, 0.66 + (i % 2) * 0.1, Math.sin(a) * 0.3); }
+    add(g, new THREE.SphereGeometry(0.22, 16, 12), C.wool, 0, 0.92, 0);
+  }
+  add(g, new THREE.SphereGeometry(0.17, 18, 14), C.sheepFace, 0.55, 0.66, 0, { scale: [1.15, 1, 0.9] });
   for (const z of [-0.16, 0.16]) add(g, new THREE.BoxGeometry(0.06, 0.08, 0.16), C.sheepFace, 0.52, 0.72, z, { rot: [z * 2, 0, 0] });
-  for (const z of [-0.07, 0.07]) add(g, new THREE.SphereGeometry(0.035, 6, 4), 0xffffff, 0.69, 0.68, z, { flat: false });
+  for (const z of [-0.07, 0.07]) add(g, new THREE.SphereGeometry(0.035, 20, 14), 0xffffff, 0.7, 0.7, z);
   return g;
 }
 function grandma() {
   const g = new THREE.Group();
-  add(g, new THREE.CylinderGeometry(0.3, 0.46, 0.9, 8), C.dress, 0, 0.5, 0);
-  add(g, new THREE.CylinderGeometry(0.31, 0.4, 0.65, 8, 1, false, -0.9, 1.8), C.apron, 0, 0.45, 0.02);
-  add(g, new THREE.SphereGeometry(0.3, 10, 8), C.dress, 0, 0.98, 0, { scale: [1, 0.8, 1] });
-  add(g, new THREE.SphereGeometry(0.24, 12, 10), C.skin, 0, 1.28, 0.02, { flat: false });
+  add(g, new THREE.CylinderGeometry(0.3, 0.46, 0.9, 16), C.dress, 0, 0.5, 0);
+  add(g, new THREE.CylinderGeometry(0.31, 0.4, 0.65, 20, 1, false, -0.9, 1.8), C.apron, 0, 0.45, 0.02);
+  add(g, new THREE.SphereGeometry(0.3, 20, 14), C.dress, 0, 0.98, 0, { scale: [1, 0.8, 1] });
+  add(g, new THREE.SphereGeometry(0.24, 20, 14), C.skin, 0, 1.28, 0.02, { flat: false });
   add(g, new THREE.SphereGeometry(0.25, 12, 10, 0, Math.PI * 2, 0, 1.4), C.hair, 0, 1.31, -0.02, { flat: false });
-  add(g, new THREE.SphereGeometry(0.12, 10, 8), C.hair, 0, 1.5, -0.14, { flat: false });
+  add(g, new THREE.SphereGeometry(0.12, 20, 14), C.hair, 0, 1.5, -0.14, { flat: false });
   for (const x of [-0.08, 0.08]) {
     add(g, new THREE.TorusGeometry(0.055, 0.012, 6, 14), 0x3d3346, x, 1.3, 0.24);
-    add(g, new THREE.SphereGeometry(0.022, 6, 4), 0x3d3346, x, 1.3, 0.23);
-    add(g, new THREE.SphereGeometry(0.045, 6, 4), 0xf29a9a, x * 1.9, 1.22, 0.19, { flat: false });
+    add(g, new THREE.SphereGeometry(0.022, 20, 14), 0x3d3346, x, 1.3, 0.23);
+    add(g, new THREE.SphereGeometry(0.045, 20, 14), 0xf29a9a, x * 1.9, 1.22, 0.19, { flat: false });
   }
-  for (const x of [-0.11, 0.11]) add(g, new THREE.CylinderGeometry(0.02, 0.02, 0.5, 5), 0xd9d2c4, x, 0.92, 0.35, { rot: [0.9, 0, x * 3] });
+  for (const x of [-0.11, 0.11]) add(g, new THREE.CylinderGeometry(0.02, 0.02, 0.5, 16), 0xd9d2c4, x, 0.92, 0.35, { rot: [0.9, 0, x * 3] });
   for (const x of [-0.13, 0.13]) add(g, new THREE.BoxGeometry(0.16, 0.09, 0.26), 0x5a4a3f, x, 0.05, 0.05);
   return g;
 }
@@ -247,8 +268,9 @@ function scarfRibbon(points, width = 0.3) {
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
   g.setIndex(idx);
   g.computeVertexNormals();
-  const m = new THREE.Mesh(g, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
+  const m = new THREE.Mesh(g, makeMat({ vertexColors: true, side: THREE.DoubleSide }));
   m.receiveShadow = true;
+  m.userData.noInk = true;
   return m;
 }
 
@@ -258,10 +280,10 @@ place(fence(7), 2, -2.2);
 place(fence(7), 2, 5.2);
 const f3 = place(fence(7.4), 9, -2.2, -Math.PI / 2);
 const gnome = new THREE.Group();
-add(gnome, new THREE.CylinderGeometry(0.14, 0.2, 0.35, 6), 0x4f7fc0, 0, 0.18, 0);
-add(gnome, new THREE.SphereGeometry(0.12, 8, 6), C.skin, 0, 0.44, 0, { flat: false });
-add(gnome, new THREE.ConeGeometry(0.15, 0.35, 6), C.roof, 0, 0.68, 0);
-add(gnome, new THREE.ConeGeometry(0.11, 0.2, 6), 0xffffff, 0, 0.36, 0.06, { rot: [Math.PI, 0, 0] });
+add(gnome, new THREE.CylinderGeometry(0.14, 0.2, 0.35, 16), 0x4f7fc0, 0, 0.18, 0);
+add(gnome, new THREE.SphereGeometry(0.12, 20, 14), C.skin, 0, 0.44, 0, { flat: false });
+add(gnome, new THREE.ConeGeometry(0.15, 0.35, 18), C.roof, 0, 0.68, 0);
+add(gnome, new THREE.ConeGeometry(0.11, 0.2, 18), 0xffffff, 0, 0.36, 0.06, { rot: [Math.PI, 0, 0] });
 place(gnome, -1.9, 2.4);
 
 const sheepList = [[3.5, 0, 0.3, false], [5.6, 2.2, -1.2, false], [7.2, -0.6, 2.5, true], [4.6, 3.8, 0.9, false]];
@@ -291,19 +313,19 @@ for (let i = 0; i < 18; i++) {
   const x = rnd(-13, 13), z = rnd(-13, 13);
   if (Math.hypot(x, z) > 14) continue;
   const b = new THREE.Group();
-  add(b, jitter(new THREE.IcosahedronGeometry(rnd(0.3, 0.6), 0), 0.1), i % 2 ? C.leaf2 : C.grass2, 0, 0.25, 0);
+  add(b, jitter(new THREE.IcosahedronGeometry(rnd(0.3, 0.6), 3), 0.1), i % 2 ? C.leaf2 : C.grass2, 0, 0.25, 0);
   place(b, x, z);
 }
 for (let i = 0; i < 10; i++) {
   const x = rnd(-14, 14), z = rnd(-14, 14);
   if (Math.hypot(x, z) > 14) continue;
   const b = new THREE.Group();
-  add(b, jitter(new THREE.DodecahedronGeometry(rnd(0.25, 0.7), 0), 0.15), C.rock, 0, 0.15, 0);
+  add(b, jitter(new THREE.IcosahedronGeometry(rnd(0.25, 0.7), 2), 0.15), C.rock, 0, 0.15, 0);
   place(b, x, z);
 }
 {
   const petals = [C.flowerA, C.flowerB, C.flowerC, 0xffffff];
-  const geo = new THREE.IcosahedronGeometry(0.07, 0);
+  const geo = new THREE.IcosahedronGeometry(0.07, 3);
   for (const color of petals) {
     const im = new THREE.InstancedMesh(geo, mat(color), 60);
     const m4 = new THREE.Matrix4();
@@ -318,7 +340,7 @@ for (let i = 0; i < 10; i++) {
 }
 // pond
 {
-  const w = new THREE.Mesh(new THREE.CircleGeometry(1.8, 14), new THREE.MeshLambertMaterial({ color: C.water, transparent: true, opacity: 0.85 }));
+  const w = new THREE.Mesh(new THREE.CircleGeometry(1.8, 40), new THREE.MeshLambertMaterial({ color: C.water, transparent: true, opacity: 0.85 }));
   w.rotation.x = -Math.PI / 2;
   w.position.set(-6.5, heightAt(-6.5, 6.5) + 0.05, 6.5);
   scene.add(w);
@@ -326,11 +348,39 @@ for (let i = 0; i < 10; i++) {
 // chimney smoke puffs
 const smoke = [];
 for (let i = 0; i < 5; i++) {
-  const s = new THREE.Mesh(new THREE.IcosahedronGeometry(0.3, 0), new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.8, flatShading: true }));
+  const s = new THREE.Mesh(new THREE.IcosahedronGeometry(0.3, 3), new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.8 }));
   scene.add(s);
   smoke.push({ s, t: i / 5 });
 }
 const chimney = new THREE.Vector3();
+
+// ---------- ink outlines: inverted hull with smoothed normals ----------
+const inkMat = new THREE.MeshBasicMaterial({ color: 0x3b2c2c, side: THREE.BackSide, fog: true });
+inkMat.onBeforeCompile = (sh) => {
+  sh.uniforms.ink = { value: 0.035 };
+  inkMat.userData.shader = sh;
+  sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', 'vec3 transformed = position + normal * ink;').replace('void main() {', 'uniform float ink;\nattribute vec3 normal2;\nvoid main() {');
+};
+const inked = [];
+scene.traverse((o) => {
+  if (!o.isMesh || o.isInstancedMesh || o.userData.noInk || o.material.isShaderMaterial || o.material.transparent) return;
+  inked.push(o);
+});
+const hullCache = new Map();
+for (const o of inked) {
+  let hg = hullCache.get(o.geometry);
+  if (!hg) {
+    hg = o.geometry.clone();
+    for (const k of Object.keys(hg.attributes)) if (k !== 'position') hg.deleteAttribute(k);
+    hg = mergeVertices(hg, 1e-3);
+    hg.computeVertexNormals();
+    hullCache.set(o.geometry, hg);
+  }
+  const hull = new THREE.Mesh(hg, inkMat);
+  hull.castShadow = false;
+  hull.userData.isHull = true;
+  o.add(hull);
+}
 
 // ---------- post-processing ----------
 const composer = new EffectComposer(renderer);
@@ -348,24 +398,38 @@ composer.addPass(vblur);
 composer.addPass(vignette);
 composer.addPass(new OutputPass());
 
-const state = { pixel: true, tilt: true, rotate: true };
+const state = { cel: true, ink: true, tilt: true, pixel: false, rotate: true };
 function applyState() {
   plainPass.enabled = !state.pixel;
   pixelPass.enabled = state.pixel;
   hblur.enabled = vblur.enabled = state.tilt;
   controls.autoRotate = state.rotate;
+  for (const o of inked) o.children.forEach((c) => { if (c.userData.isHull) c.visible = state.ink; });
+  if (style.cel !== state.cel) {
+    style.cel = state.cel;
+    const swap = new Map();
+    scene.traverse((o) => {
+      if (!o.isMesh || o.userData.isHull || !(o.material.isMeshToonMaterial || o.material.isMeshLambertMaterial)) return;
+      if (!swap.has(o.material)) {
+        const p = o.material;
+        const opts = { color: p.color, vertexColors: p.vertexColors, side: p.side, transparent: p.transparent, opacity: p.opacity };
+        swap.set(p, state.cel ? new THREE.MeshToonMaterial({ ...opts, gradientMap: ramp }) : new THREE.MeshLambertMaterial({ ...opts, flatShading: true }));
+      }
+      o.material = swap.get(o.material);
+    });
+  }
 }
 function setTilt() {
   const w = innerWidth, h = innerHeight;
-  hblur.uniforms.h.value = 2.2 / w;
-  vblur.uniforms.v.value = 2.2 / h;
-  hblur.uniforms.r.value = vblur.uniforms.r.value = 0.52;
+  hblur.uniforms.h.value = 1.6 / w;
+  vblur.uniforms.v.value = 1.6 / h;
+  hblur.uniforms.r.value = vblur.uniforms.r.value = 0.5;
 }
 setTilt();
 applyState();
 
 const ui = document.getElementById('ui');
-for (const [key, label] of [['pixel', 'Pixel look'], ['tilt', 'Miniature blur'], ['rotate', 'Auto-rotate']]) {
+for (const [key, label] of [['cel', 'Cel shading'], ['ink', 'Ink outlines'], ['tilt', 'Miniature blur'], ['pixel', 'Pixel look'], ['rotate', 'Auto-rotate']]) {
   const b = document.createElement('button');
   b.textContent = label;
   const sync = () => b.classList.toggle('on', state[key]);
