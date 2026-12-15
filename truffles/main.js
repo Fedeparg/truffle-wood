@@ -144,9 +144,9 @@ const underTree = (x, z) => trees.some(t => (t.position.x - x) ** 2 + (t.positio
 const VARIANTS = 6, tMat = new THREE.MeshToonMaterial({ gradientMap: ramp, vertexColors: true });
 const tGeos = Array.from({ length: VARIANTS }, (_, i) => (() => { const g = makeTruffleGeometry(i + 1, 5).toNonIndexed(); g.computeVertexNormals(); return g; })());
 const truffleSpots = [];
-for (const [x, z] of spots) for (let i = 0; i < 28; i++) { const a = Math.random() * 6.28, r = 0.7 + Math.pow(Math.random(), 0.8) * 3.2; truffleSpots.push([x + Math.cos(a) * r, z + Math.sin(a) * r]); }
-for (let i = 0; i < 14; i++) truffleSpots.push([(Math.random() - 0.5) * 3, 3 + Math.random() * 2.5]);
-const T = truffleSpots.map(([x, z], n) => ({ x, z, v: n % VARIANTS, i: Math.floor(n / VARIANTS), s: 0.08 * (0.85 + Math.random() * 0.35), rot: new THREE.Euler(Math.random(), Math.random() * 6.28, Math.random()), alive: true, kind: 'black', regrow: 0 }));
+spots.forEach(([x, z], k) => { for (let i = 0; i < 28; i++) { const a = Math.random() * 6.28, r = 0.7 + Math.pow(Math.random(), 0.8) * 3.2; truffleSpots.push([x + Math.cos(a) * r, z + Math.sin(a) * r, k]); } });
+for (let i = 0; i < 14; i++) truffleSpots.push([(Math.random() - 0.5) * 3, 3 + Math.random() * 2.5, -1]);
+const T = truffleSpots.map(([x, z, tree], n) => ({ x, z, tree, n, v: n % VARIANTS, i: Math.floor(n / VARIANTS), s: 0.08 * (0.85 + Math.random() * 0.35), rot: new THREE.Euler(Math.random(), Math.random() * 6.28, Math.random()), alive: true, kind: 'black', regrow: 0 }));
 const counts = Array(VARIANTS).fill(0); T.forEach(t => counts[t.v]++);
 const glowMat = new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false, transparent: true, opacity: 0.85, fog: false, toneMapped: false });
 const tIM = [], tInk = [], tGlow = [];
@@ -179,7 +179,7 @@ scene.add(dirt);
   grass.instanceMatrix.needsUpdate = true; }
 
 // ---------- the buyer's cart in the clearing ----------
-const CART = new THREE.Vector3(3, 0, 13.5);
+const CART = new THREE.Vector3(3, 0, 13.5); let cartGroup;
 { const g = new THREE.Group(), wood = toon({ color: 0x9a6a3e }), dark = toon({ color: 0x5c3d24 }), cloth = toon({ color: 0xd9503a });
   const add = (geo, mat, x, y, z, ry = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.y = ry; m.castShadow = m.receiveShadow = true; g.add(m); return m; };
   add(new THREE.BoxGeometry(2.2, 0.15, 1.3), wood, 0, 0.75, 0);
@@ -193,7 +193,7 @@ const CART = new THREE.Vector3(3, 0, 13.5);
   x.fillStyle = '#5c3d24'; x.font = 'bold 62px Georgia'; x.textAlign = 'center'; x.fillText('Truffles bought', 256, 82); x.font = 'italic 34px Georgia'; x.fillText('press E to sell', 256, 132);
   const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
   const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.5), new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide })); sign.position.set(0, 2.45, 0); g.add(sign);
-  g.position.copy(CART); g.rotation.y = 0.4; g.lookAt(0, 0, 8); scene.add(g); }
+  g.position.copy(CART); g.rotation.y = 0.4; g.lookAt(0, 0, 8); scene.add(g); cartGroup = g; }
 
 // ---------- leaves: curled cards on the ground that kick up as you walk, plus some falling ----------
 const curled = (() => { const g = new THREE.PlaneGeometry(0.16, 0.16, 4, 4); const p = g.attributes.position;
@@ -236,6 +236,46 @@ function updateLeaves(dt, t, feet, speed) {
   leaves.instanceMatrix.needsUpdate = true;
 }
 
+// ---------- forest memory: holes where you dug, mushrooms/flowers under trees you've harvested ----------
+const holeGeo = new THREE.CircleGeometry(0.075, 12); holeGeo.rotateX(-Math.PI / 2);
+const moundGeo = new THREE.TorusGeometry(0.085, 0.025, 5, 14); moundGeo.rotateX(Math.PI / 2); moundGeo.scale(1, 0.5, 1);
+const holes = new THREE.InstancedMesh(holeGeo, toon({ color: 0x4a3020 }), T.length), mounds = new THREE.InstancedMesh(moundGeo, toon({ color: 0x6a4a30 }), T.length);
+holes.receiveShadow = mounds.receiveShadow = true; scene.add(holes, mounds);
+function drawHole(t, on) { o.position.set(t.x, on ? 0.008 : -1, t.z); o.rotation.set(0, t.rot.y, 0); o.scale.setScalar(on ? 1 : 0); o.updateMatrix(); holes.setMatrixAt(t.n, o.matrix); o.position.y = on ? 0.012 : -1; o.updateMatrix(); mounds.setMatrixAt(t.n, o.matrix); holes.instanceMatrix.needsUpdate = mounds.instanceMatrix.needsUpdate = true; }
+T.forEach(t => drawHole(t, false));
+function mushroom(x, z, s, red) { const g = new THREE.Group();
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, 0.12, 8), toon({ color: 0xf2e6cf })); stem.position.y = 0.06; g.add(stem);
+  const cap = new THREE.Mesh(new THREE.SphereGeometry(0.075, 14, 8, 0, 6.29, 0, 1.6), toon({ color: red ? 0xc8402a : 0x9a6a42 })); cap.position.y = 0.12; cap.scale.y = 0.7; g.add(cap);
+  if (red) for (let k = 0; k < 5; k++) { const d = new THREE.Mesh(new THREE.SphereGeometry(0.012, 6, 4), toon({ color: 0xfff6e8 })); const a = k * 1.3; d.position.set(Math.cos(a) * 0.05, 0.155, Math.sin(a) * 0.05); g.add(d); }
+  g.position.set(x, 0, z); g.scale.setScalar(s); g.rotation.set((Math.random() - 0.5) * 0.3, Math.random() * 6, (Math.random() - 0.5) * 0.3); g.traverse(m => m.castShadow = true); return g; }
+function flower(x, z, col) { const g = new THREE.Group(); const st = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.22, 4), toon({ color: 0x5a7a2a })); st.position.y = 0.11; g.add(st);
+  for (let k = 0; k < 5; k++) { const p = new THREE.Mesh(new THREE.SphereGeometry(0.022, 6, 4), toon({ color: col })); const a = k * 1.256; p.position.set(Math.cos(a) * 0.025, 0.22, Math.sin(a) * 0.025); p.scale.y = 0.4; g.add(p); }
+  const c = new THREE.Mesh(new THREE.SphereGeometry(0.015, 6, 4), toon({ color: 0xffd040 })); c.position.y = 0.225; g.add(c); g.position.set(x, 0, z); return g; }
+const DECOR_AT = [15, 45]; // truffles harvested under a tree -> mushrooms, then wildflowers
+const growing = [];
+function decorate(k, level, animate) { const [x, z] = spots[k];
+  const add = m => { scene.add(m); if (animate) { m.userData.target = m.scale.x; m.scale.setScalar(0.001); growing.push(m); } };
+  if (level === 1) for (let i = 0; i < 6; i++) { const a = Math.random() * 6.28, r = 1 + Math.random() * 2.5; add(mushroom(x + Math.cos(a) * r, z + Math.sin(a) * r, 0.8 + Math.random() * 0.9, i % 3 === 0)); }
+  if (level === 2) for (let i = 0; i < 22; i++) { const a = Math.random() * 6.28, r = 1.2 + Math.random() * 3; add(flower(x + Math.cos(a) * r, z + Math.sin(a) * r, [0xf2f0ff, 0xc9a0e8, 0xf0c040, 0xf28a8a][i % 4])); } }
+
+// ---------- the stall grows with your sales ----------
+const stallParts = [];
+function buildStall(tier) {
+  const g = new THREE.Group();
+  if (tier >= 1) for (let k = 0; k < 3; k++) { const c = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.35, 0.4), toon({ color: 0xb07a46 })); c.position.set(1.5 + (k % 2) * 0.6, 0.175 + (k === 2 ? 0.35 : 0), -0.2 + (k === 2 ? 0.1 : 0)); c.castShadow = true; g.add(c);
+    for (let j = 0; j < 5; j++) { const tr = new THREE.Mesh(tGeos[j % VARIANTS], tMat); tr.scale.setScalar(0.06); tr.position.set(c.position.x - 0.15 + (j % 3) * 0.15, c.position.y + 0.2, c.position.z - 0.08 + Math.floor(j / 3) * 0.16); g.add(tr); } }
+  if (tier >= 2) { const pts = [], cols = [0xd9503a, 0xf0c040, 0x5a8ad0, 0xf0f0e0];
+    for (let k = 0; k < 9; k++) { const f = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.16, 3), toon({ color: cols[k % 4] })); f.rotation.z = Math.PI; f.position.set(-1.1 + k * 0.27, 2.0 - Math.sin((k / 8) * Math.PI) * 0.15, 0.82); g.add(f); }
+    for (const sx of [-1.1, 1.1]) { const l = new THREE.Mesh(new THREE.SphereGeometry(0.08, 10, 8), new THREE.MeshBasicMaterial({ color: 0xffc860, toneMapped: false })); l.position.set(sx, 1.85, 0.8); g.add(l);
+      const pl = new THREE.PointLight(0xffb050, 2.5, 5, 1.5); pl.position.copy(l.position); g.add(pl); } }
+  if (tier >= 3) { for (let k = 0; k < 7; k++) { const st = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.05, 1.9), toon({ color: k % 2 ? 0xf3ead8 : 0x2f7a4a })); st.position.set(-1.2 + k * 0.4, 2.35, 0.05); st.rotation.x = -0.12; g.add(st); }
+    const t2 = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.8, 0.8), toon({ color: 0x9a6a3e })); t2.position.set(-1.8, 0.4, 0); t2.castShadow = true; g.add(t2); }
+  return g; }
+let shownTier = -1;
+function showStall(tier, announce) { if (tier === shownTier) return; for (const p of stallParts) cartGroup.remove(p); stallParts.length = 0;
+  const g = buildStall(tier); cartGroup.add(g); stallParts.push(g); shownTier = tier;
+  if (announce) { toast(`Your ${S.STALL[tier - 1]?.name.toLowerCase() || 'cart'} became a ${S.STALL[tier].name.toLowerCase()}! Truffles sell for +${Math.round((S.STALL[tier].mult - 1) * 100)}%`); sfx.cleared(); } }
+
 // ---------- game state, save ----------
 const SAVE_KEY = 'truffle-wood-v1';
 if (location.search.includes('reset')) { localStorage.removeItem(SAVE_KEY); history.replaceState(null, '', location.pathname); }
@@ -244,6 +284,8 @@ G.levels = Object.assign(S.createGame().levels, G.levels);
 const save = () => localStorage.setItem(SAVE_KEY, JSON.stringify(G));
 setInterval(save, 10000); addEventListener('beforeunload', save);
 T.forEach(t => { t.kind = S.rollKind(G); drawTruffle(t); });
+G.treeHarvest ||= spots.map(() => 0);
+G.treeHarvest.forEach((n, k) => DECOR_AT.forEach((at, lv) => { if (n >= at) decorate(k, lv + 1, false); }));
 
 // ---------- sound (WebAudio, tiny synth) ----------
 let ac = null; const audio = () => (ac ||= new AudioContext());
@@ -260,7 +302,8 @@ function step(kind) { const a = audio(), t = a.currentTime, src = a.createBuffer
   else if (kind === 'path') { f.type = 'lowpass'; f.frequency.value = 380 + Math.random() * 120; g.gain.setValueAtTime(0.0, t); g.gain.linearRampToValueAtTime(0.11, t + 0.015); g.gain.exponentialRampToValueAtTime(0.001, t + 0.16); }
   else { f.type = 'bandpass'; f.frequency.value = 1700 + Math.random() * 900; f.Q.value = 0.5; g.gain.setValueAtTime(0.0, t); g.gain.linearRampToValueAtTime(0.035, t + 0.07); g.gain.exponentialRampToValueAtTime(0.001, t + 0.28); }
   src.connect(f).connect(g).connect(a.destination); src.start(t); src.stop(t + 0.35); }
-const sfx = { sniff: () => { for (let k = 0; k < 3; k++) { const a = audio(), t = a.currentTime + k * 0.12, src = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain(); src.buffer = noise(a); f.type = 'bandpass'; f.frequency.value = 1200; f.Q.value = 2; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.07, t + 0.04); g.gain.exponentialRampToValueAtTime(0.001, t + 0.1); src.connect(f).connect(g).connect(a.destination); src.start(t); src.stop(t + 0.12); } },
+const sfx = { cleared: () => [523, 659, 784, 1047].forEach((f, i) => blip(f, f * 1.01, 0.22, 'triangle', 0.06, i * 0.08)),
+  sniff: () => { for (let k = 0; k < 3; k++) { const a = audio(), t = a.currentTime + k * 0.12, src = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain(); src.buffer = noise(a); f.type = 'bandpass'; f.frequency.value = 1200; f.Q.value = 2; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.07, t + 0.04); g.gain.exponentialRampToValueAtTime(0.001, t + 0.1); src.connect(f).connect(g).connect(a.destination); src.start(t); src.stop(t + 0.12); } },
   pick: () => { blip(380, 720, 0.09, 'sine', 0.13); blip(120, 60, 0.12, 'triangle', 0.08); },
   special: () => [0, 0.08, 0.16].forEach((d, i) => blip(880 * (1 + i * 0.25), 1320 * (1 + i * 0.25), 0.18, 'sine', 0.08, d)),
   coin: () => { blip(988, 988, 0.08, 'square', 0.04); blip(1319, 1319, 0.2, 'square', 0.04, 0.08); },
@@ -309,7 +352,9 @@ sniffRing.rotation.x = -Math.PI / 2; scene.add(sniffRing);
 const flying = [];
 function tryPick(click) {
   if (!aimed) return; if (S.room(G) <= 0) { if (click) { sfx.nope(); toast('Basket full: sell at the cart (E)'); } return; }
-  const t = aimed; S.pick(G, t.kind); t.alive = false; t.regrow = clock.elapsedTime + 40 + Math.random() * 40; drawTruffle(t);
+  const t = aimed; S.pick(G, t.kind); t.alive = false; t.regrow = clock.elapsedTime + 60 + Math.random() * 60; drawTruffle(t); drawHole(t, true);
+  if (t.tree >= 0) { const n = ++G.treeHarvest[t.tree], lv = DECOR_AT.indexOf(n);
+    if (lv >= 0) { decorate(t.tree, lv + 1, true); sfx.cleared(); toast(lv ? 'Wildflowers bloom where you harvested' : 'Mushrooms sprouted where you harvested'); } }
   const f = new THREE.Mesh(tGeos[t.v], t.kind === 'white' ? new THREE.MeshToonMaterial({ gradientMap: ramp, vertexColors: true, color: 0xffffff, emissive: 0x6a5a30 }) : tMat);
   f.position.set(t.x, t.s * 0.45, t.z); f.scale.setScalar(t.s); f.rotation.copy(t.rot); scene.add(f); flying.push({ m: f, t: 0 });
   if (t.kind === 'white') { sfx.special(); toast('A white truffle! Worth ' + S.TRUFFLES.white.coins + ' coins'); } else sfx.pick();
@@ -318,9 +363,9 @@ function tryPick(click) {
 function trySell() {
   if (player.distanceTo(CART) > 3.6) { if (G.basket.length) toast('Walk to the cart to sell'); return; }
   if (!G.basket.length) { toast('Your basket is empty'); return; }
-  const n = G.basket.length, v = S.sell(G); sfx.coin(); toast(`Sold ${n} truffle${n > 1 ? 's' : ''} for ${v} coin${v > 1 ? 's' : ''}`); hud(); save();
+  const before = S.stallTier(G), n = G.basket.length, v = S.sell(G); sfx.coin(); setTimeout(() => showStall(S.stallTier(G), S.stallTier(G) > before), 900); toast(`Sold ${n} truffle${n > 1 ? 's' : ''} for ${v} coin${v > 1 ? 's' : ''}`); hud(); save();
 }
-hud();
+hud(); showStall(S.stallTier(G), false);
 
 // ---------- post: god rays, soft bloom, vignette, ACES ----------
 const composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType });
@@ -354,7 +399,8 @@ renderer.setAnimationLoop(() => {
     f.m.position.lerp(tmp.copy(cam.position).addScaledVector(ray, 0.4).add(new THREE.Vector3(0, -0.35, 0)), k * 0.35); f.m.position.y += Math.sin(k * Math.PI) * 0.05; f.m.scale.multiplyScalar(1 - dt * 3);
     if (f.t >= 1) { scene.remove(f.m); flying.splice(i, 1); } }
   // regrow: truffles come back (and may roll special)
-  for (const tr of T) if (!tr.alive && t > tr.regrow) { tr.alive = true; tr.kind = S.rollKind(G); drawTruffle(tr); }
+  for (const tr of T) if (!tr.alive && t > tr.regrow) { tr.alive = true; tr.kind = S.rollKind(G); drawTruffle(tr); drawHole(tr, false); }
+  for (let i = growing.length - 1; i >= 0; i--) { const m = growing[i], k = Math.min(m.userData.target, m.scale.x + dt * 1.5 * m.userData.target); m.scale.setScalar(k); if (k >= m.userData.target) growing.splice(i, 1); }
   // sniff pulse: ring expands from you, truffles inside light up, then fade
   sniffCD = Math.max(0, sniffCD - dt);
   { const sp = S.sniff(S.level(G, 'vision')), age = t - sniffAt, R = sp.radius * Math.min(1, age / 0.8), on = age < sp.glow + 0.8;

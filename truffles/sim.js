@@ -34,6 +34,14 @@ export function pick(g, kind) {
   return true;
 }
 export const basketValue = g => g.basket.reduce((s, k) => s + TRUFFLES[k].coins, 0);
+// the buyer's cart grows into a shop as your lifetime earnings rise; each tier pays more per truffle
+export const STALL = [
+  { at: 0, name: 'Cart', mult: 1 },
+  { at: 40, name: 'Cart with crates', mult: 1.1 },
+  { at: 150, name: 'Market stall', mult: 1.25 },
+  { at: 500, name: 'Truffle stall', mult: 1.5 },
+];
+export const stallTier = g => STALL.reduce((t, s, i) => (g.stats.earned >= s.at ? i : t), 0);
 export function sell(g) {
-  const v = basketValue(g); g.coins += v; g.stats.sold += g.basket.length; g.stats.earned += v; g.basket = []; return v;
+  const v = Math.round(basketValue(g) * STALL[stallTier(g)].mult); g.coins += v; g.stats.sold += g.basket.length; g.stats.earned += v; g.basket = []; return v;
 }

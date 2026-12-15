@@ -81,3 +81,8 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
 - ✅ Boundary is a visible bush hedge (was an invisible wall). Tree trunks block you. Jump with Space.
 - ❌ Tried: dense "truffle beds" (packed soil patches you clear for a bonus). Owner rejected: looks like rabbit droppings, too obviously game-y. Reverted.
 - Open: owner wants more volume and the satisfaction of clearing an area / visible progress, but in a natural-looking way.
+
+## 9. Progress you can see (owner, Dec 15)
+- ✅ Forest remembers you: each picked truffle leaves a small hole (until it regrows). After 15 truffles under a tree, mushrooms sprout there; after 45, wildflowers. Permanent, saved. (Owner: "depends how it's done": judge in play.)
+- ✅ The cart grows with lifetime earnings: cart → cart with crates (40, +10% price) → market stall with bunting and lanterns (150, +25%) → truffle stall with striped awning (500, +50%).
+- ✅ (owner, assumed from Quadrillion Carrots) **Zones with keys**: finishing a zone earns an item that opens the next zone. Next step: zone 2 behind a gate in the hedge. 💡 Key idea: the zone-1 key is bought at the truffle stall tier or earned at N truffles harvested in zone 1.

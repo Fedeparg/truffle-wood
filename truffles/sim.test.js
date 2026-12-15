@@ -34,3 +34,9 @@ test('pacing: a clicking player affords hold-to-pick within ~2 minutes', () => {
   }
   assert.ok(t < 120, `took ${t.toFixed(0)} s`);
 });
+
+test('stall grows with lifetime earnings and pays more', () => {
+  const g = S.createGame(); assert.equal(S.stallTier(g), 0);
+  g.stats.earned = 150; assert.equal(S.stallTier(g), 2);
+  for (let i = 0; i < 8; i++) S.pick(g, 'black'); assert.equal(S.sell(g), 10);
+});
