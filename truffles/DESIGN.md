@@ -313,4 +313,4 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
 - (owner) **Language selector** in Settings, so the language can be switched.
   - My default: English + Spanish to start. All UI text goes through `t('key')` with one dictionary file per language.
   - The default follows the browser language. The choice is saved with the settings.
-- (owner) **The title "Truffle Wood" no longer fits**, because the game isn't just a forest any more. New name to be decided (a taste call for the owner).
+- (owner) **The title "Truffle Wood" no longer fits**, because the game isn't just a forest any more. Renaming is parked until the end (owner). Options so far: Truffle Valley, Snout Valley, Truffle Hollow, Hogs & Hollows.
