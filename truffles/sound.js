@@ -32,5 +32,6 @@ export const sfx = {
   special: () => [0, 0.08, 0.16].forEach((d, i) => blip(880 * (1 + i * 0.25), 1320 * (1 + i * 0.25), 0.18, 'sine', 0.08, d)),
   coin: () => { blip(988, 988, 0.08, 'square', 0.04); blip(1319, 1319, 0.2, 'square', 0.04, 0.08); },
   nope: () => blip(220, 160, 0.15, 'triangle', 0.08),
+  hop: () => { blip(300, 520, 0.11, 'sine', 0.07); step('leaves'); }, // double jump: soft rising boing + a rustle
   buy: () => [523, 659, 784].forEach((f, i) => blip(f, f, 0.12, 'triangle', 0.08, i * 0.07)),
 };

@@ -191,3 +191,7 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
     - *Wide blade:* area, digs out every truffle within 0.6 → 2 m at once. It replaces Scoop, which did the same job.
   - **Balance:** rebalance with the bot afterwards, keeping the zone 1 duration.
 - (owner) Pink pigs get dig upgrades too, so they dig out more truffles per unit of time: Strong trotters (faster digging) plus a new **Double dig** (1 → 3 truffles per dig).
+- Built (Dec 15):
+  - Dirt discs fixed with a height order: ground 0, path 0.006, dirt 0.009, hole 0.011, mound 0.015, plus `zOffsetUnits`.
+  - Selling posts: the cart plus the grove stand at (8.3, −24.5) for 150 coins. The stand's striped awning goes up when opened.
+  - Sprint: FOV 60 → 64° and a faster head-bob. The double jump makes a dust-ring puff.

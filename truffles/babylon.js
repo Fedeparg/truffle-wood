@@ -275,8 +275,10 @@ function drawTruffle(t, grow = 1) {
 }
 function flushInstances() { const done = new Set(); for (const [m, k] of dirty) { const id = m.uniqueId + k; if (!done.has(id)) { done.add(id); m.thinInstanceBufferUpdated(k); } } dirty.clear(); }
 const dirtGeo = new THREE.CircleGeometry(0.22, 14); dirtGeo.rotateX(-Math.PI / 2);
-const dirt = toMesh('dirt', dirtGeo); dirt.material = pbr('dirtM', { color: 0x4a3322, wrap: WRAP }); dirt.receiveShadows = true; dirt.alwaysSelectAsActiveMesh = true; dirt.material.zOffset = -2;
-setInstances(dirt, T.map(t => mat4(new THREE.Vector3(t.x, 0.004, t.z), new THREE.Euler(), 1 + Math.random() * 0.3)));
+const dirt = toMesh('dirt', dirtGeo); dirt.material = pbr('dirtM', { color: 0x4a3322, wrap: WRAP }); dirt.receiveShadows = true; dirt.alwaysSelectAsActiveMesh = true; dirt.material.zOffset = -2; dirt.material.zOffsetUnits = -4;
+// ground decal heights: ground 0 < path 0.006 < dirt 0.009 < hole 0.011 < mound 0.015. (The dirt used to sit *below* the path at
+// 0.004 and relied on zOffset alone, which is slope-scaled: it held at grazing angles far away but vanished looking down up close.)
+setInstances(dirt, T.map(t => mat4(new THREE.Vector3(t.x, 0.009, t.z), new THREE.Euler(), 1 + Math.random() * 0.3)));
 
 let grassTotal = 0; // blades are in random order, so lowering thinInstanceCount thins the lawn evenly
 // grass blades, skipping any within 0.3 m of a truffle (keeps them visible) or on the path
@@ -382,9 +384,9 @@ function updateLeaves(dt, t, feet, speed) {
 const holeGeo = new THREE.CircleGeometry(0.075, 12); holeGeo.rotateX(-Math.PI / 2);
 const moundGeo = new THREE.TorusGeometry(0.085, 0.025, 5, 14); moundGeo.rotateX(Math.PI / 2); moundGeo.scale(1, 0.5, 1);
 const holes = toMesh('holes', holeGeo), mounds = toMesh('mounds', moundGeo);
-holes.material = pbr('holeM', { color: 0x4a3020, wrap: WRAP }); holes.material.zOffset = -3; mounds.material = pbr('moundM', { color: 0x6a4a30, wrap: WRAP * 0.6 });
+holes.material = pbr('holeM', { color: 0x4a3020, wrap: WRAP }); holes.material.zOffset = -3; holes.material.zOffsetUnits = -6; mounds.material = pbr('moundM', { color: 0x6a4a30, wrap: WRAP * 0.6 });
 for (const m of [holes, mounds]) { m.receiveShadows = true; m.alwaysSelectAsActiveMesh = true; instBuf(m, 'matrix', new Float32Array(T.length * 16), 16); }
-function drawHole(t, on) { o.position.set(t.x, on ? 0.008 : -1, t.z); o.rotation.set(0, t.rot.y, 0); o.scale.setScalar(on ? 1 : 0); o.updateMatrix(); putM(holes, t.n); o.position.y = on ? 0.012 : -1; o.updateMatrix(); putM(mounds, t.n); }
+function drawHole(t, on) { o.position.set(t.x, on ? 0.011 : -1, t.z); o.rotation.set(0, t.rot.y, 0); o.scale.setScalar(on ? 1 : 0); o.updateMatrix(); putM(holes, t.n); o.position.y = on ? 0.015 : -1; o.updateMatrix(); putM(mounds, t.n); }
 T.forEach(t => drawHole(t, false));
 // decor prototypes (one merged vertex-coloured mesh each), placed as thin instances so a fully grown forest stays cheap
 const colored = (geo, c) => { const g = geo.index ? geo.toNonIndexed() : geo; g.deleteAttribute('uv'); const col = new THREE.Color(c), a = new Float32Array(g.attributes.position.count * 3); for (let i = 0; i < a.length; i += 3) a.set([col.r, col.g, col.b], i); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; };
@@ -462,7 +464,7 @@ const ui = createHud({ G, S, save, sfx });
 const $ = ui.$;
 
 // ---------- controls: pointer lock look, WASD, click to pick, E sell, B shop, F truffle sense ----------
-const player = new THREE.Vector3(0, 0, 8); let yaw = 0, pitch = 0.05; const keys = {}; let mouseDown = false, pickCD = 0, sniffAt = -99, sniffCD = 0; const vy = { y: 0, v: 0 };
+const player = new THREE.Vector3(0, 0, 8); let yaw = 0, pitch = 0.05; const keys = {}; let mouseDown = false, pickCD = 0, sniffAt = -99, sniffCD = 0; const vy = { y: 0, v: 0 }; let fovNow = 60;
 const doSniff = () => { sniffAt = time; };
 addEventListener('keydown', e => { keys[e.code] = true;
   if (e.code === 'KeyB') ui.openShop(!ui.shopOpen());
@@ -472,9 +474,14 @@ addEventListener('keydown', e => { keys[e.code] = true;
   if (e.code === 'KeyF') { if (!S.stat(G, 'vision')) ui.toast('Buy "Truffle sense" in the shop (B) to sniff out truffles');
     else if (sniffCD > 0) ui.toast(`Your nose needs ${Math.ceil(sniffCD)} s to recover`);
     else { doSniff(); sniffCD = S.sniff(G).cooldown; sfx.sniff(); } }
-  if (e.code === 'Space' && vy.y <= 0) vy.v = 5.2;
-  if (e.code === 'KeyE' && !pigE()) trySell(); });
+  if (e.code === 'Space' && !e.repeat) jump();
+  if (e.code === 'KeyE' && !postE() && !pigE()) trySell(); });
 addEventListener('keyup', e => keys[e.code] = false);
+// Boots upgrades (sim.js): jump height in metres -> launch speed for gravity 16; one extra hop in mid-air with doubleJump
+const GRAV = 16; let airHops = 0;
+function jump() { const v = Math.sqrt(2 * GRAV * S.stat(G, 'jump'));
+  if (vy.y <= 0) { vy.v = v; airHops = 0; return; }
+  if (S.stat(G, 'doubleJump') && airHops < 1) { airHops++; vy.v = v * 0.85; dustPuff(player.x, vy.y + 0.05, player.z); if (audioStarted()) sfx.hop(); } }
 canvas.addEventListener('mousedown', e => { audio(); startMusic(); if (document.pointerLockElement !== canvas) { canvas.requestPointerLock(); return; } if (e.button === 0) { mouseDown = true; tryPick(true); } });
 addEventListener('mouseup', () => mouseDown = false);
 $('start').addEventListener('click', () => { audio(); startMusic(); canvas.requestPointerLock(); });
@@ -522,7 +529,7 @@ function unearth(t, extraLuck = 0) {
     if (lv >= 0) { decorate(t.tree, lv + 1, true); sfx.cleared(); ui.toast(lv ? 'Wildflowers bloom where you harvested' : 'Mushrooms sprouted where you harvested'); } }
 }
 function trySell() {
-  if (player.distanceTo(CART) > 3.6) { if (G.basket.length) ui.toast('Walk to the cart to sell'); return; }
+  if (!atPost()) { if (G.basket.length) ui.toast("Walk to the cart or an open buyer's post to sell"); return; }
   if (!G.basket.length && !heldCrate) { ui.toast('Your basket is empty'); return; }
   const before = S.stallTier(G), c = sellHeldCrate(), n = G.basket.length + (c.n || 0), v = (G.basket.length ? S.sell(G) : 0) + (c.v || 0); sfx.coin(); duckMusic(); setTimeout(() => showStall(S.stallTier(G), S.stallTier(G) > before), 900); ui.toast(`Sold ${n} truffle${n > 1 ? 's' : ''} for ${v} coin${v > 1 ? 's' : ''}`); ui.hud(); save();
 }
@@ -667,7 +674,36 @@ const PIG_BASE = {
 };
 const PIG_SCALE = 0.55, SLOTS = 12; // SLOTS: lumps a basket/crate can show (a bigger basketCap still works, the pile just stops growing)
 const PIG_PITCH = { pink: 1.15, potbelly: 0.8 }, HAULER_DOZE = 20, CARRY_SLOW = 0.85;
-const SELL_SPOT = new THREE.Vector3(CART.x - 1.7, 0, CART.z - 1.6); // where haulers unload, in front of the cart
+
+// ---------- selling posts: the cart plus buyer's stands you open with coins (owner idea). Data-driven; open ones saved in G.posts.
+// The stall-tier bonus stays global (lifetime earnings). Haulers deliver to the nearest open post.
+// { id, zone, x, z, ry (stand faces +z rotated by ry), cost (coins; 0 = open from the start), cart? }
+const SELL_POSTS = [
+  { id: 'cart', zone: 1, x: CART.x, z: CART.z, cost: 0, cart: true, spot: [CART.x - 1.7, CART.z - 1.6] }, // spot: where haulers unload
+  { id: 'grove-stand', zone: 1, x: 8.3, z: -24.5, ry: -Math.PI / 2, cost: 150 }];                      // beside the path, deep in the grove
+G.posts ||= ['cart'];
+const posts = SELL_POSTS.filter(sp => sp.zone <= (G.zone || 1)).map(sp => {
+  const post = { ...sp, open: G.posts.includes(sp.id) };
+  if (!sp.cart) { const f = [Math.sin(sp.ry), Math.cos(sp.ry)]; post.spot = [sp.x + f[0] * 1.5, sp.z + f[1] * 1.5];
+    // small wooden buyer's stand: counter, posts, a crate of truffles; the striped awning goes up when you open it
+    const base = new THREE.Group(), awn = new THREE.Group(), wood = lam(0x9a6a3e), dark = lam(0x5c3d24);
+    const add = (g, geo, mat, x, y, z, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.z = rz; g.add(m); return m; };
+    add(base, new THREE.BoxGeometry(1.6, 0.9, 0.6), wood, 0, 0.45, 0); add(base, new THREE.BoxGeometry(1.75, 0.06, 0.72), dark, 0, 0.93, 0.02);
+    for (const sx of [-1, 1]) add(base, new THREE.BoxGeometry(0.08, 2.0, 0.08), dark, sx * 0.8, 1.0, -0.25);
+    for (let i = 0; i < 3; i++) { const tr = new THREE.Mesh(tGeos[i], lam(0x4a3020)); tr.scale.setScalar(0.08); tr.position.set(-0.3 + i * 0.25, 1.0, 0.1); base.add(tr); }
+    for (let k = 0; k < 6; k++) add(awn, new THREE.BoxGeometry(0.3, 0.04, 0.9), lam(k % 2 ? 0xf0e6d0 : 0x3f8a4a), -0.75 + k * 0.3, 2.0, 0.15, 0).rotation.x = 0.25;
+    for (const g of [base, awn]) { g.position.set(sp.x, 0, sp.z); g.rotation.y = sp.ry; g.updateMatrixWorld(true); }
+    post.meshes = bakeGroup(base, 'post-' + sp.id); post.awning = bakeGroup(awn, 'postAwn-' + sp.id);
+    post.awning.forEach(m => m.setEnabled(post.open)); }
+  return post; });
+const openPosts = () => posts.filter(q => q.open);
+const nearestPost = (x, z, open = true) => { let b = null, bd = 1e9; for (const q of posts) { if (q.open !== open) continue; const d = Math.hypot(q.x - x, q.z - z); if (d < bd) { bd = d; b = q; } } return b && { post: b, d: bd }; };
+const atPost = () => { const n = nearestPost(player.x, player.z); return n && n.d < 3.6; };
+function postPrompt() { const n = nearestPost(player.x, player.z, false); return n && n.d < 2.8 ? `E: open buyer's post (${n.post.cost} 🪙)` : ''; }
+function postE() { const n = nearestPost(player.x, player.z, false); if (!n || n.d >= 2.8) return false; const q = n.post;
+  if (G.coins < q.cost) { sfx.nope(); ui.toast(`This post opens for ${q.cost} coins (you have ${G.coins})`); return true; }
+  G.coins -= q.cost; q.open = true; G.posts.push(q.id); q.awning.forEach(m => m.setEnabled(true)); refreshShadows();
+  sfx.buy(); ui.toast("Buyer's post open! You can sell your truffles here now"); ui.hud(); save(); return true; }
 
 // ---- crate visuals: geometry baked once at the origin, cloned per crate; contents are a thin-instanced lump mesh
 const crateProto = (() => { const g = new THREE.Group(), wood = lam(0x8a5a32), dark = lam(0x5c3d24);
@@ -744,8 +780,15 @@ fx.forEach(f => { f.sp.color = new B.Color4(1, 1, 1, 0); f.sp.size = 0.01; f.v =
 function burst(star, x, y, z, n) { for (const f of fx) { if (!n) break; if (f.star !== !!star || f.life > 0) continue; n--;
   f.life = f.max = star ? 1.1 : 1.3; f.sp.position.set(x + (Math.random() - 0.5) * 0.2, y, z + (Math.random() - 0.5) * 0.2);
   f.v.set((Math.random() - 0.5) * (star ? 1.6 : 0.3), star ? 1 + Math.random() : 0.5, (Math.random() - 0.5) * (star ? 1.6 : 0.3)); f.sp.angle = Math.random() - 0.5; } }
+// dust/leaf puff at the feet (double jump): a small sprite pool like the hearts
+const dustMgr = new B.SpriteManager('dust', spriteTex(x => { const g = x.createRadialGradient(32, 32, 2, 32, 32, 30); g.addColorStop(0, 'rgba(150,115,75,0.9)'); g.addColorStop(1, 'rgba(150,115,75,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); }), 10, 64, scene);
+dustMgr.fogEnabled = false; dustMgr.disableDepthWrite = true; dustMgr.isPickable = false;
+const dust = [...Array(10)].map(() => ({ sp: new B.Sprite('d', dustMgr), life: 0, v: new B.Vector3() })); dust.forEach(f => { f.sp.color = new B.Color4(1, 1, 1, 0); f.sp.size = 0.01; });
+function dustPuff(x, y, z) { dust.forEach((f, i) => { const a = i / dust.length * 6.28; f.life = f.max = 0.55; f.sp.position.set(x + Math.cos(a) * 0.15, y, z + Math.sin(a) * 0.15);
+  f.v.set(Math.cos(a) * 1.4, -0.3, Math.sin(a) * 1.4); f.sp.angle = Math.random() * 6; }); }
 const _fv = new B.Vector3();
-function updateFx(dt) { for (const f of fx) { if (f.life <= 0) continue; f.life -= dt; const a = Math.max(0, f.life / f.max);
+function updateFx(dt) { for (const f of dust) { if (f.life <= 0) continue; f.life -= dt; const a = Math.max(0, f.life / f.max); f.sp.position.addInPlace(f.v.scaleToRef(dt, _fv)); f.v.scaleInPlace(0.9); f.sp.size = 0.25 + (1 - a) * 0.35; f.sp.color.a = a * 0.8; }
+  for (const f of fx) { if (f.life <= 0) continue; f.life -= dt; const a = Math.max(0, f.life / f.max);
   f.sp.position.addInPlace(f.v.scaleToRef(dt, _fv)); if (f.star) f.v.y -= 2.2 * dt; f.sp.size = f.star ? 0.12 + 0.1 * a : 0.16 + (1 - a) * 0.12; f.sp.color.a = Math.min(1, a * 2.5); } }
 
 // voices (pig-sound.js), started lazily after the first user gesture; distance-attenuated and panned by angle to the listener
@@ -862,8 +905,8 @@ function hauler(p, dt) {
       c.claimedBy = null; setHolder(c, p, p.load.length); p.load.push(c); p.target = null; pigSay(p, 'grunt');
       const next = p.load.length < p.crates ? pickCrate(p) : null;
       if (next) { next.claimedBy = p; p.target = next; p.task = 'fetch'; } else p.task = 'tocart'; return; }
-    case 'tocart': if (!pigWalk(p, SELL_SPOT.x, SELL_SPOT.z, 0.4, dt)) return; p.task = 'sell'; p.timer = 0.6; p.anim = 'idle'; return;
-    case 'sell': { face(p, CART.x, CART.z, dt); if ((p.timer -= dt) > 0) return;
+    case 'tocart': p.post ||= nearestPost(p.x, p.z).post; if (!pigWalk(p, p.post.spot[0], p.post.spot[1], 0.4, dt)) return; p.task = 'sell'; p.timer = 0.6; p.anim = 'idle'; return;
+    case 'sell': { face(p, p.post.x, p.post.z, dt); if ((p.timer -= dt) > 0) return; p.post = null;
       const kinds = p.load.flatMap(c => c.data.truffles), before = S.stallTier(G), v = sellTruffles(G, kinds);
       p.load.forEach(removeCrate); p.load = []; rec.sold = (rec.sold || 0) + kinds.length;
       sfx.coin(); duckMusic(); floatCoins(v, p); ui.hud(); if (S.stallTier(G) > before) setTimeout(() => showStall(S.stallTier(G), true), 600); save();
@@ -899,7 +942,7 @@ function updatePigs(dt, t) {
   if (petHeld && nearPig && nearPig.happyT <= 0) petPig();
 }
 const hireCost = () => nearPig?.spot.cost ?? 0;
-const atCart = () => player.distanceTo(CART) < 3.6;
+const atCart = () => atPost(); // any open selling post
 function pigPrompt() {
   const parts = [];
   if (nearPig && !nearPig.hired) parts.push(`E: hire pig (${hireCost()} 🪙)`);
@@ -938,20 +981,22 @@ function frame() {
   const dt = Math.min(engine.getDeltaTime() / 1000, 0.05); time += dt; const t = time;
   fwd.set(-Math.sin(yaw), 0, -Math.cos(yaw)); side.set(-fwd.z, 0, fwd.x);
   mv.set(0, 0, 0).addScaledVector(fwd, (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0)).addScaledVector(side, (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0));
-  REACH = S.stat(G, 'reach'); const speed = mv.lengthSq() ? S.stat(G, 'boots') * (heldCrate ? CARRY_SLOW : 1) : 0; if (speed) { player.addScaledVector(mv.normalize(), speed * dt); if ((stepT -= dt) <= 0 && audioStarted() && vy.y <= 0) { step(onPath(player.x, player.z) ? 'path' : underTree(player.x, player.z) ? 'leaves' : 'grass'); stepT = 0.42; } }
+  REACH = S.stat(G, 'reach'); const sprintV = S.stat(G, 'sprint'), sprinting = sprintV > 1 && (keys.ShiftLeft || keys.ShiftRight) && mv.lengthSq() > 0; const speed = mv.lengthSq() ? S.stat(G, 'boots') * (sprinting ? sprintV : 1) * (heldCrate ? CARRY_SLOW : 1) : 0; if (speed) { player.addScaledVector(mv.normalize(), speed * dt); if ((stepT -= dt) <= 0 && audioStarted() && vy.y <= 0) { step(onPath(player.x, player.z) ? 'path' : underTree(player.x, player.z) ? 'leaves' : 'grass'); stepT = sprinting ? 0.32 : 0.42; } }
   const r = Math.hypot(player.x, player.z); if (r > BOUND) player.multiplyScalar(BOUND / r);
   for (const tr of trees) { const dx = player.x - tr.position.x, dz = player.z - tr.position.z, d = Math.hypot(dx, dz), rr = tr.s * tr.trunkR + 0.3;
     if (d < rr && d > 0) { player.x = tr.position.x + dx / d * rr; player.z = tr.position.z + dz / d * rr; } }
-  vy.v -= 16 * dt; vy.y = Math.max(0, vy.y + vy.v * dt); if (vy.y === 0 && vy.v < 0) { if (vy.v < -3 && audioStarted()) step('grass'); vy.v = 0; }
+  vy.v -= GRAV * dt; vy.y = Math.max(0, vy.y + vy.v * dt); if (vy.y === 0 && vy.v < 0) { if (vy.v < -3 && audioStarted()) step('grass'); vy.v = 0; }
+  for (const q of posts) if (!q.cart) { const dx = player.x - q.x, dz = player.z - q.z, d = Math.hypot(dx, dz); if (d < 1.1 && d > 0) { player.x = q.x + dx / d * 1.1; player.z = q.z + dz / d * 1.1; } }
   if (player.distanceTo(cartCollide) < 1.6) player.add(tmp.copy(player).sub(cartCollide).setY(0).setLength(1.6 - player.distanceTo(cartCollide)));
-  camPos.set(player.x, 1.6 + vy.y + (speed && !vy.y ? Math.sin(t * 9) * 0.03 : 0), player.z);
+  fovNow += ((sprinting ? 64 : 60) - fovNow) * Math.min(1, dt * 8); cam.fov = fovNow * Math.PI / 180; // sprint: FOV +4 deg
+  camPos.set(player.x, 1.6 + vy.y + (speed && !vy.y ? Math.sin(t * (sprinting ? 12 : 9)) * (sprinting ? 0.04 : 0.03) : 0), player.z);
   ray.set(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
   cam.position.set(camPos.x, camPos.y, camPos.z); camTarget.set(camPos.x + ray.x, camPos.y + ray.y, camPos.z + ray.z); cam.setTarget(camTarget);
   sunDisc.position.copyFrom(cam.position).addInPlace(SUN_DIR.scale(180));
   // picking
   aimed = findAim(); marker.isVisible = !!aimed; if (aimed) marker.position.set(aimed.x, 0.02, aimed.z);
   updatePigs(dt, t);
-  ui.setPrompt(aimed ? (S.room(G) > 0 ? (S.stat(G, 'hold') ? 'Click or hold to pick' : 'Click to pick') : 'Basket full') : (pigPrompt() || (atCart() && (G.basket.length || heldCrate) ? 'E: sell ' + (G.basket.length + (heldCrate?.data.truffles.length || 0)) + ' truffles' + (heldCrate ? ' (basket + crate)' : ' (' + S.basketValue(G) + ' coins)') : '')));
+  ui.setPrompt(aimed ? (S.room(G) > 0 ? (S.stat(G, 'hold') ? 'Click or hold to pick' : 'Click to pick') : 'Basket full') : (postPrompt() || pigPrompt() || (atCart() && (G.basket.length || heldCrate) ? 'E: sell ' + (G.basket.length + (heldCrate?.data.truffles.length || 0)) + ' truffles' + (heldCrate ? ' (basket + crate)' : ' (' + S.basketValue(G) + ' coins)') : '')));
   pickCD -= dt; if (mouseDown && S.stat(G, 'hold') && pickCD <= 0) tryPick(false);
   for (let i = flying.length - 1; i >= 0; i--) { const f = flying[i]; f.t += dt * 4; const k = Math.min(f.t, 1);
     const p = tmp.copy(camPos).addScaledVector(ray, 0.4).add(down); f.m.position = B.Vector3.Lerp(f.m.position, new B.Vector3(p.x, p.y, p.z), k * 0.35); f.m.position.y += Math.sin(k * Math.PI) * 0.05; f.m.scaling.scaleInPlace(1 - dt * 3);
@@ -982,7 +1027,7 @@ scene.executeWhenReady(async () => { await Promise.race([csm.forceCompilationAsy
   if (warmStall) { warmStall.ms.forEach(m => m.setEnabled(false)); warmStall.ls.forEach(l => l.dispose()); }
   console.log(`[babylon] shaders ready, first frame at ${performance.now() | 0} ms`); engine.runRenderLoop(frame); });
 addEventListener('resize', () => engine.resize());
-const api = { scene, cam, camera: cam, engine, pipe, rays, csm, player, keys, G, S, T, trees, save,
+const api = { scene, cam, camera: cam, engine, pipe, rays, csm, player, keys, vy, G, S, T, trees, save,
   look: (y, p) => { yaw = y; pitch = p; }, setPos: (x, z) => { player.x = x; player.z = z; },
   pick: () => tryPick(true), pickT: (t) => tryPick(true, typeof t === 'number' ? T[t] : t), sell: trySell, sniff: doSniff, aimed: () => aimed,
   fps: () => engine.getFps(),
@@ -994,5 +1039,5 @@ api.bench = (n = 30) => { const gl = engine._gl, px = new Uint8Array(4); engine.
   for (let i = 0; i < 3; i++) frame(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
   const t0 = performance.now(); for (let i = 0; i < n; i++) frame(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
   const ms = (performance.now() - t0) / n; engine.runRenderLoop(frame); return +ms.toFixed(2); };
-api.B = B; api.music = () => music; api.pigs = pigs; api.hire = () => pigE(); api.crates = crates; api.newCrate = newCrate; api.heldCrate = () => heldCrate; api.pet = () => petPig(); api.nearPig = () => nearPig; api.gfx = gfx; api.setGfx = setGfx; api.gfxMenu = gfxMenu; api.autoState = () => ({ autoLevel, autoLocked, autoLast });
+api.B = B; api.music = () => music; api.pigs = pigs; api.hire = () => pigE(); api.crates = crates; api.posts = posts; api.newCrate = newCrate; api.heldCrate = () => heldCrate; api.pet = () => petPig(); api.nearPig = () => nearPig; api.gfx = gfx; api.setGfx = setGfx; api.gfxMenu = gfxMenu; api.autoState = () => ({ autoLevel, autoLocked, autoLast });
 window.__truffles = window.__babylon = api;
