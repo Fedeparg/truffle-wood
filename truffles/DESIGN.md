@@ -256,18 +256,19 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
     - The Stall tab shows the collection.
     - Each one adds +2% to the sell price, so the full set gives +16%.
 
-## 23. Level design: one connected map (owner, Dec 15). Proposal, awaiting OK
+## 23. Level design: one connected map ✅ (owner, Dec 15)
 - (owner) The world is **one big connected map**, not separate levels.
 - (owner) It must not look like an infinite world: **natural barriers** close it in and separate the zones.
 - (owner) **Size: 10–15× the current circle (radius 33.5 m), maybe more.** That's an area of roughly 35k–55k m², or about 200–250 m across. The final size depends on the performance we reach, so first comes a performance spike with world streaming.
 - 💡 My proposal: a valley closed in by cliffs and mountains on the far sides. Zones run in a loop around a central hill, each opened by a natural barrier:
   1. **Truffle Wood (zone 1)**, the current beech/oak grove. The cart and the starting area are here.
-  2. **Riverside (zone 2)**: across a stream. The bridge is broken; you pay to repair it, which works as the "key". The first pigs are here.
-  3. **Bramble Hollow (zone 3)**: behind a wall of thorny brambles that you clear with a tool upgrade (shears).
-  4. **Misty Pines (zone 4)**: up the hill on a cliff path. You need jump upgrades and a rope ladder.
+  2. **Riverside (zone 2)**: across a stream. The bridge is broken; you pay coins to repair it. That's a permanent world change, not an item. The first pigs are here.
+  3. **Bramble Hollow (zone 3)**: how it unlocks is TBD. (owner) **No single-use items** (no shears, keys you use once, etc.).
+  4. **Misty Pines (zone 4)** ✅ (owner likes that the zones feel different): up the hill on a cliff path, reached with jump upgrades. The rope ladder is dropped (single-use).
 - **Edges:**
   - Steep rock cliffs, a lake shore, and a dense dark treeline with fog.
   - The edges stay visible from inside, so the space feels bounded but big.
 - **Readable landmarks** for orientation: a big hollow tree, a windmill on the hill, a waterfall.
 - **The current zone 1 map** stays the core of zone 1.
 - **Secrets** (ledges, buried chests) are spread across all zones.
+- Next steps: the perf spike sets the real size; then a top-down layout map (`truffles/map-plan.svg`) for the owner to review; then build.
