@@ -149,7 +149,7 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
 
 ## 17. Pig roles and crates as objects ✅ (owner, Dec 15)
 - **Pink pigs dig.**
-  - When hired, they appear wearing a little wicker basket strapped to their back, and it fills visibly as they dig.
+  - When hired, they appear wearing **two little wicker panniers, one on each side** (owner: pigs can't look up, so no back basket and no tossing). They pick each truffle up in their mouth and turn to drop it into a side pannier.
   - (owner) When the basket is full, it becomes a crate **right where the pig is standing**, with no trip home. The pig then keeps digging.
   - **Basket size = crate size**: one variable.
 - **Black pot-bellied pigs haul.**
@@ -208,3 +208,4 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
   - Partial digs are saved in `G.digHP`.
   - The machete is held low on the right of the view and bobs on each chop.
   - The wide blade digs out everything within radius; Scoop is removed.
+- (owner) **Truffle physics:** a dug truffle pops out with a real arc, bounce, roll and spin before it settles, whether you dig it or a pig does. It uses a tiny in-house integrator, not a physics engine.
