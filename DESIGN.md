@@ -130,7 +130,13 @@ A cat arrives every so often, sits on the scarf and unravels it until you walk o
 - "Wrap the whole world" is in doubt: moving around a whole planet in first/third person isn't practical.
 - Current candidate: wrap ever-bigger things in the valley, with a gag finale. To decide after playing v2.
 
-## Art direction (approved sketch: `src/sketch/`)
+## Art direction v3 (owner, Dec 15): towards Zelda Breath of the Wild / Tears of the Kingdom
+Replaces the chunky look below now that the game is first person. Still cel shading, but more painterly and artistic, with **thinner outlines** than the current fat ink hull.
+- Features to aim for (from memory, to verify with references): soft 2-tone shading with gentle gradients, bright rim light, painterly skies and distance haze, stylised wind-swept grass, outlines thin or only on characters.
+- Per rule 2, before changing anything we gather and show real BotW/TotK references.
+- The owner notes it's also cheaper to render (less important in the browser).
+
+## Art direction v2 (superseded; approved sketch: `src/sketch/`)
 - **Cel shading** (3-band toon ramp) + **dark ink outlines** (inverted hull), so it reads like a drawing, not solid 3D.
 - **Round, soft shapes**, not hard low poly: smooth spheres and blobs, enough segments that silhouettes look round.
 - **Miniature-diorama blur** (tilt-shift) on, **no pixel look**.
