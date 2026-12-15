@@ -141,3 +141,7 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
 - ✅ Fonts: Fraunces (soft, wonky) for the title, Fredoka for headings and numbers, Nunito for body text. All OFL, via @fontsource.
 - 🔧 Dev only: the controls help line at the bottom and the FPS counter (top-right, next to ⚙). Remove both in the final build.
 - ⚠️ The Low graphics preset loses the charm. Cut invisible costs first, never the identity (sky, god rays, colours, outlines).
+
+## 16. Soundtrack & audio settings (owner, Dec 15)
+- ✅ Basic original soundtrack for the game: autumn sunset, chill, in the spirit of a BotW village theme (no copied melodies). Composed in code (`music.js`, Tone.js): soft FM electric piano, plucked guitar, upright bass, breathy flute, reverb. 2–3 minutes with generative variation so it loops without tiring, plus a quiet nature ambience layer (wind, distant birds).
+- ✅ The settings menu gets an Audio section with Master, Music and Sound effects sliders, saved.
