@@ -16,8 +16,8 @@ test('selling pays and empties the basket', () => {
 
 test('special truffles are near-impossible at first and rise with the nose upgrade', () => {
   const g = S.createGame();
-  assert.ok(S.stat(g, 'nose') <= 0.001);
-  g.levels.nose = 6; assert.ok(S.stat(g, 'nose') >= 0.1);
+  assert.ok(S.stat(g, 'luck') <= 0.001);
+  g.levels.luck = 10; assert.ok(S.stat(g, 'luck') >= 0.1);
 });
 
 test('hold-to-pick is the cheap first upgrade', () => {
@@ -39,4 +39,11 @@ test('stall grows with lifetime earnings and pays more', () => {
   const g = S.createGame(); assert.equal(S.stallTier(g), 0);
   g.stats.earned = 150; assert.equal(S.stallTier(g), 2);
   for (let i = 0; i < 8; i++) S.pick(g, 'black'); assert.equal(S.sell(g), 10);
+});
+
+test('nose upgrades are separate and need truffle sense first', () => {
+  const g = S.createGame(); g.coins = 1000;
+  assert.equal(S.buy(g, 'sniffRadius'), false);
+  S.buy(g, 'vision'); const r0 = S.sniff(g).radius; assert.equal(S.buy(g, 'sniffRadius'), true);
+  assert.ok(S.sniff(g).radius > r0); assert.ok(S.sniff(g).glow > 0 && S.sniff(g).cooldown <= 20);
 });

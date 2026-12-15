@@ -6,8 +6,11 @@ export function createHud({ G, S, save, sfx, onOpenShop }) {
   const hud = () => { $('coins').textContent = G.coins; $('basket').textContent = `${G.basket.length} / ${S.stat(G, 'basket')}`; };
   const toast = msg => { $('toast').textContent = msg; $('toast').style.opacity = 1; toastT = 2.5; };
   const renderShop = () => {
-    $('shop-list').innerHTML = Object.entries(S.UPGRADES).map(([k, u]) => { const m = S.maxed(G, k), c = S.costOf(G, k);
-      return `<button data-k="${k}" ${m || G.coins < c ? 'disabled' : ''}><b>${u.name}</b>${u.max > 1 ? ` <i>lvl ${S.level(G, k)}</i>` : ''}<span>${u.desc}</span><em>${m ? 'Owned' : c + ' coins'}</em></button>`; }).join('');
+    let last = '';
+    $('shop-list').innerHTML = Object.entries(S.UPGRADES).map(([k, u]) => { const m = S.maxed(G, k), c = S.costOf(G, k), lk = S.locked?.(G, k);
+      const head = u.group && u.group !== last ? `<h3 style="margin:12px 0 2px;font-size:15px;letter-spacing:.08em;text-transform:uppercase;opacity:.7">${(last = u.group)}</h3>` : '';
+      const now = u.show ? u.show(u.value(S.level(G, k))) : '', next = u.show && !m ? ' → ' + u.show(u.value(S.level(G, k) + 1)) : '';
+      return head + `<button data-k="${k}" ${m || lk || G.coins < c ? 'disabled' : ''}><b>${u.name}</b>${u.max > 1 ? ` <i>lvl ${S.level(G, k)}/${u.max}</i>` : ''}<span>${lk ? 'Needs ' + S.UPGRADES[u.need].name : u.desc}${now ? ` · ${now}${next}` : ''}</span><em>${m ? 'Owned' : c + ' coins'}</em></button>`; }).join('');
   };
   $('shop-list').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (S.buy(G, b.dataset.k)) { sfx.buy(); save(); renderShop(); hud(); } });
   const shopOpen = () => $('shop').style.display === 'block';

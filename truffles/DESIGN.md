@@ -87,3 +87,21 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
 - ✅ The cart grows with lifetime earnings: cart → cart with crates (40, +10% price) → market stall with bunting and lanterns (150, +25%) → truffle stall with striped awning (500, +50%).
 - ✅ (owner, assumed from Quadrillion Carrots) **Zones with keys**: finishing a zone earns an item that opens the next zone. Next step: zone 2 behind a gate in the hedge. 💡 Key idea: the zone-1 key is bought at the truffle stall tier or earned at N truffles harvested in zone 1.
 - ✅ (owner) **Picked truffles never come back**: gone for good, their hole stays. Truffle placement is seeded so picks persist across saves. (Makes each zone finite, which suits zones + keys.)
+
+## 10. Engine: Babylon.js ✅ (owner, Dec 15)
+- Owner compared both and chose **Babylon** (richer look). `truffles/babylon.html` is now the game; the Three.js version (`truffles/index.html`) is frozen and will be dropped.
+- Owner measured ~30 FPS in their Chrome: performance pass in progress (target 60 on a retina laptop).
+
+## 11. Upgrades: many small, separate ones ✅ (owner)
+- "Only one button for truffle sense" felt thin: every property is its own upgrade with levels, for a stronger sense of progression. Grouped like tools in the shop:
+  - Hands: Steady hands (hold), Quick fingers (pick speed), Long arms (reach), Scoop (pick several at once).
+  - Basket: Bigger basket (capacity, 15 levels).
+  - Boots: Comfy boots (walk speed).
+  - Nose: Truffle sense (unlock F sniff), Wide sniff (radius), Lingering scent (glow time), Fresh nose (cooldown), Keen nose (special truffle chance).
+- Shop shows current → next value for each.
+
+## 12. Pigs in the game ✅ (owner): must go in next
+- Being ported to Babylon (`truffles/pig-bjs.js`). Then: hire pigs as workers that sniff out and dig truffles.
+
+## 13. Big idea under consideration (owner): multiplayer, you ARE a truffle pig
+- Players are truffle pigs looking for truffles and hiring other truffle pigs. Premise change: needs research (free netcode options, effort) before deciding.
