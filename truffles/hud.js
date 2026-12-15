@@ -101,7 +101,9 @@ h2,h3,#shop b,#shop .sc-tab,#shop .sc-cost,#shop .sc-stat .v,.chip b,#coins,#bas
     const b = e.target.closest('.sc-tile[data-k],.sc-buy'); if (b && !b.disabled) { focus = b.dataset.k; tryBuy(b.dataset.k); } });
   shopEl.addEventListener('mouseover', e => { const b = e.target.closest('.sc-tile[data-k]'); if (b && b.dataset.k !== focus) { focus = b.dataset.k; shopEl.querySelectorAll('.sc-tile').forEach(r => r.classList.toggle('f', r === b)); side(); } });
   const shopOpen = () => $('shop').style.display === 'grid';
-  const openShop = on => { $('shop').style.display = on ? 'grid' : 'none'; if (on) { renderShop(); document.exitPointerLock(); onOpenShop?.(); } };
+  const openShop = on => { $('shop').style.display = on ? 'grid' : 'none'; if (on) { renderShop(); document.exitPointerLock(); onOpenShop?.(); } else relock(); };
+  // back to the game: grab the mouse again straight away (the closing key press counts as the user gesture)
+  const relock = () => { const c = document.querySelector('canvas'); if (c && document.pointerLockElement !== c) { const r = c.requestPointerLock(); r?.catch?.(() => {}); } };
   const setPrompt = text => { if ($('prompt').textContent !== text) $('prompt').textContent = text; };
   const tick = dt => { if (toastT > 0 && (toastT -= dt) <= 0) $('toast').style.opacity = 0; };
   return { hud, toast, renderShop, openShop, shopOpen, setPrompt, tick, $ };

@@ -608,7 +608,7 @@ function autoTick(f, span) {
   else if (autoGood < 0) autoGood = 0;
 }
 const gfxOpen = () => $('gfx').style.display === 'block';
-function gfxMenu(on) { $('gfx').style.display = on ? 'block' : 'none'; if (on) { if (ui.shopOpen()) ui.openShop(false); renderGfx(); document.exitPointerLock(); $('start').style.display = 'none'; } else if (!document.pointerLockElement) $('start').style.display = 'flex'; }
+function gfxMenu(on) { $('gfx').style.display = on ? 'block' : 'none'; if (on) { if (ui.shopOpen()) ui.openShop(false); renderGfx(); document.exitPointerLock(); $('start').style.display = 'none'; } else if (!document.pointerLockElement) { const r = canvas.requestPointerLock(); r?.catch?.(() => { $('start').style.display = 'flex'; }); } }
 $('gear').addEventListener('click', e => { e.stopPropagation(); gfxMenu(!gfxOpen()); });
 function renderGfx() {
   const p = $('gfx').querySelector('.presets');
