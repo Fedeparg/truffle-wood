@@ -38,6 +38,9 @@ Each granny takes over one verb; her output is the next one's job (like pull →
 - **Porter granny** (later): carries balls and wool between stations.
 Each kind has its own small upgrades (speed, capacity). Joke idea: grannies go on strike without biscuits.
 
+### Rethink pending (owner, after first playable)
+Going back home to spin and knit breaks the loop. Direction: early on you plan trips (meadow → spin → knit), but as you unlock grannies **production comes to you**: they bring wool to you wherever you are, and even knit along with you, so the team travels with grandma instead of each granny sitting at a fixed station. To design after playtesting the basic build. (Stopgap in the build: a hand spindle lets you spin anywhere at half speed; yarn and knitting are already usable anywhere.)
+
 ## Tools (each changes behaviour, none makes the others redundant)
 - Electric shears (shear faster, several sheep in a row).
 - Pedal spinning wheel (spin while you hold, faster).
