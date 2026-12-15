@@ -68,12 +68,14 @@ function buildPannierGeos() {
   strapGeo = mergeGeometries(sp);
 }
 // panniers on a pig: returns { holder, sides: [{ node, fill, squash }] }; makeFill(parentNode) builds that side's truffle-lump mesh
-export function makePanniers(scene, pigNode, makeFill, shown = true) {
-  if (!pannierGeo) buildPannierGeos();
+// model (optional): a function returning the pannier pair as one mesh in pig root space with its origin at the strap top (the game passes
+// custom/Pannier_Baskets.glb from assets.js); the side nodes then only carry the truffle fills
+export function makePanniers(scene, pigNode, makeFill, shown = true, model = null) {
+  if (!pannierGeo && !model) buildPannierGeos();
   const root = pigNode.metadata.root, holder = new B.TransformNode('basketRoot', scene); holder.parent = root;
-  toonPiece(scene, 'pigStrap', strapGeo, holder);
+  if (model) { const m = model(); m.parent = holder; m.position.set(0, 1.256, -0.12); } else toonPiece(scene, 'pigStrap', strapGeo, holder);
   const sides = [-1, 1].map(sx => { const n = new B.TransformNode('pannier', scene); n.parent = holder; n.position.set(sx * PANNIER.x, PANNIER.y, PANNIER.z); n.rotation.z = sx * 0.1;
-    toonPiece(scene, 'pigPannier', pannierGeo, n); return { node: n, fill: makeFill ? makeFill(n) : null, squash: 0 }; });
+    if (!model) toonPiece(scene, 'pigPannier', pannierGeo, n); return { node: n, fill: makeFill ? makeFill(n) : null, squash: 0 }; });
   holder.scaling.setAll(shown ? 1 : 0); return { holder, sides };
 }
 // truffle-lump placement inside one pannier (slot i), heaped so they peek over the rim

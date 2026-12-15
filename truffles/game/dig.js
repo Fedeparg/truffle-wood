@@ -12,6 +12,7 @@ import { MS, T, drawTruffle, putM, tIM, tInk, tMat, tMatWhite, tpl } from './tru
 import { zoneHP, zoneLive, zoneUnearth } from './zones.js';
 import { DECOR_AT, bakeGroup, buildStall, cartFrame, decorate, drawHole, showStall, shownTier } from './props.js';
 import { G, save, ui } from './save.js';
+import { makeModel } from './assets.js';
 import { REACH, aimed, aimedLoose, camPos, flying, mouseDown, player, ray, tmp } from './input.js';
 Object.defineProperties(st, { pressAim: { get: () => pressAim } });
 Object.defineProperties(st, { trySell: { get: () => trySell } });
@@ -51,12 +52,9 @@ function updateDig(dt) {
 // truffle machete in view (once owned): a narrow steel spade-blade on a wooden grip, low on the right; chops while digging
 const owned = k => S.level(G, k) > 0;
 const macheteNode = new B.TransformNode('macheteView', scene); macheteNode.parent = cam;
-{ const blade = new THREE.BoxGeometry(0.045, 0.006, 0.26); blade.translate(0, 0, -0.2); // forward is -z in camera space (right-handed)
-  const tip = new THREE.ConeGeometry(0.023, 0.06, 4); tip.rotateX(-Math.PI / 2); tip.rotateZ(Math.PI / 4); tip.scale(1, 0.13, 1); tip.translate(0, 0, -0.36);
-  const guard = new THREE.BoxGeometry(0.07, 0.016, 0.016); guard.translate(0, 0, -0.07);
-  const grip = new THREE.CylinderGeometry(0.015, 0.017, 0.13, 8); grip.rotateX(Math.PI / 2); grip.translate(0, 0, 0);
-  const steel = pbr('macheteSteel', { color: 0xa9a69e, rough: 0.5 }), wood = pbr('macheteWood', { color: 0x6b4426 }), brass = pbr('macheteBrass', { color: 0xb08a3a, rough: 0.5 });
-  for (const [g, m] of [[blade, steel], [tip, steel], [guard, brass], [grip, wood]]) { const mesh = toMesh('machete', g); mesh.material = m; mesh.parent = macheteNode; mesh.isPickable = false; mesh.alwaysSelectAsActiveMesh = true; } }
+{ // custom/Machete.glb (assets.js): handle bottom at the origin, blade along +Y -> turned to point forward (-z in camera space), edge curving up
+  const turn = new B.TransformNode('macheteTurn', scene); turn.parent = macheteNode; turn.rotationQuaternion = B.Quaternion.RotationAxis(B.Axis.Z, Math.PI / 2).multiply(B.Quaternion.RotationAxis(B.Axis.X, -Math.PI / 2)); // blade forward, flat side up like the old one turn.position.z = 0.09;
+  const m = makeModel('machete', { parent: turn, scale: 0.75, ink: 0.003 }); for (const x of [m, m.metadata.ink]) x.alwaysSelectAsActiveMesh = true; }
 const MACHETE_REST = new B.Vector3(0.2, -0.2, -0.6), MACHETE_ROT = new B.Vector3(0.35, 0.7, 1.2); macheteNode.scaling.setAll(0.7); // tip up-left, flat of the blade toward you
 function updateMachete(dt, t) { const on = owned('machete'); macheteNode.setEnabled(on); if (!on) return;
   const k = chopKick, c = Math.sin((1 - chopKick) * Math.PI) ; // one quick chop per tap

@@ -1,6 +1,7 @@
 // Truffle Wood: fx.js (split out of babylon.js; see game/main.js for the module order)
 import * as B from '@babylonjs/core';
 import { makePanniers, pannierSlot } from '../pig-anims.js';
+import { makeModel } from './assets.js';
 import { st } from './state.js';
 import { o, scene } from './scene.js';
 import { GY, wx, wz } from './world.js';
@@ -10,7 +11,8 @@ Object.defineProperties(st, { dustPuff: { get: () => dustPuff } });
 
 // ---- digger's panniers + the snout-to-pannier pose live in pig-anims.js (shared with the showcase page)
 const pannierSlots = lumpSlots(i => pannierSlot(i, o));
-const makeBasket = p => makePanniers(scene, p.node, n => lumpMesh('pannierFill', pannierSlots, n), p.hired);
+const makeBasket = p => makePanniers(scene, p.node, n => lumpMesh('pannierFill', pannierSlots, n), p.hired, // custom/Pannier_Baskets.glb, fitted to our pig
+  () => { const m = makeModel('panniers', { name: 'pigPannierM', ink: 0.012, material: scene.getMaterialByName('pigLit'), srgb: true }); m.alwaysSelectAsActiveMesh = true; m.metadata.ink.alwaysSelectAsActiveMesh = true; return m; });
 
 // blob shadows: soft dark disc under each pig (cheaper than re-rendering the shadow map every frame)
 const blobMat = new B.StandardMaterial('pigBlobM', scene);

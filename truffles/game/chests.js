@@ -13,6 +13,7 @@ import { G, save, ui } from './save.js';
 import { REACH, camPos, player, ray, sniffAt, tmp, vy } from './input.js';
 import { dirtFlick, liftTruffle } from './dig.js';
 import { floatCoins } from './posts.js';
+import { bounds, makeModel, nodeLocal } from './assets.js';
 Object.defineProperties(st, { tapChest: { get: () => tapChest } });
 Object.defineProperties(st, { chestE: { get: () => chestE } });
 
@@ -34,10 +35,18 @@ const glowTex = (() => { const t = new B.DynamicTexture('chestGlowTex', 64, scen
   g.addColorStop(0, 'rgba(255,225,130,0.8)'); g.addColorStop(0.35, 'rgba(255,185,60,0.35)'); g.addColorStop(1, 'rgba(255,160,40,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); t.update(); t.hasAlpha = true; return t; })();
 const glowMatC = new B.StandardMaterial('chestGlowM', scene); Object.assign(glowMatC, { disableLighting: true, emissiveTexture: glowTex, opacityTexture: glowTex, alphaMode: B.Engine.ALPHA_ADD, fogEnabled: false });
 glowMatC.diffuseColor = B.Color3.Black(); glowMatC.disableDepthWrite = true;
+// the chest is kenney-survival-kit/chest.glb (assets.js; nodes 'chest' + 'lid'), scaled to the old chest's 0.8 m width. Our lid TransformNode
+// keeps its hinge (0, 0.42, -0.25) and pose (chestOpenPose); the model's lid is baked in its own node space and offset to sit on that hinge.
+const CHEST_M = (() => { const b = bounds('chest'), k = 0.8 / (b.max[0] - b.min[0]), y0 = -b.min[1] * k;
+  const base = makeModel('chest', { name: 'chestBaseTpl', exclude: ['lid'], scale: k, ink: 0.01 }), lid = makeModel('chest', { name: 'chestLidTpl', node: 'lid', scale: k, ink: 0.01 });
+  const L = nodeLocal('chest', 'lid', null, k); base.position.y = y0; base.setEnabled(false); lid.setEnabled(false);
+  const hinge = new B.Vector3(0, 0.42, -0.25), lidOff = L.position.add(new B.Vector3(0, y0, 0)).subtract(hinge); // model lid pivot, in our lid node's space
+  if (L.rotation) lid.rotationQuaternion = L.rotation;
+  return { base, lid, lidOff, y0, k }; })();
 const CG = chestGeos(), chestState = CHESTS.map(c => { const p = chestPlace(c), root = new B.TransformNode('chestRoot', scene), lid = new B.TransformNode('chestLid', scene);
   root.position.set(p.x, p.y, p.z); root.rotation.y = p.ry; lid.parent = root; lid.position.set(0, 0.42, -0.25);
-  bakeGeos('chestBase', [...CG.base, ...CG.coins]).forEach(m => { m.parent = root; });
-  bakeGeos('chestLidM', CG.lid).forEach(m => { m.parent = lid; });
+  bakeGeos('chestCoins', CG.coins).forEach(m => { m.parent = root; }); // the gold inside stays ours
+  const base = CHEST_M.base.clone('chestBase', root); base.setEnabled(true); const lm = CHEST_M.lid.clone('chestLidM', lid); lm.setEnabled(true); lm.position.copyFrom(CHEST_M.lidOff);
   const glow = B.MeshBuilder.CreatePlane('chestGlow', { size: 1.2 }, scene); glow.parent = root; glow.position.y = 0.6; glow.billboardMode = B.Mesh.BILLBOARDMODE_ALL; glow.material = glowMatC; glow.isPickable = false; glow.visibility = 0;
   let mound = null; if (c.kind === 'buried') { mound = B.MeshBuilder.CreateSphere('chestMound', { diameter: 1.2, segments: 10 }, scene); mound.scaling.y = 0.12; mound.position.set(p.x, 0, p.z);
     mound.material = pbr('chestMoundM', { color: 0xa07a52 }); mound.receiveShadows = true; }

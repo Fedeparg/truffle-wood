@@ -9,6 +9,7 @@ import { GLOW, WRAP, csm, lin, o, refreshShadows, scene, toMesh } from './scene.
 import { groundAt, leafTex, pbr } from './world.js';
 import { spots, trees } from './vegetation.js';
 import { T, VARIANTS, instBuf, putM, tGeos } from './truffles.js';
+import { thinModel } from './assets.js';
 
 // ---------- three.js Group -> Babylon: bake world matrices, merge by kind (lit vertex-colour / unlit / textured) ----------
 function bakeGroup(group, name) {
@@ -113,14 +114,17 @@ function flowerGeo(col) { const parts = [];
   const c = new THREE.SphereGeometry(0.015, 6, 4); c.translate(0, 0.225, 0); parts.push(colored(c, 0xffd040)); return mergeGeometries(parts); }
 const decorMat = pbr('decorM', { rough: 0.7, wrap: WRAP * 0.5, glow: GLOW * 0.5 });
 const FLOWER_COLS = [0xf2f0ff, 0xc9a0e8, 0xf0c040, 0xf28a8a];
-const decorProto = [mushroomGeo(false), mushroomGeo(true), ...FLOWER_COLS.map(flowerGeo)].map((g, k) => { const m = toMesh('decor' + k, g); m.material = decorMat; m.receiveShadows = true; m.alwaysSelectAsActiveMesh = true; csm.addShadowCaster(m); const p = { mesh: m, items: [] }; writeDecor(p); return p; });
+// mushrooms are models now (assets.js: custom/Mushroom_Cep, Mushroom_Toadstool; thin instances + ink hull); wildflowers stay procedural
+const decorProto = [...['cep', 'toadstool'].map(k => { const tm = thinModel(k, { name: 'decor' + k, scale: 1.1, ink: 0.006 }); return { mesh: tm.mesh, hull: tm.hull }; }),
+  ...FLOWER_COLS.map(flowerGeo).map((g, k) => { const m = toMesh('decor' + (k + 2), g); m.material = decorMat; return { mesh: m }; })]
+  .map(p => { for (const m of [p.mesh, p.hull]) if (m) { m.receiveShadows = true; m.alwaysSelectAsActiveMesh = true; m.isPickable = false; } csm.addShadowCaster(p.mesh); p.items = []; writeDecor(p); return p; });
 const growing = [];
 function placeDecor(p, x, z, s, rot, animate, y = 0) { const it = { x, y, z, s, rot, cur: animate ? 0.001 : s }; p.items.push(it); if (animate) growing.push({ p, it }); writeDecor(p); }
 // an empty prototype keeps one zero-size instance and stays "visible", so its shaders compile at load
 // (making it visible for the first time mid-game cost a ~1 s shader-compile hang when the first mushrooms grew)
 function writeDecor(p) { const buf = new Float32Array(Math.max(1, p.items.length) * 16);
   p.items.forEach((it, i) => { o.position.set(it.x, it.y, it.z); o.rotation.copy(it.rot); o.scale.setScalar(it.cur); o.updateMatrix(); buf.set(o.matrix.elements, i * 16); });
-  p.mesh.thinInstanceSetBuffer('matrix', buf, 16, false); }
+  p.mesh.thinInstanceSetBuffer('matrix', buf, 16, false); p.hull?.thinInstanceSetBuffer('matrix', buf, 16, false); }
 const DECOR_AT = [15, 45]; // truffles harvested under a tree -> mushrooms, then wildflowers
 function decorate(k, level, animate, at = spots[k]) { const [x, z] = at, gy = at.length > 2 ? groundAt : () => 0; // at: [x, z, y] for zone clusters (zones.js): follow the terrain
   if (level === 1) for (let i = 0; i < 6; i++) { const a = Math.random() * 6.28, r = 1 + Math.random() * 2.5; placeDecor(decorProto[i % 3 === 0 ? 1 : 0], x + Math.cos(a) * r, z + Math.sin(a) * r, 0.8 + Math.random() * 0.9, new THREE.Euler((Math.random() - 0.5) * 0.3, Math.random() * 6, (Math.random() - 0.5) * 0.3), animate, gy(x + Math.cos(a) * r, z + Math.sin(a) * r)); }

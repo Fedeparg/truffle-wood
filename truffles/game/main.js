@@ -6,6 +6,7 @@
 // Cross-module state: plain ES imports for reads; game/state.js (st) for writes from other modules and late references.
 import './scene.js';
 import './world.js';
+import './assets.js';
 import './vegetation.js';
 import './truffles.js';
 import './props.js';
