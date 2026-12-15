@@ -307,3 +307,10 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
   - **Backup:** export a slot to a `.json` file and import it again, so progress survives clearing the browser and can move between computers. No server, still free.
   - Old saves migrate into slot 1.
 - Built: main menu (fly-over, Continue/New/Load/Settings/Credits), 3 save slots, autosave, Esc pause, export/import JSON. Dev flag `?play` skips the menu. Rocks are noise-displaced boulders with moss and outlines; grass uses curved blades in Voronoi clumps with LOD (refs: Ghost of Tsushima GDC 2021 procedural grass).
+
+## 27. Language selector and title (owner, Dec 15)
+- (owner) Saves can be wiped freely during development.
+- (owner) **Language selector** in Settings, so the language can be switched.
+  - My default: English + Spanish to start. All UI text goes through `t('key')` with one dictionary file per language.
+  - The default follows the browser language. The choice is saved with the settings.
+- (owner) **The title "Truffle Wood" no longer fits**, because the game isn't just a forest any more. New name to be decided (a taste call for the owner).
