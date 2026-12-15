@@ -295,3 +295,4 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
 - (owner) **Less polygonal, still stylized:** "no quiero un estilo sencillo, pero a lo mejor no tan sencillo".
   - Rocks should look like real stones: rounded and noise-displaced, with moss on top.
   - Grass: curved, tapered blades in clumps, not flat triangles.
+- Chests built (`truffles/chests.js`): ledge 60 coins (steps at 0.9 and 1.2 m, ledge at 1.55 m), log 40 coins, buried 100 coins (HP 20). Chest coins don't count toward stall earnings. The jump arc is now exact, so the jump height matches the shop at any frame rate.

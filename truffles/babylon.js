@@ -861,6 +861,8 @@ function floatCoins(v, at, icon = false) { // "+N" rising over a world point (or
 // ---------- treasure chests (DESIGN §22; layout + collision + open pose in chests.js). Saved: G.chests = opened ids, G.chestHP = buried dig HP.
 G.chests ||= []; G.chestHP ||= {};
 const chestCols = chestColliders();
+for (const t of T) for (const c of chestCols) { const dx = t.x - c.x, dz = t.z - c.z, d = Math.hypot(dx, dz) || 1e-3; // no truffle inside a rock or log
+  if (d < c.r + 0.15) { t.x = c.x + dx / d * (c.r + 0.2); t.z = c.z + dz / d * (c.r + 0.2); if (t.alive) liftTruffle(t); } }
 const bakeGeos = (name, geos) => { const g = new THREE.Group(); for (const geo of geos) g.add(new THREE.Mesh(geo, lam(0xffffff))); return bakeGroup(g, name); };
 for (const c of CHESTS) { for (const r of chestRocks(c)) bakeGeos('rock', rockGeos(r.r, r.top, r.seed)).forEach(m => { m.position.set(r.x, 0, r.z); m.freezeWorldMatrix(); });
   const lg = chestLog(c); if (lg) bakeGeos('log', logGeos(lg.len, lg.r)).forEach(m => { m.position.set(lg.x, lg.r * 0.9, lg.z); m.rotation.y = lg.ry; m.freezeWorldMatrix(); }); }
@@ -873,8 +875,8 @@ const CG = chestGeos(), chestState = CHESTS.map(c => { const p = chestPlace(c), 
   bakeGeos('chestBase', [...CG.base, ...CG.coins]).forEach(m => { m.parent = root; });
   bakeGeos('chestLidM', CG.lid).forEach(m => { m.parent = lid; });
   const glow = B.MeshBuilder.CreatePlane('chestGlow', { size: 1.2 }, scene); glow.parent = root; glow.position.y = 0.6; glow.billboardMode = B.Mesh.BILLBOARDMODE_ALL; glow.material = glowMatC; glow.isPickable = false; glow.visibility = 0;
-  let mound = null; if (c.kind === 'buried') { mound = B.MeshBuilder.CreateSphere('chestMound', { diameter: 1.5, segments: 10 }, scene); mound.scaling.y = 0.12; mound.position.set(p.x, 0, p.z);
-    mound.material = pbr('chestMoundM', { color: 0x5e4029 }); mound.receiveShadows = true; }
+  let mound = null; if (c.kind === 'buried') { mound = B.MeshBuilder.CreateSphere('chestMound', { diameter: 1.2, segments: 10 }, scene); mound.scaling.y = 0.12; mound.position.set(p.x, 0, p.z);
+    mound.material = pbr('chestMoundM', { color: 0xa07a52 }); mound.receiveShadows = true; }
   const s = { c, p, root, lid, glow, mound, open: G.chests.includes(c.id), anim: -1, wob: 0 }; return s; });
 const chestHP = s => s.c.kind === 'buried' ? (G.chestHP[s.c.id] ?? s.c.hp) : 0;
 function placeChest(s, wob = 0) { const f = s.c.kind === 'buried' ? chestHP(s) / s.c.hp : 0; // buried: sunk 0.62 m (out of sight) and rises as it is dug
