@@ -306,3 +306,4 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
   - **Pause (Esc):** Resume, Settings, Save & quit to menu.
   - **Backup:** export a slot to a `.json` file and import it again, so progress survives clearing the browser and can move between computers. No server, still free.
   - Old saves migrate into slot 1.
+- Built: main menu (fly-over, Continue/New/Load/Settings/Credits), 3 save slots, autosave, Esc pause, export/import JSON. Dev flag `?play` skips the menu. Rocks are noise-displaced boulders with moss and outlines; grass uses curved blades in Voronoi clumps with LOD (refs: Ghost of Tsushima GDC 2021 procedural grass).
