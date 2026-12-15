@@ -175,3 +175,18 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
   - **Hop again:** double jump.
   - **Trotting:** hold Shift to run, ×1.3 → ×1.6.
 - Next (to design): secret spots per zone, a ledge/rock parkour route, and buried chests found by digging or sniffing.
+
+## 20. Digging truffles out + the truffle machete (owner, Dec 15). Proposal, awaiting OK
+- (owner) Picking a truffle shouldn't be instant. Truffles are buried and you have to dig them out (hold), like pulling the cookies out before. This gets faster with Hands upgrades and with tools.
+- (owner) Tool: the **truffle machete** (real tool: a narrow spade for digging without damaging the truffle). It digs faster, and an area upgrade lets you dig out several at once.
+- 💡 My proposal:
+  - **Dig-out.** Hold click on a truffle and a ring fills on it. Base time by hand is ~1.2 s. Releasing keeps the progress. When it's done, the truffle pops out with a small jump.
+  - **Hands:**
+    - Quick fingers reduces dig time.
+    - Steady hands keeps going to the next truffle while you hold.
+    - Long arms stays as it is.
+  - **New group, Tools: Truffle machete.**
+    - Buy once for ~60 coins: dig time ×0.5.
+    - *Sharper blade:* digs faster per level.
+    - *Wide blade:* area, digs out every truffle within 0.6 → 2 m at once. It replaces Scoop, which did the same job.
+  - **Balance:** rebalance with the bot afterwards, keeping the zone 1 duration.
