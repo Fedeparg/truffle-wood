@@ -2,11 +2,16 @@
 // (#coins, #basket, #toast, #shop, #shop-list, #start).
 import '@fontsource-variable/fraunces/full.css'; import '@fontsource/fredoka/500.css'; import '@fontsource/fredoka/600.css'; import '@fontsource/nunito/600.css'; import '@fontsource/nunito/800.css';
 import { ICONS } from './shop-icons.js';
+// The one coin icon: HUD chip, shop prices, prompts and toasts all use it (owner: same icon everywhere).
+const COIN_SVG = '<svg viewBox="0 0 34 32" width="26" height="24"><path d="M4 25.5v3a8 2.6 0 0 0 16 0v-3z" fill="#d1921f" stroke="#7a4a0c" stroke-width="1.1"/><ellipse cx="12" cy="25.5" rx="8" ry="2.6" fill="#f6c443" stroke="#7a4a0c" stroke-width="1.1"/><ellipse cx="12" cy="25.5" rx="5" ry="1.4" fill="none" stroke="#ffe590" stroke-width=".8"/><path d="M5.199999999999999 22v3a8 2.6 0 0 0 16 0v-3z" fill="#d1921f" stroke="#7a4a0c" stroke-width="1.1"/><ellipse cx="13.2" cy="22" rx="8" ry="2.6" fill="#f6c443" stroke="#7a4a0c" stroke-width="1.1"/><ellipse cx="13.2" cy="22" rx="5" ry="1.4" fill="none" stroke="#ffe590" stroke-width=".8"/><path d="M3.3000000000000007 18.5v3a8 2.6 0 0 0 16 0v-3z" fill="#d1921f" stroke="#7a4a0c" stroke-width="1.1"/><ellipse cx="11.3" cy="18.5" rx="8" ry="2.6" fill="#f6c443" stroke="#7a4a0c" stroke-width="1.1"/><ellipse cx="11.3" cy="18.5" rx="5" ry="1.4" fill="none" stroke="#ffe590" stroke-width=".8"/><path d="M4.6 15v3a8 2.6 0 0 0 16 0v-3z" fill="#d1921f" stroke="#7a4a0c" stroke-width="1.1"/><ellipse cx="12.6" cy="15" rx="8" ry="2.6" fill="#f6c443" stroke="#7a4a0c" stroke-width="1.1"/><ellipse cx="12.6" cy="15" rx="5" ry="1.4" fill="none" stroke="#ffe590" stroke-width=".8"/><path d="M3.9000000000000004 11.5v3a8 2.6 0 0 0 16 0v-3z" fill="#d1921f" stroke="#7a4a0c" stroke-width="1.1"/><ellipse cx="11.9" cy="11.5" rx="8" ry="2.6" fill="#f6c443" stroke="#7a4a0c" stroke-width="1.1"/><ellipse cx="11.9" cy="11.5" rx="5" ry="1.4" fill="none" stroke="#ffe590" stroke-width=".8"/><g transform="rotate(16 25 22)"><ellipse cx="25.6" cy="22" rx="5.6" ry="7" fill="#d1921f" stroke="#7a4a0c" stroke-width="1.1"/><ellipse cx="24.8" cy="22" rx="5.6" ry="7" fill="#f6c443" stroke="#7a4a0c" stroke-width="1.1"/><ellipse cx="24.8" cy="22" rx="3.5" ry="4.6" fill="none" stroke="#ffe590" stroke-width="1"/></g></svg>';
+const COIN_INLINE = COIN_SVG.replace('width="26" height="24"', 'class="coin-in" width="1.3em" height="1.2em"');
+// "40 coins" / "40 🪙" -> "40 <coin>" (text is built by the game, never user input)
+const withCoins = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/(\d+)\s*(?:🪙|coins?\b)/g, `$1&nbsp;${COIN_INLINE}`);
 export function createHud({ G, S, save, sfx, onOpenShop }) {
   const $ = id => document.getElementById(id);
   let toastT = 0;
   const hud = () => { $('coins').textContent = G.coins; $('basket').textContent = `${G.basket.length} / ${S.stat(G, 'basket')}`; };
-  const toast = msg => { $('toast').textContent = msg; $('toast').style.opacity = 1; toastT = 2.5; };
+  const toast = msg => { $('toast').innerHTML = withCoins(msg); $('toast').style.opacity = 1; toastT = 2.5; };
   // ---- shop: tabs → grouped rows with icons; hover shows a side panel with stats and a level chart
   const STAT = { hold: 'Hold to keep digging', strength: 'Taps per truffle', speed: 'Taps while holding', reach: 'Reach', machete: 'Machete', sharp: 'Dig time', wide: 'Dig area', jump: 'Jump height', doubleJump: 'Double jump', sprint: 'Run speed', basket: 'Basket capacity', boots: 'Walk speed',
     vision: 'Sniff with F', sniffRadius: 'Sniff radius', sniffGlow: 'Glow time', sniffCooldown: 'Recharge time', luck: 'White truffle chance' };
@@ -17,7 +22,7 @@ export function createHud({ G, S, save, sfx, onOpenShop }) {
   const PIG_ICON = { radius: 'sniffRadius', digTime: 'speed', basketCap: 'basket', crates: 'Stall', walkSpeed: 'boots', fetchRadius: 'reach', multiDig: 'multiDig' };
   const PIG_STAT = { radius: 'Smell range', digTime: 'Time per truffle', basketCap: 'Basket & crate size', crates: 'Crates at once', walkSpeed: 'Walk speed', fetchRadius: 'Fetch range', multiDig: 'Truffles per dig' };
   const hiredPigs = () => (window.__pigsState?.() || []).filter(p => p.id);
-  const coin = '<span class="sc-coin"></span>';
+  const coin = COIN_INLINE;
   // segmented ring around an icon: one segment per level, filled as you buy
   const ring = (l, max, size) => { if (max <= 1) return ''; const r = size / 2 - 3, c = size / 2, gap = max > 10 ? 4 : 7, seg = 360 / max;
     const arc = (a0, a1) => { const p = a => [c + r * Math.sin(a * Math.PI / 180), c - r * Math.cos(a * Math.PI / 180)]; const [x0, y0] = p(a0), [x1, y1] = p(a1); return `M${x0.toFixed(1)} ${y0.toFixed(1)}A${r} ${r} 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${x1.toFixed(1)} ${y1.toFixed(1)}`; };
@@ -40,6 +45,7 @@ h2,h3,#shop b,#shop .sc-tab,#shop .sc-cost,#shop .sc-stat .v,.chip b,#coins,#bas
 #shop.sc .sc-row b{font-size:16px;display:block}#shop.sc .sc-pips{display:flex;gap:3px;margin-top:4px}#shop.sc .sc-pips i{width:10px;height:6px;border-radius:3px;background:#fff3dd33}#shop.sc .sc-pips i.on{background:#ffcf5a}
 #shop.sc .sc-cost{font-weight:bold;white-space:nowrap;display:flex;align-items:center;gap:5px}#shop.sc .sc-row.poor .sc-cost{color:#ff9d84}#shop.sc .sc-row.max .sc-cost{color:#9fe08a}
 #shop.sc .sc-row.locked{opacity:.45}#shop.sc .sc-row.locked .ic{filter:grayscale(1)}
+svg.coin-in{vertical-align:-0.28em;display:inline-block}
 #shop.sc .sc-coin{display:inline-block;width:14px;height:14px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#fff2a8,#f2b632 60%,#b07816);border:1px solid #6a4410}
 #shop.sc .sc-side{border-left:2px solid #e8b87833;padding:18px;background:#00000022;display:flex;flex-direction:column;gap:10px;overflow-y:auto}
 #shop.sc .sc-side .big{width:96px;height:96px;margin:0 auto;border-radius:24px;background:#fff3dd22;display:grid;place-items:center}#shop.sc .sc-side .big svg{width:80px;height:80px}
@@ -68,7 +74,6 @@ h2,h3,#shop b,#shop .sc-tab,#shop .sc-cost,#shop .sc-stat .v,.chip b,#coins,#bas
 #shop.sc .sc-tile.max .sc-ring path{stroke:#9fe08a}
 </style>`);
   // HUD chips: icons instead of words (no translation needed)
-  const COIN_SVG = '<svg viewBox="0 0 34 32" width="26" height="24"><path d="M4 25.5v3a8 2.6 0 0 0 16 0v-3z" fill="#d1921f" stroke="#7a4a0c" stroke-width="1.1"/><ellipse cx="12" cy="25.5" rx="8" ry="2.6" fill="#f6c443" stroke="#7a4a0c" stroke-width="1.1"/><ellipse cx="12" cy="25.5" rx="5" ry="1.4" fill="none" stroke="#ffe590" stroke-width=".8"/><path d="M5.199999999999999 22v3a8 2.6 0 0 0 16 0v-3z" fill="#d1921f" stroke="#7a4a0c" stroke-width="1.1"/><ellipse cx="13.2" cy="22" rx="8" ry="2.6" fill="#f6c443" stroke="#7a4a0c" stroke-width="1.1"/><ellipse cx="13.2" cy="22" rx="5" ry="1.4" fill="none" stroke="#ffe590" stroke-width=".8"/><path d="M3.3000000000000007 18.5v3a8 2.6 0 0 0 16 0v-3z" fill="#d1921f" stroke="#7a4a0c" stroke-width="1.1"/><ellipse cx="11.3" cy="18.5" rx="8" ry="2.6" fill="#f6c443" stroke="#7a4a0c" stroke-width="1.1"/><ellipse cx="11.3" cy="18.5" rx="5" ry="1.4" fill="none" stroke="#ffe590" stroke-width=".8"/><path d="M4.6 15v3a8 2.6 0 0 0 16 0v-3z" fill="#d1921f" stroke="#7a4a0c" stroke-width="1.1"/><ellipse cx="12.6" cy="15" rx="8" ry="2.6" fill="#f6c443" stroke="#7a4a0c" stroke-width="1.1"/><ellipse cx="12.6" cy="15" rx="5" ry="1.4" fill="none" stroke="#ffe590" stroke-width=".8"/><path d="M3.9000000000000004 11.5v3a8 2.6 0 0 0 16 0v-3z" fill="#d1921f" stroke="#7a4a0c" stroke-width="1.1"/><ellipse cx="11.9" cy="11.5" rx="8" ry="2.6" fill="#f6c443" stroke="#7a4a0c" stroke-width="1.1"/><ellipse cx="11.9" cy="11.5" rx="5" ry="1.4" fill="none" stroke="#ffe590" stroke-width=".8"/><g transform="rotate(16 25 22)"><ellipse cx="25.6" cy="22" rx="5.6" ry="7" fill="#d1921f" stroke="#7a4a0c" stroke-width="1.1"/><ellipse cx="24.8" cy="22" rx="5.6" ry="7" fill="#f6c443" stroke="#7a4a0c" stroke-width="1.1"/><ellipse cx="24.8" cy="22" rx="3.5" ry="4.6" fill="none" stroke="#ffe590" stroke-width="1"/></g></svg>';
   for (const [id, svg] of [['coins', COIN_SVG], ['basket', ICONS.Basket]]) { const small = $(id)?.parentElement?.querySelector('small'); if (small) { small.innerHTML = svg; small.className = 'chip-ic'; } }
   document.head.insertAdjacentHTML('beforeend', '<style>.chip{display:flex;align-items:center;gap:8px}.chip .chip-ic{display:grid;place-items:center;width:26px;height:24px;margin:0;opacity:1;color:#fff3dd}.chip .chip-ic svg{width:26px;height:24px}</style>');
   const shopEl = $('shop'); shopEl.classList.add('sc');
@@ -120,7 +125,7 @@ h2,h3,#shop b,#shop .sc-tab,#shop .sc-cost,#shop .sc-stat .v,.chip b,#coins,#bas
   const openShop = on => { $('shop').style.display = on ? 'grid' : 'none'; if (on) { renderShop(); document.exitPointerLock(); onOpenShop?.(); } else relock(); };
   // back to the game: grab the mouse again straight away (the closing key press counts as the user gesture)
   const relock = () => { const c = document.querySelector('canvas'); if (c && document.pointerLockElement !== c) { const r = c.requestPointerLock(); r?.catch?.(() => {}); } };
-  const setPrompt = text => { if ($('prompt').textContent !== text) $('prompt').textContent = text; };
+  let lastPrompt = null; const setPrompt = text => { if (lastPrompt !== text) { lastPrompt = text; $('prompt').innerHTML = withCoins(text); } };
   const tick = dt => { if (toastT > 0 && (toastT -= dt) <= 0) $('toast').style.opacity = 0; };
   return { hud, toast, renderShop, openShop, shopOpen, setPrompt, tick, $ };
 }
