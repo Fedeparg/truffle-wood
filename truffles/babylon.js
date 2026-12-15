@@ -482,8 +482,8 @@ const GRAV = 16; let airHops = 0;
 function jump() { const v = Math.sqrt(2 * GRAV * S.stat(G, 'jump'));
   if (vy.y <= 0) { vy.v = v; airHops = 0; return; }
   if (S.stat(G, 'doubleJump') && airHops < 1) { airHops++; vy.v = v * 0.85; dustPuff(player.x, vy.y + 0.05, player.z); if (audioStarted()) sfx.hop(); } }
-canvas.addEventListener('mousedown', e => { audio(); startMusic(); if (document.pointerLockElement !== canvas) { canvas.requestPointerLock(); return; } if (e.button === 0) { mouseDown = true; digLatch = false; if (aimed && S.room(G) <= 0) { sfx.nope(); ui.toast('Basket full: sell at the cart (E)'); } } });
-addEventListener('mouseup', () => { mouseDown = false; digLatch = false; });
+canvas.addEventListener('mousedown', e => { audio(); startMusic(); if (document.pointerLockElement !== canvas) { canvas.requestPointerLock(); return; } if (e.button === 0) { mouseDown = true; clickDig(); } });
+addEventListener('mouseup', () => { mouseDown = false; });
 $('start').addEventListener('click', () => { audio(); startMusic(); canvas.requestPointerLock(); });
 document.addEventListener('pointerlockchange', () => { $('start').style.display = document.pointerLockElement ? 'none' : (ui.shopOpen() || gfxOpen() ? 'none' : 'flex'); });
 addEventListener('mousemove', e => { if (document.pointerLockElement !== canvas) return; yaw -= e.movementX * 0.0024; pitch = Math.max(-1.35, Math.min(1.35, pitch - e.movementY * 0.0024)); });
@@ -503,30 +503,33 @@ function findAim() {
 const ringGeo = new THREE.RingGeometry(0.96, 1, 96); ringGeo.rotateX(-Math.PI / 2);
 const sniffRing = toMesh('sniffRing', ringGeo); sniffRing.material = unlitMat('sniffM', lin(0xffd21f).scale(1.5), 0); sniffRing.material.disableDepthWrite = true; sniffRing.isVisible = false;
 const flying = [];
-// ---------- dig-out (DESIGN §20): hold click on a truffle, a ring fills over S.digTime(G) s; releasing keeps that truffle's progress
-const digTime = () => (S.digTime ? S.digTime(G) : 1.2), digRadius = () => (S.digRadius ? S.digRadius(G) : 0);
-const digProg = new Map(); // truffle index -> 0..1
-let digging = null, digLatch = false, scratchT = 0; // digLatch: finished one this press without Steady hands -> wait for release
-// progress ring: a flat ribbon of DIG_SEG quads around the truffle; drawing the first k*6 indices shows k/DIG_SEG of it
-const DIG_SEG = 48;
-function ringMesh(name, r0, r1, color, alpha) { const pos = [], idx = [];
-  for (let i = 0; i <= DIG_SEG; i++) { const a = -i / DIG_SEG * Math.PI * 2; pos.push(Math.sin(a) * r0, 0, Math.cos(a) * r0, Math.sin(a) * r1, 0, Math.cos(a) * r1); }
-  for (let i = 0; i < DIG_SEG; i++) idx.push(2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 1, 2 * i + 3, 2 * i + 2);
-  const m = new B.Mesh(name, scene), vd = new B.VertexData(); vd.positions = pos; vd.indices = idx; vd.applyToMesh(m);
-  m.material = unlitMat(name + 'M', color, alpha); m.material.backFaceCulling = false; m.material.disableDepthWrite = true; m.isPickable = false; m.isVisible = false; return m; }
-const digBack = ringMesh('digBack', 0.21, 0.27, lin(0x2a1a0e), 0.55), digFill = ringMesh('digFill', 0.215, 0.265, lin(0xffe066).scale(1.6), 1);
-function showDigRing(t, f) { for (const m of [digBack, digFill]) { m.isVisible = !!t; if (t) { m.position.set(t.x, 0.03, t.z); m.rotation.y = yaw + Math.PI; } }
-  if (t) { const n = Math.max(1, Math.round(f * DIG_SEG)) * 6; digFill.subMeshes[0].indexCount = n; } }
-// dirt flicks while digging: a few brown sprites from the dust pool
-function dirtFlick(t) { let n = 3; for (const f of dust) { if (!n) break; if (f.life > 0) continue; n--; const a = Math.random() * 6.28;
-  f.life = f.max = 0.4; f.sp.position.set(t.x + Math.cos(a) * 0.08, 0.05, t.z + Math.sin(a) * 0.08); f.v.set(Math.cos(a) * 0.9, 1.4 + Math.random(), Math.sin(a) * 0.9); f.small = true; } }
+// ---------- dig-out by taps (owner, DESIGN §20): a truffle has S.TRUFFLE_HP; each tap removes S.tapPower(G). No UI: the truffle itself
+// rises out of the dirt as it loses HP, wobbles, flicks a clod of dirt, and the scratch sound rises in pitch. Remaining HP is kept per truffle.
+// Clicking taps (rate-limited to CLICK_INTERVAL); with Steady hands, holding auto-taps every stat('speed') s and chains on to the next aimed truffle.
+G.digHP ||= {};
+const hpOf = t => G.digHP[t.n] ?? S.TRUFFLE_HP, digFrac = t => 1 - hpOf(t) / S.TRUFFLE_HP;
+const digRadius = () => S.digRadius(G);
+let tapCD = 0, chopKick = 0; const wobbling = new Map(); // truffle -> wobble time left
+function liftTruffle(t, wob = 0) { // alive truffle drawn raised by its dig progress, tilted by the wobble
+  const f = digFrac(t), lift = f * t.s * 0.6, w = Math.sin(wob * 40) * wob * 1.6;
+  o.position.set(t.x, t.s * 0.45 + lift, t.z); o.rotation.set(t.rot.x + w, t.rot.y, t.rot.z + w * 0.7); o.scale.setScalar(t.s); o.updateMatrix(); putM(tIM[t.v], t.i);
+  o.scale.setScalar(t.s * 1.05); o.updateMatrix(); putM(tInk[t.v], t.i); }
+// a clod of dirt: a few brown bits from the dust pool
+function dirtFlick(t) { let n = 4; for (const f of dust) { if (!n) break; if (f.life > 0) continue; n--; const a = Math.random() * 6.28;
+  f.life = f.max = 0.45; f.sp.position.set(t.x + Math.cos(a) * 0.08, 0.06, t.z + Math.sin(a) * 0.08); f.v.set(Math.cos(a) * 0.9, 1.4 + Math.random(), Math.sin(a) * 0.9); f.small = true; } }
+function tap(t) {
+  if (!t || !t.alive) return;
+  if (S.room(G) <= 0) { sfx.nope(); ui.toast('Basket full: sell at the cart (E)'); return; }
+  const hp = hpOf(t) - S.tapPower(G); chopKick = 1;
+  if (hp <= 1e-9) { delete G.digHP[t.n]; wobbling.delete(t); finishDig(t); return; }
+  G.digHP[t.n] = hp; wobbling.set(t, 0.22); liftTruffle(t, 0.22); dirtFlick(t); if (audioStarted()) sfx.scratch(1 + digFrac(t) * 0.7);
+}
+T.forEach(t => { if (t.alive && G.digHP[t.n] != null) liftTruffle(t); }); // half-dug truffles stay half out after a reload
+function clickDig() { if (!aimed) return; if (tapCD > 0) return; tapCD = S.CLICK_INTERVAL; tap(aimed); }
 function updateDig(dt) {
-  const canDig = mouseDown && aimed && S.room(G) > 0 && !digLatch;
-  digging = canDig ? aimed : null;
-  if (digging) { const k = digging.n, f = Math.min(1, (digProg.get(k) || 0) + dt / digTime()); digProg.set(k, f);
-    if ((scratchT -= dt) <= 0) { scratchT = 0.25; if (audioStarted()) sfx.scratch(); dirtFlick(digging); }
-    if (f >= 1) { digProg.delete(k); finishDig(digging); if (!S.stat(G, 'hold')) digLatch = true; digging = null; } }
-  const show = digging || (aimed && digProg.get(aimed.n) ? aimed : null); showDigRing(show, show ? digProg.get(show.n) || 0 : 0);
+  tapCD -= dt; chopKick = Math.max(0, chopKick - dt * 6);
+  if (mouseDown && S.stat(G, 'hold') && aimed && tapCD <= 0) { tapCD = S.stat(G, 'speed'); tap(aimed); }
+  for (const [t, w] of wobbling) { const nw = w - dt; if (nw <= 0 || !t.alive) { wobbling.delete(t); if (t.alive) liftTruffle(t, 0); } else { wobbling.set(t, nw); liftTruffle(t, nw); } }
 }
 // truffle machete in view (once owned): a narrow steel spade-blade on a wooden grip, low on the right; chops while digging
 const owned = k => S.level(G, k) > 0;
@@ -537,11 +540,12 @@ const macheteNode = new B.TransformNode('macheteView', scene); macheteNode.paren
   const grip = new THREE.CylinderGeometry(0.015, 0.017, 0.13, 8); grip.rotateX(Math.PI / 2); grip.translate(0, 0, 0);
   const steel = pbr('macheteSteel', { color: 0xc8ccd0, rough: 0.35 }), wood = pbr('macheteWood', { color: 0x6b4426 }), brass = pbr('macheteBrass', { color: 0xb08a3a, rough: 0.5 });
   for (const [g, m] of [[blade, steel], [tip, steel], [guard, brass], [grip, wood]]) { const mesh = toMesh('machete', g); mesh.material = m; mesh.parent = macheteNode; mesh.isPickable = false; mesh.alwaysSelectAsActiveMesh = true; } }
-const MACHETE_REST = new B.Vector3(0.2, -0.2, -0.32); let chopT = 0;
+const MACHETE_REST = new B.Vector3(0.2, -0.2, -0.32);
 macheteNode.position.copyFrom(MACHETE_REST); macheteNode.rotation.set(-0.35, 0.25, -0.2);
 function updateMachete(dt, t) { const on = owned('machete'); macheteNode.setEnabled(on); if (!on) return;
-  chopT = digging ? chopT + dt : Math.max(0, chopT - dt * 3); const c = digging ? Math.sin(chopT * 16) : 0, k = Math.min(1, chopT * 6);
-  macheteNode.position.set(MACHETE_REST.x - 0.03 * k, MACHETE_REST.y - 0.04 * k + c * 0.03, MACHETE_REST.z - 0.04 * k);
+  const k = chopKick, c = Math.sin((1 - chopKick) * Math.PI) ; // one quick chop per tap
+  const th = Math.tan(cam.fov / 2) * -MACHETE_REST.z, rx = th * engine.getAspectRatio(cam) * 0.6, ry = -th * 0.62; // keep it in the lower right on any window shape
+  macheteNode.position.set(rx - 0.03 * k, ry - 0.04 * k + c * 0.03, MACHETE_REST.z - 0.04 * k);
   macheteNode.rotation.set(-0.35 - 0.45 * k + c * 0.35, 0.25, -0.2 + Math.sin(t * 1.3) * 0.02); }
 // the ring is full: the truffle pops out (and, with the Wide blade, every alive truffle within digRadius, as room allows)
 function finishDig(target) {
@@ -549,10 +553,10 @@ function finishDig(target) {
   const R = digRadius(), extra = R > 0 ? T.filter(o => o.alive && o !== target && Math.hypot(o.x - target.x, o.z - target.z) <= R)
     .sort((a, b) => Math.hypot(a.x - target.x, a.z - target.z) - Math.hypot(b.x - target.x, b.z - target.z)) : [];
   const take = [target, ...extra].slice(0, Math.max(1, S.room(G)));
-  let white = false; for (const t of take) { digProg.delete(t.n); white = pickOne(t) || white; }
+  let white = false; for (const t of take) { delete G.digHP[t.n]; white = pickOne(t) || white; }
   if (white) { sfx.special(); duckMusic(); ui.toast('A white truffle! Worth ' + S.TRUFFLES.white.coins + ' coins'); } else sfx.pick();
   if (take.length > 1) ui.toast(`Dug out ${take.length} truffles at once`);
-  ui.hud(); refreshShadows(); return take.length;
+  ui.hud(); refreshShadows(); save(); return take.length;
 }
 // one truffle into the basket: kind rolls now (Keen nose applies at once); ones shown white at load stay white
 function pickOne(t) {
@@ -1040,7 +1044,7 @@ function frame() {
   // picking
   aimed = findAim(); marker.isVisible = !!aimed; if (aimed) marker.position.set(aimed.x, 0.02, aimed.z);
   updatePigs(dt, t);
-  ui.setPrompt(aimed ? (S.room(G) > 0 ? (S.stat(G, 'hold') ? 'Hold click to dig (keep holding to dig the next)' : 'Hold click to dig it out') : 'Basket full') : (postPrompt() || pigPrompt() || (atCart() && (G.basket.length || heldCrate) ? 'E: sell ' + (G.basket.length + (heldCrate?.data.truffles.length || 0)) + ' truffles' + (heldCrate ? ' (basket + crate)' : ' (' + S.basketValue(G) + ' coins)') : '')));
+  ui.setPrompt(aimed ? (S.room(G) > 0 ? (S.stat(G, 'hold') ? 'Hold click to dig' : 'Click to dig') : 'Basket full') : (postPrompt() || pigPrompt() || (atCart() && (G.basket.length || heldCrate) ? 'E: sell ' + (G.basket.length + (heldCrate?.data.truffles.length || 0)) + ' truffles' + (heldCrate ? ' (basket + crate)' : ' (' + S.basketValue(G) + ' coins)') : '')));
   updateDig(dt); updateMachete(dt, t);
   for (let i = flying.length - 1; i >= 0; i--) { const f = flying[i];
     if (f.hop > 0) { f.hop -= dt; f.m.position.y += f.vy * dt; f.vy -= 9 * dt; f.m.rotation.x += dt * 9; continue; } // pops out of the ground first
@@ -1075,7 +1079,7 @@ scene.executeWhenReady(async () => { await Promise.race([csm.forceCompilationAsy
 addEventListener('resize', () => engine.resize());
 const api = { scene, cam, camera: cam, engine, pipe, rays, csm, player, keys, vy, G, S, T, trees, save,
   look: (y, p) => { yaw = y; pitch = p; }, setPos: (x, z) => { player.x = x; player.z = z; },
-  pick: () => finishDig(aimed), pickT: (t) => finishDig(typeof t === 'number' ? T[t] : t), digTime, digRadius, digProg, holdDig: v => { mouseDown = v; digLatch = false; }, dig: () => ({ target: digging && digging.n, prog: digging ? digProg.get(digging.n) || 0 : 0 }), machete: () => macheteNode, sell: trySell, sniff: doSniff, aimed: () => aimed,
+  pick: () => finishDig(aimed), pickT: (t) => finishDig(typeof t === 'number' ? T[t] : t), digRadius, hpOf, tap: () => clickDig(), holdDig: v => { mouseDown = v; }, machete: () => macheteNode, sell: trySell, sniff: doSniff, aimed: () => aimed,
   fps: () => engine.getFps(),
   stats: async (ms = 3000) => { const si = new B.SceneInstrumentation(scene); si.captureFrameTime = true; const f0 = scene.getFrameId(), t0 = performance.now();
     await new Promise(r => setTimeout(r, ms)); const res = { fps: +(1000 * (scene.getFrameId() - f0) / (performance.now() - t0)).toFixed(1), cpuMs: +si.frameTimeCounter.average.toFixed(2), drawCalls: si.drawCallsCounter.current };

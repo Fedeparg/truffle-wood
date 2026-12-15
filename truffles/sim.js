@@ -9,9 +9,10 @@ export const TRUFFLES = {
 // Levels above z1 are for later zones (use zoneCap). `max` is the full ladder. See BALANCE.md.
 export const UPGRADES = {
   // Hands
+  // (owner) hands stay modest (6 -> 4 taps) so the machete is the real upgrade (x2 per tap, Sharper blade on top).
   // (owner) digging is taps: a truffle needs TRUFFLE_HP of digging; each click is one tap. Strength = fewer taps; Steady hands = hold to tap automatically.
   hold:      { group: 'Hands', name: 'Steady hands', desc: 'Hold the click to keep tapping on its own', base: 8, growth: 1, max: 1, z1: 1, value: l => l > 0 },
-  strength:  { group: 'Hands', name: 'Strong hands', desc: 'Fewer taps to dig a truffle out', base: 14, growth: 1.9, max: 4, z1: 2, value: l => [1, 1.2, 1.5, 2, 3][l], show: v => `${(TRUFFLE_HP / v).toFixed(1)} taps` },
+  strength:  { group: 'Hands', name: 'Strong hands', desc: 'Fewer taps to dig a truffle out', base: 14, growth: 1.9, max: 2, z1: 2, value: l => [1, 1.2, 1.5][l], show: v => `${(TRUFFLE_HP / v).toFixed(1)} taps` },
   speed:     { group: 'Hands', name: 'Quick fingers', desc: 'Faster taps while holding', base: 15, growth: 1.7, max: 7, z1: 3, need: 'hold', value: l => 0.22 * Math.pow(0.85, l), show: v => `${(1 / v).toFixed(1)} taps/s` },
   reach:     { group: 'Hands', name: 'Long arms', desc: 'Pick from farther away', base: 18, growth: 1.7, max: 8, z1: 3, value: l => 3.2 + 0.8 * l, show: v => `${v.toFixed(1)} m` },
   // Tools: the truffle machete digs twice as fast; sharper blade and wide blade build on it
