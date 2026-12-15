@@ -108,7 +108,13 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
 - ✅ (owner) **Pigs are found, not bought from a menu.** You meet a pig in the forest (asleep under a tree, snuffling around) and **hire it by paying truffles from your basket**, not coins. Pigs are truffle pigs, so truffles are their wage. This keeps you in the manual-picking loop: to hire you must go pick.
 - Defaults (mine, to judge in play):
   - The first pig is asleep near the edge of zone 1 and costs 10 truffles. More pigs appear as you progress, each costing more, alternating pink and potbelly.
-  - A hired pig sniffs out the nearest truffle, digs it (~2 s, with dirt puffs), and carries up to 3 to the cart. There it drops them in a pig crate that sells automatically.
+  - ~~Carries to the cart and auto-sells~~. Replaced by the owner's rules below.
+- ✅ (owner) **Every animation has a reason.**
+  - Wild pigs are found asleep. They wake up surprised when you come near, then watch you, and fall asleep again if you leave.
+  - Hired pigs walk when going somewhere, sniff while searching or digging, are happy when petted, and are surprised then happy when they find a white truffle.
+- ✅ (owner) **Action radius.** Each pig works inside a radius around its home spot (10 m to start). It can't smell truffles outside it. When nothing is left, it goes home and sleeps.
+  - Truffles go into a crate at the pig's home. You collect them into your basket (E) and sell them yourself. This keeps you in the loop.
+  - 💡 Later: a "Follow me" upgrade lets you herd pigs to another spot or zone, like a shepherd.
   - Pigs can be petted (happy animation and a snort).
   - The Pigs tab in the shop shows your pigs and their stats. Pig upgrades (speed, carry, nose) come later.
 - 🔧 Dev: a `?preset=mid` URL that loads a mid-game save, so the owner can test pigs without replaying from zero.
