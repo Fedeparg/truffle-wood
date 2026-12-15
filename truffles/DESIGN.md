@@ -167,3 +167,11 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
   - Hauler pigs deliver to the nearest unlocked post.
   - The stall tier bonus stays global, based on lifetime earnings.
   - Posts are defined as data, one list per zone.
+
+## 19. Movement and secrets (owner, Dec 15)
+- (owner) The player gets movement upgrades, because the plan includes hidden spots and areas you need to jump and move around to reach. They hide secrets, such as buried chests that give coins directly.
+- Movement upgrades in the Boots group, marked `explore` so the economy bot ignores them:
+  - **Springy soles:** jump height 0.85 m → 1.6 m.
+  - **Hop again:** double jump.
+  - **Trotting:** hold Shift to run, ×1.3 → ×1.6.
+- Next (to design): secret spots per zone, a ledge/rock parkour route, and buried chests found by digging or sniffing.

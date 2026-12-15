@@ -111,10 +111,10 @@ if (process.env.BALANCE_PRINT) {
 if (process.env.BALANCE_PRINT) {
   const base = play('none', { start: { hold: 1 } }), b0 = play('none');
   console.log(`\nno upgrades: ${Math.round(b0.clearT)}s earned ${b0.earned}; hold only: ${Math.round(base.clearT)}s`);
-  for (const k of Object.keys(S.UPGRADES)) { if (k === 'hold') continue;
+  for (const k of Object.keys(S.UPGRADES)) { if (k === 'hold' || S.UPGRADES[k].explore) continue; // explore = movement for secrets, not income
     const st = { hold: 1, ...(S.UPGRADES[k].need ? { [S.UPGRADES[k].need]: 1 } : {}) }, ref = play('none', { start: st }), r = play('none', { start: { ...st, [k]: S.zoneCap(k) } }), r1 = play('none', { start: { ...st, [k]: 1 } });
     console.log(`${k.padEnd(14)} L1 saves ${(100 * (1 - r1.clearT / ref.clearT)).toFixed(1)}%  z1(${S.zoneCap(k)}) saves ${(100 * (1 - r.clearT / ref.clearT)).toFixed(1)}%  earned ${ref.earned}->${r.earned}  cost z1 ${Array.from({ length: S.zoneCap(k) }, (_, l) => Math.round(S.UPGRADES[k].base * Math.pow(S.UPGRADES[k].growth, l))).reduce((a, b) => a + b, 0)}`); }
-  for (const k of Object.keys(S.UPGRADES)) { if (k === 'hold') continue; const r = play('only:' + k, { seed: 1 }); console.log(`only ${k.padEnd(14)} clear ${Math.round(r.clearT)}s buys ${r.events.length}`); }
+  for (const k of Object.keys(S.UPGRADES)) { if (k === 'hold' || S.UPGRADES[k].explore) continue; const r = play('only:' + k, { seed: 1 }); console.log(`only ${k.padEnd(14)} clear ${Math.round(r.clearT)}s buys ${r.events.length}`); }
 }
 
 // ---------- pacing assertions (the timeline targets; see BALANCE.md) ----------
@@ -152,12 +152,12 @@ test('pacing: a smarter (payback-driven) player is faster but not by a mile, and
 
 test('no single upgrade path dominates (all-in on one upgrade is slower than a mixed build)', () => {
   const mixed = Math.min(play('cheapest').clearT, play('payback').clearT);
-  for (const k of Object.keys(S.UPGRADES)) { if (k === 'hold') continue;
+  for (const k of Object.keys(S.UPGRADES)) { if (k === 'hold' || S.UPGRADES[k].explore) continue; // explore = movement for secrets, not income
     const r = play('only:' + k); assert.ok(r.clearT >= 1.05 * mixed, `only ${k}: ${r.clearT.toFixed(0)} s vs mixed ${mixed.toFixed(0)} s`); }
 });
 
 test('no upgrade is useless in zone 1, and every level is a visible step', () => {
-  for (const k of Object.keys(S.UPGRADES)) { if (k === 'hold') continue;
+  for (const k of Object.keys(S.UPGRADES)) { if (k === 'hold' || S.UPGRADES[k].explore) continue; // explore = movement for secrets, not income
     const st = { hold: 1, ...(S.UPGRADES[k].need ? { [S.UPGRADES[k].need]: 1 } : {}) }, ref = play('none', { start: st }), r = play('none', { start: { ...st, [k]: S.zoneCap(k) } });
     if (k === 'luck') assert.ok(r.earned >= ref.earned * 1.15, `luck adds ${r.earned - ref.earned} coins`);
     else assert.ok(r.clearT <= ref.clearT * 0.99, `${k} saves ${(100 * (1 - r.clearT / ref.clearT)).toFixed(1)}%`);

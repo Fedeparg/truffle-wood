@@ -77,6 +77,9 @@ const ICON_DEFS = {
   },
   basket: () => G(`<g transform="translate(2 8) scale(.8)">${basket()}</g>`, sep('<circle cx="39.500" cy="9.500" r="8"/>')) +
     G('<circle cx="39.500" cy="9.500" r="8"/>', cline('M39.500 5V14M35 9.500H44', 3)),
+  jump: () => boot('translate(10 13) scale(.7)', 0.7) + line('M24 10V2.500M19 6.500L24 1.500L29 6.500', 2.6) + line('M8 46H40', 2.4),
+  doubleJump: () => boot('translate(14 17) scale(.62)', 0.62) + line('M17 13L22 8L27 13M17 7L22 2L27 7', 2.6),
+  sprint: () => speed([[0, 14, 12], [2, 22, 9], [0, 30, 12]]) + boot('translate(13 5) scale(.78) rotate(-10 24 24)', 0.78),
   boots: () => speed([[1, 18, 9], [0, 25, 11], [1, 32, 9]]) + boot('translate(9 3.500) scale(.85)', 0.85),
   vision: () => {
     const rays = [0, 1, 2, 3, 4, 5, 6, 7].map(i => { const a = (22.5 + 45 * i) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a); return `M${(24 + 19 * c).toFixed(2)} ${(24 + 19 * s).toFixed(2)}L${(24 + 22.500 * c).toFixed(2)} ${(24 + 22.500 * s).toFixed(2)}`; }).join('');

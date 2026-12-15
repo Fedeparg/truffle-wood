@@ -17,6 +17,10 @@ export const UPGRADES = {
   basket:    { group: 'Basket', name: 'Bigger basket', desc: 'Carry more truffles', base: 25, growth: 1.85, max: 10, z1: 4, value: l => Math.round(8 * Math.pow(1.26, l)), show: v => `${v}` },
   // Boots
   boots:     { group: 'Boots', name: 'Comfy boots', desc: 'Walk faster', base: 40, growth: 1.7, max: 8, z1: 3, value: l => 4.5 + 0.4 * l, show: v => `${v.toFixed(1)} m/s` },
+  // movement for hidden spots / secrets (owner, Dec 15): higher jumps, a double jump, a sprint
+  jump:      { group: 'Boots', explore: true, name: 'Springy soles', desc: 'Jump higher (Space)', base: 60, growth: 1.8, max: 5, z1: 2, value: l => 0.85 + 0.15 * l, show: v => `${v.toFixed(2)} m` },
+  doubleJump:{ group: 'Boots', explore: true, name: 'Hop again', desc: 'Jump once more in mid-air', base: 400, growth: 1, max: 1, z1: 1, need: 'jump', value: l => l > 0, show: v => (v ? 'Yes' : 'No') },
+  sprint:    { group: 'Boots', explore: true, name: 'Trotting', desc: 'Hold Shift to run', base: 90, growth: 1.75, max: 4, z1: 2, value: l => (l ? 1.3 + 0.1 * (l - 1) : 1), show: v => (v > 1 ? `×${v.toFixed(1)}` : 'No') },
   // Nose
   vision:    { group: 'Nose', name: 'Truffle sense', desc: 'Press F to sniff: nearby truffles glow', base: 25, growth: 1, max: 1, z1: 1, value: l => l > 0 },
   sniffRadius:   { group: 'Nose', name: 'Wide sniff', desc: 'Sniff reaches farther', base: 40, growth: 1.6, max: 8, z1: 2, need: 'vision', value: l => 8 + 4 * l, show: v => `${v.toFixed(0)} m` },
