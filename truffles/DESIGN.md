@@ -118,3 +118,9 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
 - The Stall tab shows tiers, progress to the next tier, and lifetime stats.
 - References: Cookie Clicker's icon store with a hover tooltip of stats; the shop tabs in Melvor Idle and Stardew Valley; A Short Hike's warm, chunky UI.
 - In progress, in parallel: icon polish (`shop-icons.js`) and an economy balance pass (`sim.js` → `BALANCE.md`).
+
+## 15. HUD & polish notes (owner, Dec 15)
+- ✅ HUD uses icons instead of words: a coin stack (with one coin leaning on it) for money, and the basket for carried truffles. No translation needed.
+- ✅ Fonts: Fraunces (soft, wonky) for the title, Fredoka for headings and numbers, Nunito for body text. All OFL, via @fontsource.
+- 🔧 Dev only: the controls help line at the bottom and the FPS counter (top-right, next to ⚙). Remove both in the final build.
+- ⚠️ The Low graphics preset loses the charm. Cut invisible costs first, never the identity (sky, god rays, colours, outlines).
