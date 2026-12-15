@@ -153,15 +153,18 @@ export function updateCutaway(house, camPos, player, dt) {
   const inside = isInside(player);
   const { walls, roof } = house.userData;
   const hx = camPos.x - player.x, hz = camPos.z - player.z;
+  const bmin = [Infinity, Infinity], bmax = [-Infinity, -Infinity];
+  for (const w of walls) { bmin[0] = Math.min(bmin[0], w.min[0]); bmin[1] = Math.min(bmin[1], w.min[1]); bmax[0] = Math.max(bmax[0], w.max[0]); bmax[1] = Math.max(bmax[1], w.max[1]); }
+  const blocked = !inside && segmentHitsBox(camPos.x, camPos.z, player.x, player.z, bmin, bmax, 1.2);
   for (const w of walls) {
-    let hide;
-    if (inside) hide = w.nx * hx + w.nz * hz > 0.5;
-    else hide = segmentHitsBox(camPos.x, camPos.z, player.x, player.z, w.min, w.max, 0.6);
+    // indoors: the camera-side walls drop. Outdoors only the cottage itself gets out of the way when it hides grandma
+    // (trees and other buildings always stay visible).
+    const hide = inside ? w.nx * hx + w.nz * hz > 0.5 : blocked;
     const target = hide ? 1 : 0;
     w.low += (target - w.low) * Math.min(1, dt * 8);
     w.obj.scale.y = 1 - w.low * 0.86;
   }
-  roof.visible = !inside;
+  roof.visible = !inside && !blocked;
 }
 
 // Any other building/tree between the camera and the player fades out of the way.

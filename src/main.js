@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import * as G from './sim/loop.js';
 import { Scarf, makeWrappedRing } from './scarf.js';
 import { createLook, addInk, toon, box } from './game/look.js';
-import { collideWalls, updateCutaway, updateOccluders } from './game/cottage.js';
+import { collideWalls, updateCutaway } from './game/cottage.js';
 import { makeGrandma, makeHelperGranny, makeSheep, makeCat } from './models/characters.js';
 import {
   makeCottage, makeTree, makeShed, makeCar, makeChurchTower,
@@ -104,6 +104,13 @@ place(makeFence(10), MEADOW.x0, MEADOW.z1);
 place(makeFence(11), MEADOW.x1, MEADOW.z1, Math.PI / 2);
 place(makeFence(7), MEADOW.x0, MEADOW.z0 + 7, Math.PI / 2);
 const woolBasket = place(makeWoolBasket(), 7.2, 3.2);
+const FT = 0.12; // fence half-thickness for collisions
+const fences = [
+  { min: [MEADOW.x0, MEADOW.z0 - FT], max: [MEADOW.x1, MEADOW.z0 + FT] },
+  { min: [MEADOW.x0, MEADOW.z1 - FT], max: [MEADOW.x1, MEADOW.z1 + FT] },
+  { min: [MEADOW.x1 - FT, MEADOW.z0], max: [MEADOW.x1 + FT, MEADOW.z1] },
+  { min: [MEADOW.x0 - FT, MEADOW.z0], max: [MEADOW.x0 + FT, MEADOW.z0 + 7] }, // gate gap from z0+7 to z1
+];
 
 // wrappables (world positions + footprint radius)
 const WR_POS = {
@@ -370,6 +377,7 @@ function frame() {
     heading = Math.atan2(wx, wz);
   }
   collideWalls(walls, pos);
+  if (pos.y < 0.7) collideWalls(fences, pos); // you can jump over a fence
   const rr = Math.hypot(pos.x, pos.z);
   if (rr > WORLD_R - 1) { pos.x *= (WORLD_R - 1) / rr; pos.z *= (WORLD_R - 1) / rr; }
   vy -= 20 * rdt;
@@ -488,7 +496,6 @@ function frame() {
   camera.lookAt(pos.x, pos.y * 0.3 + 0.8, pos.z);
   updateCutaway(cutaway, camPos, pos, rdt);
   doorTop.visible = !isInside(pos);
-  updateOccluders(occluders, camPos, pos);
   if (house.userData.fireLight) house.userData.fireLight.intensity = 4 + Math.sin(t * 9) * 0.8;
   look.follow(pos);
   updateMarkers(t);
