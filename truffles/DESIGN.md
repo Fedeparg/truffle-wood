@@ -102,7 +102,14 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
 - Shop shows current → next value for each.
 
 ## 12. Pigs in the game ✅ (owner): must go in next
-- Being ported to Babylon (`truffles/pig-bjs.js`). Then: hire pigs as workers that sniff out and dig truffles.
+- Ported to Babylon (`truffles/pig-bjs.js`, preview `pig-bjs.html`).
+- ✅ (owner) **Pigs are found, not bought from a menu.** You meet a pig in the forest (asleep under a tree, snuffling around) and **hire it by paying truffles from your basket**, not coins. Pigs are truffle pigs, so truffles are their wage. This keeps you in the manual-picking loop: to hire you must go pick.
+- Defaults (mine, to judge in play):
+  - The first pig is asleep near the edge of zone 1 and costs 10 truffles. More pigs appear as you progress, each costing more, alternating pink and potbelly.
+  - A hired pig sniffs out the nearest truffle, digs it (~2 s, with dirt puffs), and carries up to 3 to the cart. There it drops them in a pig crate that sells automatically.
+  - Pigs can be petted (happy animation and a snort).
+  - The Pigs tab in the shop shows your pigs and their stats. Pig upgrades (speed, carry, nose) come later.
+- 🔧 Dev: a `?preset=mid` URL that loads a mid-game save, so the owner can test pigs without replaying from zero.
 
 ## 13. Big idea under consideration (owner): multiplayer, you ARE a truffle pig
 - Players are truffle pigs looking for truffles and hiring other truffle pigs. Premise change, owner decides.
