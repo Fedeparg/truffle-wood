@@ -97,10 +97,13 @@ export const PIG_UPGRADES = {
     radius:    { name: 'Truffle snout', desc: 'Smells truffles farther from home', base: 60, growth: 1.6, max: 8, value: l => 10 + 2.5 * l, show: v => `${v.toFixed(1)} m` },
     digTime:   { name: 'Strong trotters', desc: 'Digs each truffle faster', base: 50, growth: 1.55, max: 8, value: l => 2 * Math.pow(0.85, l), show: v => `${v.toFixed(1)} s` },
     multiDig:  { name: 'Double dig', desc: 'Digs several truffles out per dig (within 1.5 m)', base: 150, growth: 2.2, max: 2, value: l => 1 + l, show: v => `${v} per dig` },
+    // (owner) handling speed is its own upgrade, separate from walking: how fast the grab/place (diggers) and crate load/unload (haulers) animations play
+    handling:  { name: 'Nimble snout', desc: 'Picks truffles up and stows them faster', base: 45, growth: 1.6, max: 6, value: l => 1 + 0.2 * l, show: v => `×${v.toFixed(1)} speed` },
     basketCap: { name: 'Bigger pig basket', desc: 'Basket (and crate) holds more', base: 70, growth: 1.65, max: 8, value: l => Math.round(8 * Math.pow(1.3, l)), show: v => `${v}` },
   },
   hauler: {
     crates:    { name: 'Strong back', desc: 'Carries more crates at once', base: 120, growth: 2.2, max: 3, value: l => 1 + l, show: v => `${v} crate${v > 1 ? 's' : ''}` },
+    handling:  { name: 'Quick loader', desc: 'Loads and unloads crates faster', base: 55, growth: 1.6, max: 6, value: l => 1 + 0.2 * l, show: v => `×${v.toFixed(1)} speed` },
     walkSpeed: { name: 'Trotting', desc: 'Walks faster to the cart', base: 50, growth: 1.55, max: 8, value: l => 2.2 * (1 + 0.12 * l), show: v => `${v.toFixed(1)} m/s` },
     fetchRadius: { name: 'Wanderer', desc: 'Fetches crates from farther away', base: 60, growth: 1.6, max: 5, value: l => 30 + 6 * l, show: v => `${v} m` },
   },

@@ -19,8 +19,8 @@ export function createHud({ G, S, save, sfx, onOpenShop }) {
   const fmt = (u, v) => (u.show ? u.show(v) : v === true ? 'Yes' : v === false ? 'No' : v);
   const TABS = [{ id: 'player', name: 'You' }, { id: 'pigs', name: 'Pigs' }, { id: 'stall', name: 'Stall' }];
   let tab = 'player', focus = 'hold', pigFocus = null;
-  const PIG_ICON = { radius: 'sniffRadius', digTime: 'speed', basketCap: 'basket', crates: 'Stall', walkSpeed: 'boots', fetchRadius: 'reach', multiDig: 'multiDig' };
-  const PIG_STAT = { radius: 'Smell range', digTime: 'Time per truffle', basketCap: 'Basket & crate size', crates: 'Crates at once', walkSpeed: 'Walk speed', fetchRadius: 'Fetch range', multiDig: 'Truffles per dig' };
+  const PIG_ICON = { radius: 'sniffRadius', digTime: 'speed', basketCap: 'basket', crates: 'Stall', walkSpeed: 'boots', fetchRadius: 'reach', multiDig: 'multiDig', handling: 'speed' };
+  const PIG_STAT = { radius: 'Smell range', digTime: 'Time per truffle', basketCap: 'Basket & crate size', crates: 'Crates at once', walkSpeed: 'Walk speed', fetchRadius: 'Fetch range', multiDig: 'Truffles per dig', handling: 'Handling speed' };
   const hiredPigs = () => (window.__pigsState?.() || []).filter(p => p.id);
   const coin = COIN_INLINE;
   // segmented ring around an icon: one segment per level, filled as you buy

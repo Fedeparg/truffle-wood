@@ -227,3 +227,4 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
 - **Loose truffles:** in-house physics with restitution 0.35, rolling friction and spin, pushed out of tree trunks. Saved in `G.loose`.
   - Flow: dig → the truffle lands loose → a separate click picks it up. Scoop picks up the nearby ones too.
   - Pigs also fetch unowned loose truffles within their radius.
+- (owner) **Handling speed** is a separate pig upgrade from walking speed: Nimble snout for diggers (grab and place) and Quick loader for haulers (crate load/unload), ×1 → ×2.2. There is a pig animation showcase page with a speed slider.
