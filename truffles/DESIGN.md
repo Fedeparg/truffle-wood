@@ -108,3 +108,13 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
 - Players are truffle pigs looking for truffles and hiring other truffle pigs. Premise change, owner decides.
 - ✅ (owner) **Peer-to-peer with session codes, no central server** (the game is free): the host gets a short code, friends type it to join. Trystero fits this exactly (public relays only introduce the peers; game data goes direct).
 - Research done (`research/truffles-multiplayer.md`): feasible for free. Trystero P2P (no server) with one player hosting; fallback a tiny relay on the owner's PC via Cloudflare Tunnel. Co-op, shared coins. Built in after the single-player loop is fun.
+
+## 14. Shop redesign ✅ (owner, Dec 15)
+- The old list overflowed the screen. It now has tabs (**You · Pigs · Stall**), each holding grouped rows. Every group and every upgrade gets its own cute icon, and each row shows level pips and a cost. Hovering a row opens a side panel with:
+  - a big icon;
+  - the stat as current → next value, which is the only step the player sees;
+  - a bar chart of every level;
+  - a Buy button.
+- The Stall tab shows tiers, progress to the next tier, and lifetime stats.
+- References: Cookie Clicker's icon store with a hover tooltip of stats; the shop tabs in Melvor Idle and Stardew Valley; A Short Hike's warm, chunky UI.
+- In progress, in parallel: icon polish (`shop-icons.js`) and an economy balance pass (`sim.js` → `BALANCE.md`).

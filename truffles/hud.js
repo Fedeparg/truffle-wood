@@ -1,20 +1,84 @@
 // Truffle Wood HUD: coin/basket chips, toast, upgrade shop. Engine-agnostic; expects the DOM from index.html
 // (#coins, #basket, #toast, #shop, #shop-list, #start).
+import { ICONS } from './shop-icons.js';
 export function createHud({ G, S, save, sfx, onOpenShop }) {
   const $ = id => document.getElementById(id);
   let toastT = 0;
   const hud = () => { $('coins').textContent = G.coins; $('basket').textContent = `${G.basket.length} / ${S.stat(G, 'basket')}`; };
   const toast = msg => { $('toast').textContent = msg; $('toast').style.opacity = 1; toastT = 2.5; };
-  const renderShop = () => {
-    let last = '';
-    $('shop-list').innerHTML = Object.entries(S.UPGRADES).map(([k, u]) => { const m = S.maxed(G, k), c = S.costOf(G, k), lk = S.locked?.(G, k);
-      const head = u.group && u.group !== last ? `<h3 style="margin:12px 0 2px;font-size:15px;letter-spacing:.08em;text-transform:uppercase;opacity:.7">${(last = u.group)}</h3>` : '';
-      const now = u.show ? u.show(u.value(S.level(G, k))) : '', next = u.show && !m ? ' → ' + u.show(u.value(S.level(G, k) + 1)) : '';
-      return head + `<button data-k="${k}" ${m || lk || G.coins < c ? 'disabled' : ''}><b>${u.name}</b>${u.max > 1 ? ` <i>lvl ${S.level(G, k)}/${u.max}</i>` : ''}<span>${lk ? 'Needs ' + S.UPGRADES[u.need].name : u.desc}${now ? ` · ${now}${next}` : ''}</span><em>${m ? 'Owned' : c + ' coins'}</em></button>`; }).join('');
+  // ---- shop: tabs → grouped rows with icons; hover shows a side panel with stats and a level chart
+  const STAT = { hold: 'Hold to pick', speed: 'Picks per second', reach: 'Reach', multi: 'Truffles per pick', basket: 'Basket capacity', boots: 'Walk speed',
+    vision: 'Sniff with F', sniffRadius: 'Sniff radius', sniffGlow: 'Glow time', sniffCooldown: 'Recharge time', luck: 'White truffle chance' };
+  const good = (k, v) => (typeof v === 'boolean' ? +v : k === 'speed' || k === 'sniffCooldown' ? 1 / v : v); // bar height: higher = better
+  const fmt = (u, v) => (u.show ? u.show(v) : v === true ? 'Yes' : v === false ? 'No' : v);
+  const TABS = [{ id: 'player', name: 'You' }, { id: 'pigs', name: 'Pigs' }, { id: 'stall', name: 'Stall' }];
+  let tab = 'player', focus = 'hold';
+  const coin = '<span class="sc-coin"></span>';
+  if (!$('sc-style')) document.head.insertAdjacentHTML('beforeend', `<style id="sc-style">
+#shop.sc{width:min(880px,94vw);height:min(580px,88vh);padding:0;display:none;grid-template-rows:auto 1fr;overflow:hidden;background:linear-gradient(#5a2f18f2,#46230ff2)}
+#shop.sc .sc-top{display:flex;align-items:center;gap:8px;padding:14px 18px 0;border-bottom:2px solid #e8b87855}
+#shop.sc .sc-top h2{margin:0 14px 10px 0;font-size:24px}#shop.sc .sc-top .x{margin-left:auto;margin-bottom:10px;font-size:13px;opacity:.65}
+#shop.sc .sc-tab{display:flex;align-items:center;gap:6px;padding:6px 14px 8px;border:2px solid transparent;border-bottom:none;border-radius:12px 12px 0 0;background:none;color:#fff8ec;font:inherit;font-size:16px;cursor:pointer;opacity:.7}
+#shop.sc .sc-tab svg{width:26px;height:26px}#shop.sc .sc-tab.on{opacity:1;background:#8a5a3266;border-color:#e8b87877}
+#shop.sc .sc-body{display:grid;grid-template-columns:1fr 290px;min-height:0}
+#shop.sc .sc-list{overflow-y:auto;padding:6px 14px 14px}
+#shop.sc .sc-group{display:flex;align-items:center;gap:8px;margin:12px 0 4px;font-size:13px;letter-spacing:.12em;text-transform:uppercase;opacity:.75}#shop.sc .sc-group svg{width:22px;height:22px}
+#shop.sc .sc-row{display:grid;grid-template-columns:50px 1fr auto;align-items:center;gap:12px;width:100%;margin:5px 0;padding:6px 12px 6px 6px;border-radius:14px;border:1px solid #e8b87844;background:#8a5a3255;color:#fff8ec;font:inherit;text-align:left;cursor:pointer;transition:background .12s,transform .12s}
+#shop.sc .sc-row>span{grid-column:auto;grid-row:auto;font-size:inherit;opacity:1}#shop.sc .sc-row:hover,#shop.sc .sc-row.f{background:#a46c3c99;transform:translateX(2px)}
+#shop.sc .sc-row .ic{width:50px;height:50px;border-radius:12px;background:#fff3dd22;display:grid;place-items:center}#shop.sc .sc-row .ic svg{width:42px;height:42px}
+#shop.sc .sc-row b{font-size:16px;display:block}#shop.sc .sc-pips{display:flex;gap:3px;margin-top:4px}#shop.sc .sc-pips i{width:10px;height:6px;border-radius:3px;background:#fff3dd33}#shop.sc .sc-pips i.on{background:#ffcf5a}
+#shop.sc .sc-cost{font-weight:bold;white-space:nowrap;display:flex;align-items:center;gap:5px}#shop.sc .sc-row.poor .sc-cost{color:#ff9d84}#shop.sc .sc-row.max .sc-cost{color:#9fe08a}
+#shop.sc .sc-row.locked{opacity:.45}#shop.sc .sc-row.locked .ic{filter:grayscale(1)}
+#shop.sc .sc-coin{display:inline-block;width:14px;height:14px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#fff2a8,#f2b632 60%,#b07816);border:1px solid #6a4410}
+#shop.sc .sc-side{border-left:2px solid #e8b87833;padding:18px;background:#00000022;display:flex;flex-direction:column;gap:10px;overflow-y:auto}
+#shop.sc .sc-side .big{width:96px;height:96px;margin:0 auto;border-radius:24px;background:#fff3dd22;display:grid;place-items:center}#shop.sc .sc-side .big svg{width:80px;height:80px}
+#shop.sc .sc-side h3{margin:0;text-align:center;font-size:21px}#shop.sc .sc-side p{margin:0;font-size:14px;opacity:.85;text-align:center}
+#shop.sc .sc-stat{background:#fff3dd14;border-radius:12px;padding:10px 12px}#shop.sc .sc-stat small{opacity:.7;font-size:12px;text-transform:uppercase;letter-spacing:.08em}
+#shop.sc .sc-stat .v{font-size:22px;font-weight:bold;display:flex;align-items:center;gap:8px;flex-wrap:wrap}#shop.sc .sc-stat .v .to{color:#9fe08a}#shop.sc .sc-stat .v .ar{opacity:.6;font-size:16px}
+#shop.sc .sc-chart{display:flex;align-items:flex-end;gap:3px;height:64px;padding:6px 4px 0;border-bottom:1px solid #fff3dd44}
+#shop.sc .sc-chart i{flex:1;border-radius:3px 3px 0 0;background:#fff3dd2a;min-height:3px}#shop.sc .sc-chart i.on{background:#ffcf5a}#shop.sc .sc-chart i.nx{background:#9fe08a;animation:scp 1s ease-in-out infinite alternate}
+@keyframes scp{from{opacity:.55}to{opacity:1}}
+#shop.sc .sc-buy{margin-top:auto;padding:12px;border-radius:14px;border:2px solid #e8b878;background:#e8823a;color:#fff;font:inherit;font-size:18px;font-weight:bold;cursor:pointer;display:flex;justify-content:center;align-items:center;gap:8px}
+#shop.sc .sc-buy:disabled{background:#8a5a32;opacity:.6;cursor:default}
+#shop.sc .sc-soon{display:grid;place-items:center;text-align:center;height:100%;opacity:.85}#shop.sc .sc-soon svg{width:120px;height:120px}
+#shop.sc .sc-bar{height:14px;border-radius:7px;background:#fff3dd22;overflow:hidden}#shop.sc .sc-bar i{display:block;height:100%;background:linear-gradient(90deg,#ffcf5a,#e8823a)}
+</style>`);
+  const shopEl = $('shop'); shopEl.classList.add('sc');
+  shopEl.innerHTML = `<div class="sc-top"><h2>Upgrades</h2>${TABS.map(t => `<button class="sc-tab" data-tab="${t.id}">${ICONS[t.id === 'player' ? 'Hands' : t.id === 'pigs' ? 'Pigs' : 'Stall']}${t.name}</button>`).join('')}<span class="x">B / Esc to close</span></div><div class="sc-body"><div class="sc-list" id="shop-list"></div><div class="sc-side" id="sc-side"></div></div>`;
+  const side = () => {
+    const el = $('sc-side');
+    if (tab === 'stall') { const i = S.stallTier(G), cur = S.STALL[i], nx = S.STALL[i + 1];
+      el.innerHTML = `<div class="big">${ICONS.Stall}</div><h3>${cur.name}</h3><p>Your cart grows as you earn. Each step pays more for every truffle.</p>
+      <div class="sc-stat"><small>Price bonus</small><div class="v">+${Math.round((cur.mult - 1) * 100)}%${nx ? `<span class="ar">→</span><span class="to">+${Math.round((nx.mult - 1) * 100)}%</span>` : ''}</div></div>
+      <div class="sc-stat"><small>Lifetime earnings</small><div class="v">${G.stats.earned}${nx ? ` <span class="ar">/ ${nx.at}</span>` : ''} ${coin}</div>${nx ? `<div class="sc-bar"><i style="width:${Math.min(100, G.stats.earned / nx.at * 100)}%"></i></div>` : ''}</div>
+      <div class="sc-stat"><small>Truffles sold</small><div class="v">${G.stats.sold}</div></div><div class="sc-stat"><small>White truffles found</small><div class="v">${G.stats.specials}</div></div>`; return; }
+    if (tab === 'pigs') { el.innerHTML = `<div class="big">${ICONS.Pigs}</div><h3>Truffle pigs</h3><p>Hire pigs that sniff out and dig truffles for you. Each one gets its own upgrades.</p><div class="sc-stat"><small>Pigs hired</small><div class="v">0</div></div>`; return; }
+    const k = focus, u = S.UPGRADES[k], l = S.level(G, k), m = S.maxed(G, k), lk = S.locked?.(G, k), c = S.costOf(G, k);
+    const vals = Array.from({ length: u.max + 1 }, (_, i) => good(k, u.value(i))), lo = Math.min(...vals), hi = Math.max(...vals);
+    const bars = u.max > 1 ? `<div class="sc-chart">${vals.map((v, i) => `<i class="${i <= l ? 'on' : i === l + 1 ? 'nx' : ''}" style="height:${12 + 88 * (hi > lo ? (v - lo) / (hi - lo) : 1)}%"></i>`).join('')}</div>` : '';
+    el.innerHTML = `<div class="big">${ICONS[k] || ''}</div><h3>${u.name}</h3><p>${u.desc}</p>
+      <div class="sc-stat"><small>${STAT[k] || 'Effect'}</small><div class="v">${fmt(u, u.value(l))}${m ? '' : `<span class="ar">→</span><span class="to">${fmt(u, u.value(l + 1))}</span>`}</div></div>
+      ${u.max > 1 ? `<div class="sc-stat"><small>Level ${l} / ${u.max}</small>${bars}</div>` : ''}
+      <button class="sc-buy" data-k="${k}" ${m || lk || G.coins < c ? 'disabled' : ''}>${m ? 'Maxed' : lk ? 'Needs ' + S.UPGRADES[u.need].name : `Buy · ${c} ${coin}`}</button>`;
   };
-  $('shop-list').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (S.buy(G, b.dataset.k)) { sfx.buy(); save(); renderShop(); hud(); } });
-  const shopOpen = () => $('shop').style.display === 'block';
-  const openShop = on => { $('shop').style.display = on ? 'block' : 'none'; if (on) { renderShop(); document.exitPointerLock(); onOpenShop?.(); } };
+  const renderShop = () => {
+    shopEl.querySelectorAll('.sc-tab').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
+    const list = $('shop-list');
+    if (tab === 'pigs') list.innerHTML = `<div class="sc-soon"><div>${ICONS.Pigs}<h3>Coming soon</h3><p>Your first truffle pig is on its way.</p></div></div>`;
+    else if (tab === 'stall') list.innerHTML = S.STALL.map((s, i) => `<div class="sc-row ${i <= S.stallTier(G) ? 'max' : 'locked'}"><span class="ic">${ICONS.Stall}</span><span><b>${s.name}</b><span style="font-size:13px;opacity:.8">+${Math.round((s.mult - 1) * 100)}% per truffle</span></span><span class="sc-cost">${i <= S.stallTier(G) ? '✓' : s.at + ' earned'}</span></div>`).join('');
+    else { let last = '';
+      list.innerHTML = Object.entries(S.UPGRADES).map(([k, u]) => { const l = S.level(G, k), m = S.maxed(G, k), c = S.costOf(G, k), lk = S.locked?.(G, k);
+        const head = u.group !== last ? `<div class="sc-group">${ICONS[(last = u.group)] || ''}${u.group}</div>` : '';
+        const pips = u.max > 1 ? `<span class="sc-pips">${Array.from({ length: u.max }, (_, i) => `<i class="${i < l ? 'on' : ''}"></i>`).join('')}</span>` : '';
+        return head + `<button class="sc-row ${k === focus ? 'f' : ''} ${m ? 'max' : lk ? 'locked' : G.coins < c ? 'poor' : ''}" data-k="${k}"><span class="ic">${ICONS[k] || ''}</span><span><b>${u.name}</b>${pips}</span><span class="sc-cost">${m ? 'Max' : lk ? '🔒' : `${c} ${coin}`}</span></button>`; }).join(''); }
+    side();
+  };
+  const tryBuy = k => { if (S.buy(G, k)) { sfx.buy(); save(); renderShop(); hud(); } else sfx.nope?.(); };
+  shopEl.addEventListener('click', e => { const t = e.target.closest('.sc-tab'); if (t) { tab = t.dataset.tab; renderShop(); return; }
+    const b = e.target.closest('.sc-row[data-k],.sc-buy'); if (b && !b.disabled) { focus = b.dataset.k; tryBuy(b.dataset.k); } });
+  shopEl.addEventListener('mouseover', e => { const b = e.target.closest('.sc-row[data-k]'); if (b && b.dataset.k !== focus) { focus = b.dataset.k; shopEl.querySelectorAll('.sc-row').forEach(r => r.classList.toggle('f', r === b)); side(); } });
+  const shopOpen = () => $('shop').style.display === 'grid';
+  const openShop = on => { $('shop').style.display = on ? 'grid' : 'none'; if (on) { renderShop(); document.exitPointerLock(); onOpenShop?.(); } };
   const setPrompt = text => { if ($('prompt').textContent !== text) $('prompt').textContent = text; };
   const tick = dt => { if (toastT > 0 && (toastT -= dt) <= 0) $('toast').style.opacity = 0; };
   return { hud, toast, renderShop, openShop, shopOpen, setPrompt, tick, $ };
