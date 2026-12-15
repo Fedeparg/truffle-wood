@@ -104,4 +104,5 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
 - Being ported to Babylon (`truffles/pig-bjs.js`). Then: hire pigs as workers that sniff out and dig truffles.
 
 ## 13. Big idea under consideration (owner): multiplayer, you ARE a truffle pig
-- Players are truffle pigs looking for truffles and hiring other truffle pigs. Premise change: needs research (free netcode options, effort) before deciding.
+- Players are truffle pigs looking for truffles and hiring other truffle pigs. Premise change, owner decides.
+- Research done (`research/truffles-multiplayer.md`): feasible for free. Trystero P2P (no server) with one player hosting; fallback a tiny relay on the owner's PC via Cloudflare Tunnel. Co-op, shared coins. Built in after the single-player loop is fun.
