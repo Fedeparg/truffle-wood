@@ -110,9 +110,10 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
   - The first pig is asleep near the edge of zone 1 and costs 10 truffles. More pigs appear as you progress, each costing more, alternating pink and potbelly.
   - ~~Carries to the cart and auto-sells~~. Replaced by the owner's rules below.
 - ✅ (owner) **Every animation has a reason.**
-  - Wild pigs are found asleep. They wake up surprised when you come near, then watch you, and fall asleep again if you leave.
+  - Wild pigs are found asleep. They wake up surprised when you come near, then stay awake watching you until you hire them.
+  - (owner) A pig sleeps **only** when there are no truffles in its radius, for example when the zone is finished and the next one is locked. Walking away does not make it sleep.
   - Hired pigs walk when going somewhere, sniff while searching or digging, are happy when petted, and are surprised then happy when they find a white truffle.
-- ✅ (owner) **Action radius.** Each pig works inside a radius around its home spot (10 m to start). It can't smell truffles outside it. When nothing is left, it goes home and sleeps.
+- ✅ (owner) **Action radius.** Each pig works inside a radius around its home spot (10 m to start; a pig-nose upgrade will raise it). It can't smell truffles outside it. When nothing is left, it goes home and sleeps.
   - Truffles go into a crate at the pig's home. You collect them into your basket (E) and sell them yourself. This keeps you in the loop.
   - 💡 Later: a "Follow me" upgrade lets you herd pigs to another spot or zone, like a shepherd.
   - Pigs can be petted (happy animation and a snort).
