@@ -8,7 +8,7 @@ test('shear: hold ~2s, grants wool, sheep bald until regrown', () => {
   for (let i = 0; i < 30; i++) p = L.shear(g, 0, 0.1);
   assert.equal(g.wool, 1);
   assert.equal(L.shear(g, 0, 0.5), 0);
-  L.tick(g, 29); assert.equal(g.sheep[0].wool, false);
+  L.tick(g, L.CONFIG.regrowS - 1); assert.equal(g.sheep[0].wool, false);
   L.tick(g, 2); assert.equal(g.sheep[0].wool, true);
 });
 test('spin/knit chain, no yarn no knitting', () => {
@@ -44,6 +44,7 @@ test('grannies activate once; upgrades gated and capped', () => {
 test('granny chain works on its own', () => {
   const g = L.createGame(); g.biscuits = 1e6;
   ['shepherd', 'spinner', 'knitter'].forEach((k) => L.activateGranny(g, k));
+  g.cat.nextS = 1e9; // keep cats out of this test
   for (let i = 0; i < 1200; i++) L.tick(g, 0.1);
   assert.ok(g.scarf > 1);
 });
@@ -74,45 +75,38 @@ function playerStep(g, P, dt) {
   else if (act === 'basket') L.collectBasket(g);
   else if (act === 'knit') L.knitClick(g); // ~4 clicks/s at dt .25
 }
-// metres of scarf produced per second over a window, wrapping disabled and cats off
-export function productionRate(g0, upgradeId, flood, ctxId) {
-  const g = structuredClone(g0), P = newPlayer();
-  if (flood) { // other chain stages unconstrained: judge the candidate's own stage in isolation
-    while (g.sheep.length < 8) g.sheep.push({ wool: true, regrowS: 0, progress: 0, touched: false });
-    const cid = ctxId || upgradeId, U = cid ? L.UPGRADES.find((u) => u.id === cid) : null, own = U && U.granny;
-    for (const k of ['shepherd', 'spinner', 'knitter']) if (k !== own) { g.grannies[k] = 1; g.levels[k] = own === 'porter' ? 1 : 3; }
-  }
-  if (upgradeId) { g.biscuits = 1e9; L.buy(g, upgradeId); }
-  g.basket = 0; g.wool = 0; g.yarn = 0; g.cat.nextS = 1e9; g.wrapped = Object.fromEntries(L.WRAPPABLES.map((w) => [w.id, true]));
-  const step = (n) => { for (let i = 0; i < n; i++) { L.tick(g, 0.25); playerStep(g, P, 0.25); } };
-  step(480); // warm-up 120 s
-  const before = g.scarf + g.yarn + g.wool * 2 + g.basket * 2; step(720); // measure 180 s
-  return (g.scarf + g.yarn + g.wool * 2 + g.basket * 2 - before) / 180;
+// Reasonable player: buys the affordable upgrade with the best (log speed-up of its chain stage) per biscuit.
+const C = L.CONFIG;
+function stageSpeed(kind, level) {
+  if (kind === 'shepherd') { const l = C.shepherdLevels[level - 1]; return l ? l.batch / l.shearMult : 1; }
+  if (kind === 'spinner') { const l = C.spinnerLevels[level - 1]; return l ? l.mult * l.batch : 1; }
+  if (kind === 'knitter') { const l = C.knitterLevels[level - 1]; return l ? l.mult : 1; }
+  const l = C.porterLevels[level - 1]; return l ? l.mult : 1;
 }
-const MINOR = { milk: 0.03, bell: 0.015 }; // cat helps: assumed fractional rate value
+const TOOL = { shears: 0.35, pedal: 0.35, needles: 0.35, milk: 0.1, bell: 0.05 }; // assumed value of player tools / cat helps
+function upgradeValue(g, u) {
+  if (u.kind === 'activate') return Math.log(3);
+  if (u.kind === 'granny') { const n = g.levels[u.granny]; return Math.log(stageSpeed(u.granny, n + 1) / stageSpeed(u.granny, n)); }
+  if (u.kind === 'sheep') return Math.log((g.sheep.length + 1) / g.sheep.length);
+  return TOOL[u.id] ?? 0.1;
+}
 function chooseUpgrade(g) {
-  const nw = L.nextWrappable(g), reach = g.biscuits;
-  const avail = L.UPGRADES.filter((u) => L.isAvailable(g, u.id) && L.costOf(g, u.id) <= reach);
-  const base = productionRate(g, null);
   let best = null, bestV = 0;
-  for (const u of avail) {
-    if (process.env.DBG) console.log('   cand', u.id, L.costOf(g,u.id), (g.time/60).toFixed(1), (productionRate(g,u.id)-base).toFixed(3), (productionRate(g,u.id,true)-fbase).toFixed(3));
-    const gain = MINOR[u.id] !== undefined ? base * MINOR[u.id]
-      : u.id === 'sheep' ? productionRate(g, u.id) - base
-      : productionRate(g, u.id, true) - productionRate(g, null, true, u.id);
-    const v = gain / L.costOf(g, u.id);
-    if (v > bestV + 1e-12) { bestV = v; best = u.id; }
+  for (const u of L.UPGRADES) {
+    if (!L.canAfford(g, u.id)) continue;
+    const v = upgradeValue(g, u) / L.costOf(g, u.id);
+    if (v > bestV) { bestV = v; best = u.id; }
   }
   return best;
 }
-export function simulate(maxMin = 180) {
+function simulate(maxMin = 180) {
   const g = L.createGame(), dt = 0.25, log = [], seen = new Set(), P = newPlayer();
   let target = null;
   const mark = (k) => { if (!seen.has(k)) { seen.add(k); log.push([k, g.time / 60]); } };
   while (g.time < maxMin * 60 && !L.isFinished(g)) {
     L.tick(g, dt);
-    if (!target && Math.floor(g.time / dt) % 40 === 0) target = chooseUpgrade(g);
-    if (target && L.canAfford(g, target)) {
+    target = Math.floor(g.time / dt) % 40 === 0 ? chooseUpgrade(g) : null;
+    if (target) {
       L.buy(g, target); mark('buy:' + target + '#' + (L.ownedOf(g, target)));
       for (const k of ['shepherd', 'spinner', 'knitter', 'porter']) if (g.grannies[k]) mark('granny:' + k);
       target = null;
@@ -121,6 +115,7 @@ export function simulate(maxMin = 180) {
     playerStep(g, P, dt);
     if (process.env.DBG2 && Math.abs(g.time % 60) < dt) console.log('  ST', (g.time/60).toFixed(0), 'scarf', g.scarf.toFixed(1), 'yarn', g.yarn.toFixed(1), 'wool', g.wool, 'bask', g.basket.toFixed(1), 'bisc', g.biscuits, 'cat', g.cat.present, P.last, 'shooed', g.stats.catsShooed, 'unrav', g.stats.unravelledM.toFixed(0));
   }
+  for (const w of L.WRAPPABLES) if (g.wrapped[w.id]) mark('wrap:' + w.id);
   return { g, log };
 }
 

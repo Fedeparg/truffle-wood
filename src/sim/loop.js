@@ -3,10 +3,10 @@
 
 export const CONFIG = {
   startSheep: 3,
-  maxSheep: 8,
+  maxSheep: 16,
   wrapTurns: 3,           // snug turns around the object: scarf needed = circumferenceM * wrapTurns
   wrapConsumesScarf: true, // wrapping leaves the scarf on the object (scarf length drops by its circumference)
-  regrowS: 30,            // seconds for a sheared sheep to regrow
+  regrowS: 75,            // seconds for a sheared sheep to regrow
   shearHoldS: 2,          // player hold time per sheep
   shearDecayPerS: 1.5,    // progress lost per second when released
   spinS: 1.5,             // player seconds per wool at the wheel
@@ -28,41 +28,41 @@ export const CONFIG = {
   pedalWheelMult: 0.5,
   chunkyCmPerClick: 25,
   // cats
-  catIntervalS: 60,       // mean gap between arrivals
+  catIntervalS: 70,       // mean gap between arrivals
   catMilkMult: 2.5,       // saucer of milk stretches the gap
-  catUnravelBaseMps: 0.3, // metres lost per second while a cat sits
-  catUnravelFrac: 0.008,  // plus this fraction of the scarf per second
+  catUnravelBaseMps: 0.2, // metres lost per second while a cat sits
+  catUnravelFrac: 0.006,  // plus this fraction of the scarf per second
   catBellMult: 0.6,       // bell: cat unravels slower (it jingles, you hear it, you come)
   catMaxStayS: 120,       // cat wanders off eventually
 };
 
 export const WRAPPABLES = [
-  { id: 'gnome',   name: 'Garden gnome',      joke: 'He has been cold since 1974 and never once complained.', circumferenceM: 1.5, biscuits: 12 },
-  { id: 'armchair', name: 'Armchair',         joke: "Grandad's chair. Grandad is still in it.",               circumferenceM: 4,   biscuits: 35 },
-  { id: 'tree',    name: 'Washing line tree', joke: 'The tree did not ask for a scarf. The tree got one anyway.', circumferenceM: 6, biscuits: 70 },
-  { id: 'shed',    name: 'Garden shed',       joke: 'Contains: three rakes, one mystery, no heating.',        circumferenceM: 14,  biscuits: 170 },
-  { id: 'car',     name: 'Vicar\'s car',      joke: 'The vicar says it is a very nice scarf. The vicar needs to leave.', circumferenceM: 16, biscuits: 260 },
-  { id: 'cottage', name: 'The cottage',       joke: 'Now cosy from the outside, too.',                        circumferenceM: 40,  biscuits: 500 },
-  { id: 'tower',   name: 'Church tower',      joke: 'The bells are muffled. Sunday service is very quiet.',   circumferenceM: 60,  biscuits: 900 },
-  { id: 'village', name: 'The whole village', joke: 'Nobody in the village is cold. Nobody can leave, either. (The church scarf already did most of it.)', circumferenceM: 250, turns: 0.6, biscuits: 2500 },
+  { id: 'gnome',   name: 'Garden gnome',      joke: 'He has been cold since 1974 and never once complained.', circumferenceM: 1.5, turns: 5, biscuits: 12 },
+  { id: 'armchair', name: 'Armchair',         joke: "Grandad's chair. Grandad is still in it.",               circumferenceM: 4, turns: 6,   biscuits: 35 },
+  { id: 'tree',    name: 'Washing line tree', joke: 'The tree did not ask for a scarf. The tree got one anyway.', circumferenceM: 6, turns: 6.5, biscuits: 90 },
+  { id: 'shed',    name: 'Garden shed',       joke: 'Contains: three rakes, one mystery, no heating.',        circumferenceM: 14, turns: 5,  biscuits: 240 },
+  { id: 'car',     name: 'Vicar\'s car',      joke: 'The vicar says it is a very nice scarf. The vicar needs to leave.', circumferenceM: 16, turns: 6, biscuits: 450 },
+  { id: 'cottage', name: 'The cottage',       joke: 'Now cosy from the outside, too.',                        circumferenceM: 40, turns: 2.8,  biscuits: 1500 },
+  { id: 'tower',   name: 'Church tower',      joke: 'The bells are muffled. Sunday service is very quiet.',   circumferenceM: 60, turns: 2.4,  biscuits: 2400 },
+  { id: 'village', name: 'The whole village', joke: 'Nobody in the village is cold. Nobody can leave, either. (The church scarf already did most of it.)', circumferenceM: 250, turns: 0.5, biscuits: 2500 },
 ];
 
 // cost = base * r^owned. kind: 'activate' (one-off granny), 'granny' (level track, maxLevel), 'sheep' (repeatable), 'tool' (one-off)
 export const UPGRADES = [
-  { id: 'shepherd', kind: 'activate', granny: 'shepherd', name: 'Wake the shepherd granny', flavour: 'Dozing under the oak. Wakes for biscuits only.', base: 20, r: 1, repeatable: false },
-  { id: 'spinner',  kind: 'activate', granny: 'spinner',  name: 'Wake the spinner granny',  flavour: 'Asleep at the wheel, which is how she likes it.', base: 30, r: 1, repeatable: false },
-  { id: 'knitter',  kind: 'activate', granny: 'knitter',  name: 'Wake the knitter granny',  flavour: 'Knits in her sleep. Quite literally.', base: 50, r: 1, repeatable: false },
-  { id: 'porter',   kind: 'activate', granny: 'porter',   name: 'Wake the porter granny',   flavour: 'Carries wool, yarn and grudges between stations.', base: 400, r: 1, repeatable: false, requires: { shepherd: 1, spinner: 1, knitter: 1 } },
-  { id: 'shepherd_up', kind: 'granny', granny: 'shepherd', maxLevel: 3, name: 'Shepherd training', flavour: 'Sheepdog-grade whistling, then two sheep under each arm, then three.', base: 150, r: 2.2, repeatable: true },
-  { id: 'spinner_up',  kind: 'granny', granny: 'spinner',  maxLevel: 3, name: 'Spinner training',  flavour: 'Faster wheel, then two balls at a time, then a blur of wool and opinions.', base: 180, r: 2.2, repeatable: true },
-  { id: 'knitter_up',  kind: 'granny', granny: 'knitter',  maxLevel: 3, name: 'Knitter training',  flavour: 'Her needles now hum. Do not stand behind her.', base: 250, r: 2.2, repeatable: true },
-  { id: 'porter_up',   kind: 'granny', granny: 'porter',   maxLevel: 3, name: 'Porter wheelbarrow', flavour: 'A wheelbarrow, then a trolley, then an unlicensed tractor.', base: 500, r: 2.2, repeatable: true },
-  { id: 'sheep',    kind: 'sheep',  name: 'Another sheep',        flavour: 'Arrives bald-curious. Leaves fluffy-confident.', base: 20, r: 1.28, repeatable: true },
-  { id: 'shears',   kind: 'tool',   name: 'Electric shears',      flavour: 'Bzzzt. The sheep were not consulted.', base: 70, r: 1, repeatable: false },
-  { id: 'pedal',    kind: 'tool',   name: 'Pedal spinning wheel', flavour: 'Cardio for the wool.', base: 90, r: 1, repeatable: false },
-  { id: 'needles',  kind: 'tool',   name: 'Chunky needles',       flavour: 'Each stitch the size of a sausage.', base: 150, r: 1, repeatable: false },
-  { id: 'milk',     kind: 'tool',   name: 'Saucer of milk',       flavour: 'The cats are busy being civilised. For a while.', base: 200, r: 1, repeatable: false },
-  { id: 'bell',     kind: 'tool',   name: 'Cat bell',             flavour: 'Jingle jingle: you know where the trouble is.', base: 250, r: 1, repeatable: false },
+  { id: 'shepherd', kind: 'activate', granny: 'shepherd', name: 'Wake the shepherd granny', flavour: 'Dozing under the oak. Wakes for biscuits only.', base: 25, r: 1, repeatable: false },
+  { id: 'spinner',  kind: 'activate', granny: 'spinner',  name: 'Wake the spinner granny',  flavour: 'Asleep at the wheel, which is how she likes it.', base: 40, r: 1, repeatable: false },
+  { id: 'knitter',  kind: 'activate', granny: 'knitter',  name: 'Wake the knitter granny',  flavour: 'Knits in her sleep. Quite literally.', base: 70, r: 1, repeatable: false },
+  { id: 'porter',   kind: 'activate', granny: 'porter',   name: 'Wake the porter granny',   flavour: 'Carries wool, yarn and grudges between stations.', base: 700, r: 1, repeatable: false, requires: { shepherd: 1, spinner: 1, knitter: 1 } },
+  { id: 'shepherd_up', kind: 'granny', granny: 'shepherd', maxLevel: 3, name: 'Shepherd training', flavour: 'Sheepdog-grade whistling, then two sheep under each arm, then three.', base: 250, r: 1.8, repeatable: true },
+  { id: 'spinner_up',  kind: 'granny', granny: 'spinner',  maxLevel: 3, name: 'Spinner training',  flavour: 'Faster wheel, then two balls at a time, then a blur of wool and opinions.', base: 280, r: 1.8, repeatable: true },
+  { id: 'knitter_up',  kind: 'granny', granny: 'knitter',  maxLevel: 3, name: 'Knitter training',  flavour: 'Her needles now hum. Do not stand behind her.', base: 320, r: 1.8, repeatable: true },
+  { id: 'porter_up',   kind: 'granny', granny: 'porter',   maxLevel: 3, name: 'Porter wheelbarrow', flavour: 'A wheelbarrow, then a trolley, then an unlicensed tractor.', base: 600, r: 1.8, repeatable: true },
+  { id: 'sheep',    kind: 'sheep',  name: 'Another sheep',        flavour: 'Arrives bald-curious. Leaves fluffy-confident.', base: 14, r: 1.3, repeatable: true },
+  { id: 'shears',   kind: 'tool',   name: 'Electric shears',      flavour: 'Bzzzt. The sheep were not consulted.', base: 120, r: 1, repeatable: false },
+  { id: 'pedal',    kind: 'tool',   name: 'Pedal spinning wheel', flavour: 'Cardio for the wool.', base: 150, r: 1, repeatable: false },
+  { id: 'needles',  kind: 'tool',   name: 'Chunky needles',       flavour: 'Each stitch the size of a sausage.', base: 200, r: 1, repeatable: false },
+  { id: 'milk',     kind: 'tool',   name: 'Saucer of milk',       flavour: 'The cats are busy being civilised. For a while.', base: 300, r: 1, repeatable: false },
+  { id: 'bell',     kind: 'tool',   name: 'Cat bell',             flavour: 'Jingle jingle: you know where the trouble is.', base: 350, r: 1, repeatable: false },
 ];
 
 const UP = Object.fromEntries(UPGRADES.map((u) => [u.id, u]));
@@ -90,7 +90,7 @@ export function createGame() {
   };
 }
 
-function newSheep() { return { wool: true, regrowS: 0, progress: 0, touched: false }; }
+function newSheep() { return { wool: true, regrowS: 75, progress: 0, touched: false }; }
 
 // ---------- derived values ----------
 export function has(state, id) { return (state.owned[id] || 0) > 0; }
