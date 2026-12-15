@@ -259,7 +259,8 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
 ## 23. Level design: one connected map (owner, Dec 15). Proposal, awaiting OK
 - (owner) The world is **one big connected map**, not separate levels.
 - (owner) It must not look like an infinite world: **natural barriers** close it in and separate the zones.
-- 💡 My proposal: a valley closed in by cliffs and mountains on the far sides, about 3–4× the current area. Zones run in a loop around a central hill, each opened by a natural barrier:
+- (owner) **Size: 10–15× the current circle (radius 33.5 m), maybe more.** That's an area of roughly 35k–55k m², or about 200–250 m across. The final size depends on the performance we reach, so first comes a performance spike with world streaming.
+- 💡 My proposal: a valley closed in by cliffs and mountains on the far sides. Zones run in a loop around a central hill, each opened by a natural barrier:
   1. **Truffle Wood (zone 1)**, the current beech/oak grove. The cart and the starting area are here.
   2. **Riverside (zone 2)**: across a stream. The bridge is broken; you pay to repair it, which works as the "key". The first pigs are here.
   3. **Bramble Hollow (zone 3)**: behind a wall of thorny brambles that you clear with a tool upgrade (shears).
