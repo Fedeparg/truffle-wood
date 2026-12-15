@@ -19,8 +19,14 @@ Every point is marked ✅ **decided** (by the owner) or 💡 **proposal** (not c
 - ✅ What you hold are **tools** you aim and use, not garments with passive bonuses.
 - ✅ **No ammo, no reloading**: wool is unlimited.
 - 💡 **The action is yarn bombing:** aim a tool and hold to cover things in knitting, like PowerWash Simulator in reverse.
-  - Each object shows its % covered. At 100% the neighbours pay you in biscuits.
+  - Each object shows its % covered.
   - What limits you is how fast you cover, not how much wool you have.
+- 💡 **Getting paid often, not only per object** (proposal for the owner's concern that a big object with weak tools would pay too rarely):
+  - Every patch you knit (about 1 m²) makes a neighbour toss out a **biscuit**, which lands on the ground nearby. Even a huge object pays a steady trickle.
+  - Loose biscuits must be **picked up and taken to grandma's biscuit tin** to count, like carrots taken to the pipe in Quadrillion Carrots.
+  - Finishing an object at 100% pays a **bonus plate** of biscuits on top.
+  - This also gives the grannies natural jobs: one picks up loose biscuits, another carries them to the tin.
+  - Object size grows with your tools, so each object takes roughly the same time to finish.
 
 ## 4. Tools
 💡 Proposal. Tools split by **job, not power** (the Quadrillion Carrots lesson).
@@ -45,8 +51,9 @@ Every point is marked ✅ **decided** (by the owner) or 💡 **proposal** (not c
 
 ## 5. Economy
 💡 Proposal.
-- **Biscuits:** the main currency. Neighbours pay when an object is 100% covered, and bigger objects pay more.
-- **Lost buttons:** a rare currency, about 25 hidden around the village as secrets. They buy the button upgrades, so exploring pays off.
+- ✅ **Biscuits** are the main currency: classic chocolate-chip cookies. They buy tools and every basic upgrade.
+- ✅ **Lost buttons** are hidden around the village as secrets and **only** buy the special tool upgrades, never the basic ones. The owner isn't keen on a second currency, so they stay rare and optional.
+- 💡 About 25 buttons in the world.
 - **The haberdashery (mercería)** on the square sells tools and upgrades and is run by a shopkeeper character. A tool goes on sale when its zone opens.
 - **Prices:** each level costs about 10% more than the last (`base × 1.10^level`). The final purchase is cheaper than the one before it.
 
@@ -98,9 +105,10 @@ Each one has a few comic lines for when she's woken, upgraded or idle.
 - What each granny does.
 - The full list of tools.
 - What's in each zone.
+- ✅ Sheep only as decoration (wool is unlimited).
+- How often you get paid: see the proposal in section 3.
 - What gets in the way. Idea: cats that unravel your work until you shoo them.
 - The ending.
-- Sheep: probably none, since wool is unlimited. Maybe as decoration.
 
 ## 11. Tech
 - Three.js + Vite. All models are built in code from primitives.
