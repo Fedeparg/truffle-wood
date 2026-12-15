@@ -24,6 +24,13 @@ Three hand actions in a chain, so knitting can't be spammed:
 ## The granny industry (automation chain)
 The grannies **already exist in the world**, spread around the village (dozing on a bench, at bingo, in a rocking chair…), so finding them is part of exploring. You **activate** each one once with biscuits; you don't buy "more grannies". After that, each granny has her **own upgrade track** with only 2–3 levels, and every level is a big, noticeable jump (×2 or a behaviour change, e.g. the shepherd shears two sheep at once), never small % steps: the game is only 60–90 min. Prefer upgrades that change how she works (e.g. a **sheepdog** for the shepherd granny that rounds the sheep up) over "+X% speed".
 
+Exactly **one granny per action**, each a character with a name, a personality and her own look (names are placeholders, to change freely):
+- **Shepherd: Remedios.** Ex-PE teacher, whistle round her neck, tracksuit under the cardigan, wide-brimmed hat. Treats the sheep like a school team. Found asleep on the bench by the meadow.
+- **Spinner: Doña Pura.** Very proper, pearl necklace, perfect grey bun, tiny glasses on a chain. Gossips nonstop while she spins. Found at bingo in the village hall.
+- **Knitter: Maruja.** Speed-knitter, competitive, sports headband over her perm, has won "every county fair since 1974". Found in her rocking chair on the porch.
+- **Porter: Chelo.** Rides a mobility scooter with a trailer and a horn, sunglasses, the youngest at 81. Found at the bus stop "waiting for a bus that stopped running in 2009".
+Each one has a couple of comic lines when woken, when upgraded and when idle (a speech bubble).
+
 Each granny takes over one verb; her output is the next one's job (like pull → collect → box → carry):
 - **Shepherd granny**: shears sheep and leaves wool in a basket.
 - **Spinner granny**: spins basket wool into yarn balls.
