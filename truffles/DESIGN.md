@@ -229,3 +229,17 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
   - Pigs also fetch unowned loose truffles within their radius.
 - (owner) **Handling speed** is a separate pig upgrade from walking speed: Nimble snout for diggers (grab and place) and Quick loader for haulers (crate load/unload), ×1 → ×2.2. There is a pig animation showcase page with a speed slider.
 - Built: shared `pig-anims.js` (used by the game and the showcase `pig-anim.html`). Base handling times: grab 0.28 s, place 0.4 s, wiggle 0.22 s, lift 0.75 s, unload 0.75 s, each ÷ handling. The hauler now lifts the crate onto its back and tips it off beside the cart.
+
+## 22. Chests and collectibles (owner, Dec 15)
+- ✅ (owner) **Chests.** There is an opening animation, and the coins go straight to you with a visible floating "+N" showing what was inside.
+- ✅ (owner) **Collectibles.** Hidden, randomly placed collectibles, unrelated to the chests.
+- My defaults for zone 1:
+  - **3 chests,** each with a reason to look:
+    1. On top of a big rock ledge reached by jumping across smaller rocks. You need Springy soles, and the double jump makes it easier. Contains 60 coins.
+    2. Behind a fallen log in a far corner, past bushes. Contains 40 coins.
+    3. **Buried:** only a slight mound and a sparkle show while sniffing (F). You dig it out with taps (HP 20), then open it. Contains 100 coins.
+  - **Opening:** E near the chest. The lid creaks open with a golden glow, coins burst out in an arc, "+N" floats up with the coin icon, and you hear a chime. An opened chest stays open and is saved.
+  - **Collectibles: 8 carved wooden pig figurines** per zone, placed by seed in hidden nooks (under roots, behind trees, on ledges). Click one to collect it.
+    - A small HUD toast shows "Figurine 3/8".
+    - The Stall tab shows the collection.
+    - Each one adds +2% to the sell price, so the full set gives +16%.
