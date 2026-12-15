@@ -5,28 +5,32 @@ export const TRUFFLES = {
 };
 
 // Many small, separate upgrades, grouped like tools. Each level is a visible step (incremental feel).
+// `z1` = how many levels are meant to be reachable inside zone 1 (finite: ~406 truffles, ~500-600 coins in total).
+// Levels above z1 are for later zones (use zoneCap). `max` is the full ladder. See BALANCE.md.
 export const UPGRADES = {
   // Hands
-  hold:      { group: 'Hands', name: 'Steady hands', desc: 'Hold the click to keep picking', base: 20, growth: 1, max: 1, value: l => l > 0 },
-  speed:     { group: 'Hands', name: 'Quick fingers', desc: 'Faster picking while holding', base: 30, growth: 1.55, max: 10, value: l => 0.45 * Math.pow(0.85, l), show: v => `${(1 / v).toFixed(1)}/s` },
-  reach:     { group: 'Hands', name: 'Long arms', desc: 'Pick from farther away', base: 40, growth: 1.6, max: 8, value: l => 3.2 + 0.4 * l, show: v => `${v.toFixed(1)} m` },
-  multi:     { group: 'Hands', name: 'Scoop', desc: 'Grab nearby truffles together in one pick', base: 90, growth: 1.9, max: 6, value: l => 1 + l, show: v => `${v} at once` },
+  hold:      { group: 'Hands', name: 'Steady hands', desc: 'Hold the click to keep picking', base: 16, growth: 1, max: 1, z1: 1, value: l => l > 0 },
+  speed:     { group: 'Hands', name: 'Quick fingers', desc: 'Faster picking while holding', base: 30, growth: 1.7, max: 7, z1: 3, need: 'hold', value: l => 0.45 * Math.pow(0.78, l), show: v => `${(1 / v).toFixed(1)}/s` },
+  reach:     { group: 'Hands', name: 'Long arms', desc: 'Pick from farther away', base: 40, growth: 1.7, max: 8, z1: 3, value: l => 3.2 + 0.8 * l, show: v => `${v.toFixed(1)} m` },
+  multi:     { group: 'Hands', name: 'Scoop', desc: 'Grab nearby truffles together in one pick', base: 80, growth: 2.4, max: 6, z1: 1, value: l => 1 + l, show: v => `${v} at once` },
   // Basket
-  basket:    { group: 'Basket', name: 'Bigger basket', desc: 'Carry more truffles', base: 15, growth: 1.5, max: 15, value: l => Math.round(8 * Math.pow(1.45, l)), show: v => `${v}` },
+  basket:    { group: 'Basket', name: 'Bigger basket', desc: 'Carry more truffles', base: 25, growth: 1.85, max: 10, z1: 4, value: l => Math.round(8 * Math.pow(1.26, l)), show: v => `${v}` },
   // Boots
-  boots:     { group: 'Boots', name: 'Comfy boots', desc: 'Walk faster', base: 25, growth: 1.6, max: 8, value: l => 4.5 * (1 + 0.08 * l), show: v => `${v.toFixed(1)} m/s` },
+  boots:     { group: 'Boots', name: 'Comfy boots', desc: 'Walk faster', base: 40, growth: 1.7, max: 8, z1: 3, value: l => 4.5 + 0.4 * l, show: v => `${v.toFixed(1)} m/s` },
   // Nose
-  vision:    { group: 'Nose', name: 'Truffle sense', desc: 'Press F to sniff: nearby truffles glow', base: 25, growth: 1, max: 1, value: l => l > 0 },
-  sniffRadius:   { group: 'Nose', name: 'Wide sniff', desc: 'Sniff reaches farther', base: 35, growth: 1.55, max: 10, need: 'vision', value: l => 6 + 2.5 * l, show: v => `${v.toFixed(0)} m` },
-  sniffGlow:     { group: 'Nose', name: 'Lingering scent', desc: 'Truffles glow for longer', base: 30, growth: 1.5, max: 8, need: 'vision', value: l => 2.5 + 0.6 * l, show: v => `${v.toFixed(1)} s` },
-  sniffCooldown: { group: 'Nose', name: 'Fresh nose', desc: 'Sniff again sooner', base: 40, growth: 1.6, max: 10, need: 'vision', value: l => Math.max(4, 20 * Math.pow(0.85, l)), show: v => `${v.toFixed(0)} s` },
-  luck:      { group: 'Nose', name: 'Keen nose', desc: 'More special white truffles', base: 60, growth: 1.75, max: 10, value: l => 0.001 * Math.pow(1.6, l), show: v => `${(v * 100).toFixed(1)}%` },
+  vision:    { group: 'Nose', name: 'Truffle sense', desc: 'Press F to sniff: nearby truffles glow', base: 25, growth: 1, max: 1, z1: 1, value: l => l > 0 },
+  sniffRadius:   { group: 'Nose', name: 'Wide sniff', desc: 'Sniff reaches farther', base: 40, growth: 1.6, max: 8, z1: 2, need: 'vision', value: l => 8 + 4 * l, show: v => `${v.toFixed(0)} m` },
+  sniffGlow:     { group: 'Nose', name: 'Lingering scent', desc: 'Truffles glow for longer', base: 35, growth: 1.6, max: 8, z1: 2, need: 'vision', value: l => 4 + 2 * l, show: v => `${v.toFixed(1)} s` },
+  sniffCooldown: { group: 'Nose', name: 'Fresh nose', desc: 'Sniff again sooner', base: 40, growth: 1.6, max: 6, z1: 2, need: 'vision', value: l => 12 * Math.pow(0.78, l), show: v => `${v.toFixed(1)} s` },
+  luck:      { group: 'Nose', name: 'Keen nose', desc: 'More special white truffles', base: 50, growth: 1.8, max: 10, z1: 3, value: l => 0.001 + 0.006 * l + 0.0005 * l * l, show: v => `${(v * 100).toFixed(1)}%` },
 };
+// highest level meant for a zone (zone 1 = z1; later zones open the rest of the ladder)
+export const zoneCap = (k, zone = 1) => (zone <= 1 ? UPGRADES[k].z1 ?? UPGRADES[k].max : UPGRADES[k].max);
 
 // sniff stats: pass the game (new) or a level number (old callers get base stats)
 export const sniff = g => (typeof g === 'object'
   ? { radius: stat(g, 'sniffRadius'), glow: stat(g, 'sniffGlow'), cooldown: stat(g, 'sniffCooldown') }
-  : { radius: 6, glow: 2.5, cooldown: 20 });
+  : { radius: 8, glow: 4, cooldown: 12 });
 
 export function createGame() {
   return { coins: 0, basket: [], levels: Object.fromEntries(Object.keys(UPGRADES).map(k => [k, 0])), stats: { picked: 0, sold: 0, earned: 0, specials: 0 } };

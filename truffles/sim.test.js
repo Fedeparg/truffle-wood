@@ -45,5 +45,136 @@ test('nose upgrades are separate and need truffle sense first', () => {
   const g = S.createGame(); g.coins = 1000;
   assert.equal(S.buy(g, 'sniffRadius'), false);
   S.buy(g, 'vision'); const r0 = S.sniff(g).radius; assert.equal(S.buy(g, 'sniffRadius'), true);
-  assert.ok(S.sniff(g).radius > r0); assert.ok(S.sniff(g).glow > 0 && S.sniff(g).cooldown <= 20);
+  assert.ok(S.sniff(g).radius > r0); assert.ok(S.sniff(g).glow > 0 && S.sniff(g).cooldown <= 12);
+});
+
+// ---------- pacing bot: a scripted (no AI) greedy player over zone 1 ----------
+// World: 14 groves of 28 truffles (+14 near the cart); cart at (3, 13.5). Picked truffles never return.
+const SPOTS = [[-6, -10], [3, -14], [9, -8], [-12, -18], [0, -24], [14, -20], [-18, -8], [20, -4], [-4, -32], [10, -32], [-22, -26], [24, -16], [-26, 4], [26, 10]];
+const gd = (x, z) => Math.hypot(x - 3, z - 13.5) - 2;
+const GROVES = [{ d: 9, n: 14 }, ...SPOTS.map(([x, z]) => ({ d: gd(x, z), n: 28 })).sort((a, b) => a.d - b.d)];
+const TOTAL = GROVES.reduce((s, x) => s + x.n, 0); // 406
+const rngOf = a => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+// player model: seconds per pick action = pick interval (a plain click is 0.6 s before Steady hands) + a short hop to the next
+// truffle (shrinks with reach) + aiming/looking (shrinks with the nose). Scoop picks several truffles per action.
+const aimTime = g => { if (!S.stat(g, 'vision')) return 0.5; const n = S.sniff(g); return 0.5 - 0.3 * (0.5 * Math.min(1, n.radius / 16) + 0.5 * Math.min(1, n.glow / n.cooldown)); };
+const actionTime = g => (S.stat(g, 'hold') ? S.stat(g, 'speed') : 0.55) + 1.0 * Math.pow(3.2 / S.stat(g, 'reach'), 2) / S.stat(g, 'boots') + aimTime(g);
+const Z1_CAP = k => S.zoneCap(k);
+
+// estimate seconds to clear `left` truffles from group index gi with the current levels (used by the payback policy)
+function estClear(g, left) {
+  const cap = S.stat(g, 'basket'), m = S.stat(g, 'multi'), w = S.stat(g, 'boots'); let gi = 0, t = 0, rem = left;
+  const grp = GROVES.map(x => x.n); let used = 0; for (let i = 0; i < GROVES.length && used < TOTAL - left; i++) { const c = Math.min(grp[i], TOTAL - left - used); grp[i] -= c; used += c; }
+  while (rem > 0) { while (grp[gi] === 0) gi++; let take = Math.min(cap, rem), walk = 2 * GROVES[gi].d, k = take; while (k > 0) { if (grp[gi] === 0) { gi++; walk += 12; } const c = Math.min(grp[gi], k); grp[gi] -= c; k -= c; } t += Math.ceil(take / m) * actionTime(g) + walk / w + 0.5; rem -= take; }
+  return t;
+}
+
+export function play(policy = 'payback', { seed = 1, maxT = 7200, start = {} } = {}) {
+  const g = S.createGame(), _s = Object.assign(S.createGame().levels, start), rnd = rngOf(seed), grp = GROVES.map(x => x.n), events = []; let t = 0, gi = 0, left = TOTAL;
+  g.levels = _s;
+  const useful = k => !S.maxed(g, k) && !S.locked(g, k) && (policy.startsWith('only:') || S.level(g, k) < Z1_CAP(k));
+  const choose = () => {
+    const all = Object.keys(S.UPGRADES).filter(k => useful(k)), opts = all.filter(k => S.canBuy(g, k));
+    if (policy === 'none') return null;
+    if (policy.startsWith('only:')) { const k = policy.slice(5); return !S.level(g, 'hold') ? (S.canBuy(g, 'hold') ? 'hold' : null) : (opts.includes(k) ? k : null); }
+    if (policy === 'cheapest') return opts.sort((a, b) => S.costOf(g, a) - S.costOf(g, b))[0] || null;
+    // payback: seconds of the remaining clear time saved per coin (luck: extra coins converted at the current income rate).
+    // Scores every useful upgrade, buys the best if affordable, else saves up when it is nearly affordable (<= 40 coins short).
+    const base = estClear(g, left), rate = Math.max(0.3, (left * 1.2) / Math.max(1, base));
+    let best = null, bs = 0, aff = null, as = 0;
+    for (const k of all) { const c = S.costOf(g, k); g.levels[k]++; const v = (base - estClear(g, left) + (k === 'luck' ? left * 0.006 * 11 / rate : 0)) / c; g.levels[k]--; if (v > bs) { bs = v; best = k; } if (v > as && S.canBuy(g, k)) { as = v; aff = k; } }
+    return best === aff || !best || S.costOf(g, best) > g.coins + 40 ? aff : null;
+  };
+  const buyAll = () => { for (let k; (k = choose());) { const c = S.costOf(g, k); S.buy(g, k); events.push({ t, key: k, lvl: S.level(g, k), cost: c, coins: g.coins, left }); } };
+  buyAll();
+  while (left > 0 && t < maxT) {
+    const cap = S.stat(g, 'basket'), m = S.stat(g, 'multi'), w = S.stat(g, 'boots'); while (grp[gi] === 0) gi++;
+    let walk = 2 * GROVES[gi].d;
+    while (S.room(g) > 0 && left > 0) {
+      if (grp[gi] === 0) { gi++; walk += 12; }
+      for (let i = 0; i < m && S.room(g) > 0 && grp[gi] > 0; i++) { S.pick(g, S.rollKind(g, rnd())); grp[gi]--; left--; }
+      t += actionTime(g);
+    }
+    t += walk / w + 0.5; S.sell(g); buyAll();
+  }
+  return { events, clearT: t, earned: g.stats.earned, specials: g.stats.specials, g };
+}
+
+if (process.env.BALANCE_PRINT) {
+  const fmt = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+  for (const pol of (process.env.BALANCE_PRINT === '1' ? ['payback', 'cheapest'] : process.env.BALANCE_PRINT.split(','))) {
+    const r = play(pol); console.log(`\n== ${pol}: clear ${fmt(r.clearT)}, earned ${r.earned}, whites ${r.specials}, buys ${r.events.length}`);
+    let prev = 0; for (const e of r.events) { console.log(`${fmt(e.t)}  +${String(Math.round(e.t - prev)).padStart(3)}s  ${S.UPGRADES[e.key].name.padEnd(16)} L${e.lvl}  -${e.cost}  left ${e.left}`); prev = e.t; }
+  }
+}
+
+if (process.env.BALANCE_PRINT) {
+  const base = play('none', { start: { hold: 1 } }), b0 = play('none');
+  console.log(`\nno upgrades: ${Math.round(b0.clearT)}s earned ${b0.earned}; hold only: ${Math.round(base.clearT)}s`);
+  for (const k of Object.keys(S.UPGRADES)) { if (k === 'hold') continue;
+    const st = { hold: 1, ...(S.UPGRADES[k].need ? { [S.UPGRADES[k].need]: 1 } : {}) }, ref = play('none', { start: st }), r = play('none', { start: { ...st, [k]: S.zoneCap(k) } }), r1 = play('none', { start: { ...st, [k]: 1 } });
+    console.log(`${k.padEnd(14)} L1 saves ${(100 * (1 - r1.clearT / ref.clearT)).toFixed(1)}%  z1(${S.zoneCap(k)}) saves ${(100 * (1 - r.clearT / ref.clearT)).toFixed(1)}%  earned ${ref.earned}->${r.earned}  cost z1 ${Array.from({ length: S.zoneCap(k) }, (_, l) => Math.round(S.UPGRADES[k].base * Math.pow(S.UPGRADES[k].growth, l))).reduce((a, b) => a + b, 0)}`); }
+  for (const k of Object.keys(S.UPGRADES)) { if (k === 'hold') continue; const r = play('only:' + k, { seed: 1 }); console.log(`only ${k.padEnd(14)} clear ${Math.round(r.clearT)}s buys ${r.events.length}`); }
+}
+
+// ---------- pacing assertions (the timeline targets; see BALANCE.md) ----------
+const gaps = ev => ev.map((e, i) => e.t - (i ? ev[i - 1].t : 0));
+const median = a => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)];
+
+test('zone 1 holds roughly 400-700 coins in total, whatever the player buys', () => {
+  assert.equal(TOTAL, 406);
+  for (const pol of ['cheapest', 'payback']) for (const seed of [1, 2, 3, 4, 5]) {
+    const r = play(pol, { seed }); assert.ok(r.earned >= 400 && r.earned <= 700, `${pol}/${seed}: earned ${r.earned}`);
+  }
+  const none = play('none'); assert.ok(none.earned >= 400, `no upgrades earn ${none.earned}`);
+});
+
+test('pacing: cheap Steady hands in ~30 s, then a purchase every ~30-90 s', () => {
+  const { events, clearT } = play('cheapest');
+  assert.equal(events[0].key, 'hold'); assert.ok(events[0].t >= 15 && events[0].t <= 40, `first buy at ${events[0].t.toFixed(0)} s`);
+  assert.ok(events.length >= 11, `${events.length} purchases`);
+  const gs = gaps(events).slice(1); // after the first one
+  const body = events.filter(e => e.left >= 30), bg = gaps(events).slice(1, body.length); // ignore the tail, when the zone is nearly empty
+  assert.ok(Math.max(...bg) <= 100, `longest gap ${Math.max(...bg).toFixed(0)} s`);
+  assert.ok(Math.min(...gs) >= 20, `shortest gap ${Math.min(...gs).toFixed(0)} s`);
+  const med = median(gs); assert.ok(med >= 40 && med <= 80, `median gap ${med.toFixed(0)} s`);
+  assert.ok(clearT >= 8 * 60 && clearT <= 17 * 60, `zone cleared in ${(clearT / 60).toFixed(1)} min`);
+  // costs climb gently: the second half of the purchases costs more than the first half
+  const half = Math.floor(events.length / 2), avg = a => a.reduce((s, e) => s + e.cost, 0) / a.length;
+  assert.ok(avg(events.slice(half)) > avg(events.slice(0, half)));
+});
+
+test('pacing: a smarter (payback-driven) player is faster but not by a mile, and still buys regularly', () => {
+  const smart = play('payback'), dumb = play('cheapest');
+  assert.ok(smart.clearT < dumb.clearT && smart.clearT > 0.7 * dumb.clearT, `${smart.clearT.toFixed(0)} vs ${dumb.clearT.toFixed(0)} s`);
+  assert.ok(smart.events.length >= 9);
+});
+
+test('no single upgrade path dominates (all-in on one upgrade is slower than a mixed build)', () => {
+  const mixed = Math.min(play('cheapest').clearT, play('payback').clearT);
+  for (const k of Object.keys(S.UPGRADES)) { if (k === 'hold') continue;
+    const r = play('only:' + k); assert.ok(r.clearT >= 1.05 * mixed, `only ${k}: ${r.clearT.toFixed(0)} s vs mixed ${mixed.toFixed(0)} s`); }
+});
+
+test('no upgrade is useless in zone 1, and every level is a visible step', () => {
+  for (const k of Object.keys(S.UPGRADES)) { if (k === 'hold') continue;
+    const st = { hold: 1, ...(S.UPGRADES[k].need ? { [S.UPGRADES[k].need]: 1 } : {}) }, ref = play('none', { start: st }), r = play('none', { start: { ...st, [k]: S.zoneCap(k) } });
+    if (k === 'luck') assert.ok(r.earned >= ref.earned * 1.15, `luck adds ${r.earned - ref.earned} coins`);
+    else assert.ok(r.clearT <= ref.clearT * 0.99, `${k} saves ${(100 * (1 - r.clearT / ref.clearT)).toFixed(1)}%`);
+  }
+  for (const [k, u] of Object.entries(S.UPGRADES)) {
+    assert.ok(u.z1 >= 1 && u.z1 <= u.max, k);
+    for (let l = 1; l <= u.max; l++) {
+      const a = u.value(l - 1), b = u.value(l); if (typeof a === 'boolean') continue;
+      assert.ok(Math.abs(b - a) / Math.abs(a) >= 0.05, `${k} L${l}: ${a} -> ${b} is too small a step`);
+      if (u.show) assert.notEqual(u.show(a), u.show(b), `${k} L${l} reads the same in the shop`);
+    }
+  }
+});
+
+test('zone 1 cannot max everything: the zone-1 ladder costs more than zone 1 pays', () => {
+  const cost = k => Array.from({ length: S.zoneCap(k) }, (_, l) => Math.round(S.UPGRADES[k].base * Math.pow(S.UPGRADES[k].growth, l))).reduce((a, b) => a + b, 0);
+  const total = Object.keys(S.UPGRADES).reduce((s, k) => s + cost(k), 0), earned = play('cheapest').earned;
+  assert.ok(total > 1.5 * earned, `zone-1 ladder ${total} vs earned ${earned}`);
+  assert.ok(Object.keys(S.UPGRADES).some(k => S.UPGRADES[k].max > S.zoneCap(k)));
 });
