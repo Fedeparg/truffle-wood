@@ -209,3 +209,8 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
   - The machete is held low on the right of the view and bobs on each chop.
   - The wide blade digs out everything within radius; Scoop is removed.
 - (owner) **Truffle physics:** a dug truffle pops out with a real arc, bounce, roll and spin before it settles, whether you dig it or a pig does. It uses a tiny in-house integrator, not a physics engine.
+- (owner) **Digging and picking up are separate actions.**
+  - Tapping or holding only digs the truffle loose; it pops out onto the ground.
+  - Picking up each loose truffle is its own individual click. Holding never picks up.
+  - With the wide blade, several truffles come loose and you still click each one.
+  - In the bot, a pickup costs 0.35 s per truffle and zone 1 takes ~19 min. Pacing cap is 20 min.

@@ -113,8 +113,27 @@ let shadowDirty = 0; const refreshShadows = () => { shadowDirty = 2; };
 
 // ---------- material helper: PBR + wind sway + "sun shining through" ----------
 const timeMats = [];
+// ---------- ground breakup (owner: the ground read flat). Procedural, no assets. Refs: Ghibli/Kazuo Oga forest floors (big soft hue patches),
+// BotW (grass takes the ground colour), A Short Hike (few flat tones, patchy), Sable (worn paths). Shared by ground, grass and path edges.
+// groundTint(xz) multiplies the base albedo: low-freq moss / dry-grass / bare-earth patches, mid-freq mottling (uDetail, 0 on Low), darker under canopies.
+const GROUND_GLSL = `
+float gh21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float gvn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+  return mix(mix(gh21(i), gh21(i + vec2(1., 0.)), f.x), mix(gh21(i + vec2(0., 1.)), gh21(i + vec2(1., 1.)), f.x), f.y); }
+vec3 groundTint(vec2 xz, float detail) {
+  float a = gvn(xz * 0.09) * 0.6 + gvn(xz * 0.21 + 7.1) * 0.4, b = gvn(xz * 0.05 + 31.) * 0.7 + gvn(xz * 0.17 + 3.3) * 0.3;
+  vec3 c = vec3(1.);
+  c = mix(c, vec3(0.70, 0.86, 0.62), smoothstep(0.55, 0.8, a));
+  c = mix(c, vec3(1.25, 1.08, 0.70), smoothstep(0.56, 0.78, b) * 0.9);
+  c = mix(c, vec3(1.08, 0.80, 0.60), smoothstep(0.3, 0.12, a) * 0.85);
+  c *= mix(1., 0.86 + 0.28 * gvn(xz * 0.9 + 11.), detail);
+  float can = texture2D(uCanopy, xz / 100. + 0.5).r;
+  c *= mix(vec3(1.), vec3(0.62, 0.66, 0.6), can);
+  return c; }`;
+const canopyTex = new B.DynamicTexture('canopyMap', { width: 256, height: 256 }, scene, false); canopyTex.wrapU = canopyTex.wrapV = B.Texture.CLAMP_ADDRESSMODE;
+const groundMats = [];
 // glow: three-style view-dependent backlight (looking toward the sun through thin things), added on top of Babylon's physical translucency
-function pbr(name, { color = 0xffffff, rough = 0.95, translucent = 0, glow = 0, sway = null, swayTree = 0, tex = null, alpha = false, twoSided = false, emissive = null, wrap = 0 } = {}) {
+function pbr(name, { color = 0xffffff, rough = 0.95, translucent = 0, glow = 0, sway = null, swayTree = 0, tex = null, alpha = false, twoSided = false, emissive = null, wrap = 0, ground = null } = {}) {
   const m = new PBRCustomMaterial(name, scene);
   m.albedoColor = lin(color); m.metallic = 0; m.roughness = rough; m.environmentIntensity = 0;
   if (tex) { m.albedoTexture = tex; }
@@ -124,6 +143,7 @@ function pbr(name, { color = 0xffffff, rough = 0.95, translucent = 0, glow = 0, 
   if (translucent) { m.subSurface.isTranslucencyEnabled = true; m.subSurface.translucencyIntensity = translucent; m.subSurface.minimumThickness = 0; m.subSurface.maximumThickness = 0.05;
     m.subSurface.diffusionDistance = new B.Color3(1, 0.6, 0.3); m.subSurface.useAlbedoToTintTranslucency = true; }
   m.AddUniform('uTime', 'float', 0); m.AddUniform('uSunDir', 'vec3', SUN_DIR); m.AddUniform('uSunCol', 'vec3', SUN_COL);
+  if (ground) { m.AddUniform('uCanopy', 'sampler2D', canopyTex); m.AddUniform('uDetail', 'float', 1); m.Fragment_Definitions(GROUND_GLSL); m.Fragment_Custom_Albedo(ground); groundMats.push(m); }
   if (sway) m.Vertex_After_WorldPosComputed(`
     float hh = clamp(position.y / ${sway.toFixed(2)}, 0., 1.); vec3 ip = finalWorld[3].xyz;
     worldPos.x += sin(uTime*1.6 + ip.x*0.35 + ip.z*0.25) * 0.05 * hh * hh;
@@ -139,10 +159,10 @@ function pbr(name, { color = 0xffffff, rough = 0.95, translucent = 0, glow = 0, 
   if (glow) m.Fragment_Before_FinalColorComposition(`
     float back = pow(max(dot(-viewDirectionW, uSunDir), 0.), 5.);
     finalDiffuse += surfaceAlbedo.rgb * uSunCol * back * shadow * ${glow.toFixed(2)};`);
-  m.onBindObservable.add(() => { const e = m.getEffect(); if (e) e.setFloat('uTime', time); });
+  m.onBindObservable.add(() => { const e = m.getEffect(); if (e) { e.setFloat('uTime', time); if (ground) e.setFloat('uDetail', groundDetail); } });
   timeMats.push(m); return m;
 }
-let time = 0;
+let time = 0, groundDetail = 1;
 
 // leaf canvases (same drawing as three version)
 function leafCanvas(clump) {
@@ -159,7 +179,7 @@ const leafTex = leafCanvas(false);
 // ---------- ground + grass ----------
 const R = 40;
 const groundGeo = new THREE.CircleGeometry(R + 60, 96); groundGeo.rotateX(-Math.PI / 2);
-const ground = toMesh('ground', groundGeo); ground.material = pbr('groundM', { color: 0x7c8a3a, wrap: WRAP }); ground.receiveShadows = true;
+const ground = toMesh('ground', groundGeo); ground.material = pbr('groundM', { color: 0x7c8a3a, wrap: WRAP, ground: 'surfaceAlbedo *= groundTint(vPositionW.xz, uDetail);' }); ground.receiveShadows = true;
 
 const bladeGeo = (() => { const g = new THREE.BufferGeometry(), w = 0.045, h = 0.15;
   g.setAttribute('position', new THREE.Float32BufferAttribute([-w, 0, 0, w, 0, 0, -w * 0.6, h * 0.5, 0, w * 0.6, h * 0.5, 0, 0, h, 0], 3));
@@ -169,7 +189,7 @@ const bladeGeo = (() => { const g = new THREE.BufferGeometry(), w = 0.045, h = 0
   g.setIndex([0, 1, 2, 1, 3, 2, 2, 3, 4]); return g; })();
 const GRASS = +(params.get('grass') || 170000);
 const grass = toMesh('grass', bladeGeo);
-grass.material = pbr('grassM', { twoSided: true, translucent: 0.3, glow: GLOW * 0.9, sway: 0.15, wrap: WRAP });
+grass.material = pbr('grassM', { twoSided: true, translucent: 0.3, glow: GLOW * 0.9, sway: 0.15, wrap: WRAP, ground: 'surfaceAlbedo *= mix(vec3(1.), groundTint(vPositionW.xz, 0.), 0.85);' }); // blades take the ground's tint below them
 grass.receiveShadows = true; grass.alwaysSelectAsActiveMesh = true; grass.isPickable = false;
 
 // ---------- trees + bushes: ez-tree, converted ----------
@@ -209,8 +229,15 @@ function tree(x, z, k, far = false) {
 // a grove between the start point and the sun, plus a clearing behind the player
 const spots = [[-6, -10], [3, -14], [9, -8], [-12, -18], [0, -24], [14, -20], [-18, -8], [20, -4], [-4, -32], [10, -32], [-22, -26], [24, -16], [-26, 4], [26, 10]];
 spots.forEach(([x, z], i) => tree(x, z, i));
+// darker, cooler ground under the canopies (ground, grass and path edges read this map); world [-50,50]^2 -> 256 px
+function drawCanopy() { const x = canopyTex.getContext(); x.fillStyle = '#000'; x.fillRect(0, 0, 256, 256);
+  for (const t of trees) { const cx = (t.position.x + 50) / 100 * 256, cy = (t.position.z + 50) / 100 * 256, r = t.crownR * 1.15 / 100 * 256;
+    const g = x.createRadialGradient(cx, cy, 0, cx, cy, r); g.addColorStop(0, 'rgba(255,255,255,0.85)'); g.addColorStop(0.6, 'rgba(255,255,255,0.5)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    x.fillStyle = g; x.fillRect(cx - r, cy - r, 2 * r, 2 * r); }
+  canopyTex.update(false); }
 // forest ring around the edge, plus a dense bush hedge closing the walkable area and a few bushes inside
 for (let i = 0; i < 40; i++) { const a = (i / 40) * 6.28 + Math.random() * 0.12, r = 31 + Math.random() * 9; tree(Math.cos(a) * r, Math.sin(a) * r, i + 3, true); }
+drawCanopy();
 const BOUND = 33.5;
 const bush = (x, z, sz) => { const v = bushVariants[Math.floor(Math.random() * 3)]; v.mats.push(mat4(new THREE.Vector3(x, 0, z), new THREE.Euler(0, Math.random() * 6.28, 0), sz / v.h)); };
 for (let i = 0; i < 120; i++) { const a = (i / 120) * 6.28, r = BOUND + 1.2 + Math.random() * 1.5; bush(Math.cos(a) * r, Math.sin(a) * r, 1.6 + Math.random() * 0.9); }
@@ -221,10 +248,27 @@ for (const v of [...treeVariants, ...farVariants, ...bushVariants]) { setInstanc
 const PATH = [[3, 15], [1, 9], [-1, 3], [-2, -4], [0, -12], [5, -20], [6, -30]];
 let pathPts;
 { const curve = new THREE.CatmullRomCurve3(PATH.map(([x, z]) => new THREE.Vector3(x, 0.006, z))), N = 120, pos = [], idx = [];
-  for (let i = 0; i <= N; i++) { const p = curve.getPoint(i / N), tg = curve.getTangent(i / N), sd = new THREE.Vector3(-tg.z, 0, tg.x).normalize(), w = 0.9 + Math.sin(i * 0.7) * 0.15;
-    pos.push(p.x + sd.x * w, 0.006, p.z + sd.z * w, p.x - sd.x * w, 0.006, p.z - sd.z * w); if (i) idx.push(2 * i - 2, 2 * i - 1, 2 * i, 2 * i - 1, 2 * i + 1, 2 * i); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
-  const m = toMesh('path', g); m.material = pbr('pathM', { color: 0x8a6a48, twoSided: true, wrap: WRAP }); m.receiveShadows = true; m.material.zOffset = -1;
+  const uvs = [], len = curve.getLength();
+  for (let i = 0; i <= N; i++) { const p = curve.getPoint(i / N), tg = curve.getTangent(i / N), sd = new THREE.Vector3(-tg.z, 0, tg.x).normalize(), w = (0.9 + Math.sin(i * 0.7) * 0.15) * 1.4;
+    pos.push(p.x + sd.x * w, 0.006, p.z + sd.z * w, p.x - sd.x * w, 0.006, p.z - sd.z * w); uvs.push(0, i / N * len, 1, i / N * len); if (i) idx.push(2 * i - 2, 2 * i - 1, 2 * i, 2 * i - 1, 2 * i + 1, 2 * i); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2)); g.setIndex(idx); g.computeVertexNormals();
+  // path look (all in the shader): value drifts along its length, two worn lighter ruts, damp darker edges, mottling, pebbles,
+  // and the outer ~30% of the (widened) ribbon fades into the ground's own tinted colour, so there's no hard border; grass grows over that fade
+  const white = new B.DynamicTexture('pathUV', { width: 4, height: 4 }, scene, false); { const x = white.getContext(); x.fillStyle = '#fff'; x.fillRect(0, 0, 4, 4); white.update(); }
+  const GA = lin(0x7c8a3a), ga = `vec3(${GA.r.toFixed(4)}, ${GA.g.toFixed(4)}, ${GA.b.toFixed(4)})`;
+  const m = toMesh('path', g); m.material = pbr('pathM', { color: 0x8a6a48, twoSided: true, wrap: WRAP, tex: white, ground: `
+    float pd = abs(vMainUV1.x - 0.5) * 2.; float pl = vMainUV1.y; vec2 pw = vPositionW.xz;
+    vec3 pc = surfaceAlbedo * (0.82 + 0.36 * gvn(vec2(pl * 0.22, 3.7)));
+    float rut = exp(-pow((pd * 1.4 - 0.42) / 0.14, 2.));
+    pc *= 1. + 0.2 * rut;
+    pc *= mix(1., 0.66, smoothstep(0.42, 0.7, pd));
+    pc *= mix(1., 0.88 + 0.24 * gvn(pw * 3.1), uDetail * (1. - 0.6 * rut));
+    vec2 pq = pw * 11.; vec2 pi = floor(pq); vec2 pf = fract(pq) - 0.5 - (vec2(gh21(pi + 1.7), gh21(pi + 9.2)) - 0.5) * 0.5;
+    float peb = step(0.82, gh21(pi)) * smoothstep(0.13, 0.09, length(pf));
+    pc = mix(pc, pc * vec3(1.45, 1.4, 1.35), peb * (1. - smoothstep(0.6, 0.75, pd)));
+    float spk = step(0.93, gh21(floor(pw * 34.))); pc *= 1. - 0.25 * spk * uDetail;
+    surfaceAlbedo = mix(pc, ${ga} * groundTint(pw, uDetail), smoothstep(0.66, 0.98, pd));` });
+  m.receiveShadows = true; m.material.zOffset = -1;
   pathPts = Array.from({ length: 200 }, (_, i) => curve.getPoint(i / 199)); }
 const onPath = (x, z) => pathPts.some(p => (p.x - x) ** 2 + (p.z - z) ** 2 < 0.9);
 const underTree = (x, z) => trees.some(t => (t.position.x - x) ** 2 + (t.position.z - z) ** 2 < 16);
@@ -606,17 +650,17 @@ const GFX_KEY = 'truffle-wood-bjs-gfx', DPR = Math.min(devicePixelRatio, 2);
 // Every preset keeps the look's identity (sunset sky, fog, god rays, bloom, leaf colours, outlines);
 // lower ones cut what you barely see: resolution, shadow-map size and filtering, grass count, falling-leaf count, MSAA.
 const PRESETS = {
-  low: { scale: 0.5, grass: 0.55, shadows: 'low', rays: true, bloom: true, aa: 'fxaa', leaves: 'low' },
-  medium: { scale: 0.62, grass: 0.8, shadows: 'low', rays: true, bloom: true, aa: 'fxaa', leaves: 'high' },
-  high: { scale: 0.75, grass: 1, shadows: 'high', rays: true, bloom: true, aa: 'fxaa', leaves: 'high' },
-  ultra: { scale: 1, grass: 1, shadows: 'high', rays: true, bloom: true, aa: 'msaa', leaves: 'high' },
+  low: { scale: 0.5, grass: 0.55, shadows: 'low', rays: true, bloom: true, aa: 'fxaa', leaves: 'low', detail: 0 }, // detail: mid-frequency ground mottling
+  medium: { detail: 1, scale: 0.62, grass: 0.8, shadows: 'low', rays: true, bloom: true, aa: 'fxaa', leaves: 'high' },
+  high: { detail: 1, scale: 0.75, grass: 1, shadows: 'high', rays: true, bloom: true, aa: 'fxaa', leaves: 'high' },
+  ultra: { detail: 1, scale: 1, grass: 1, shadows: 'high', rays: true, bloom: true, aa: 'msaa', leaves: 'high' },
 };
 const PRESET_NAMES = ['low', 'medium', 'high', 'ultra'];
 const gfx = Object.assign({ preset: 'auto', fps: DEV, volMaster: 1, volMusic: 0.6, volSfx: 1 }, PRESETS.high, JSON.parse(localStorage.getItem(GFX_KEY) || '{}'));
 let autoLevel = 2, autoLocked = false, autoGood = 0, autoWarm = 6, autoLast = 0;
 const bushLeaves = bushVariants.map(v => v.leaves);
 function applyGfx() {
-  engine.setHardwareScalingLevel(1 / (DPR * gfx.scale));
+  engine.setHardwareScalingLevel(1 / (DPR * gfx.scale)); groundDetail = gfx.detail ?? 1;
   grass.thinInstanceCount = Math.max(1, Math.round(grassTotal * gfx.grass));
   leafCount = gfx.leaves === 'low' ? Math.round((NL + NF) / 2) : NL + NF; leafMesh.thinInstanceCount = leafCount;
   // shadows: off / low (1 cascade, bushes don't cast) / high (3 cascades)
@@ -1019,6 +1063,20 @@ canvas.addEventListener('contextmenu', e => e.preventDefault());
 canvas.addEventListener('mousedown', e => { if (e.button === 2 && document.pointerLockElement === canvas) { petHeld = true; petPig(); } });
 addEventListener('mouseup', e => { if (e.button === 2) petHeld = false; });
 addEventListener('keydown', e => { if (e.code === 'KeyR' && !e.repeat) petPig(); });
+// pig grain (owner: "un pelín más de textura"): fine 3D value noise on the pig's local position, about +-6% of albedo, applied before
+// the toon ramp so the cel bands stay flat. Local position, so the grain stays put on the skin when the pig moves.
+class PigGrain extends B.MaterialPluginBase {
+  constructor(m) { super(m, 'PigGrain', 260, { PIGGRAIN: false }); this._enable(true); }
+  prepareDefines(d) { d.PIGGRAIN = true; } getClassName() { return 'PigGrainPlugin'; }
+  getCustomCode(t) {
+    if (t === 'vertex') return { CUSTOM_VERTEX_DEFINITIONS: 'varying vec3 vPigLocal;', CUSTOM_VERTEX_MAIN_END: 'vPigLocal = position;' };
+    return { CUSTOM_FRAGMENT_DEFINITIONS: `varying vec3 vPigLocal;
+      float pgh(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
+      float pgn(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3. - 2. * f);
+        return mix(mix(mix(pgh(i), pgh(i + vec3(1,0,0)), f.x), mix(pgh(i + vec3(0,1,0)), pgh(i + vec3(1,1,0)), f.x), f.y),
+                   mix(mix(pgh(i + vec3(0,0,1)), pgh(i + vec3(1,0,1)), f.x), mix(pgh(i + vec3(0,1,1)), pgh(i + vec3(1,1,1)), f.x), f.y), f.z); }`,
+      CUSTOM_FRAGMENT_UPDATE_DIFFUSE: 'baseColor.rgb *= 0.95 + 0.07 * pgn(vPigLocal * 38.) + 0.05 * pgn(vPigLocal * 9. + 4.) - 0.06;' }; } }
+{ const pl = scene.getMaterialByName('pigLit'); if (pl) new PigGrain(pl); }
 { const pm = scene.getMaterialByName('pigPuff'); if (pm) pm.emissiveColor = lin(0x7a5a3a); } // a digging pig kicks up dirt, not white dust
 const PIG_STATS = { digger: ['radius', 'digTime', 'walkSpeed', 'basketCap', 'luck'], hauler: ['radius', 'walkSpeed', 'crates'] };
 window.__pigsState = () => pigs.filter(p => p.hired).map(p => ({ id: p.id, kind: p.kind, role: p.role, state: p.task === 'rest' ? 'sleep' : p.task,

@@ -58,7 +58,9 @@ const rngOf = a => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^
 // player model: seconds per pick action = pick interval (a plain click is 0.6 s before Steady hands) + a short hop to the next
 // truffle (shrinks with reach) + aiming/looking (shrinks with the nose). Scoop picks several truffles per action.
 const aimTime = g => { if (!S.stat(g, 'vision')) return 0.5; const n = S.sniff(g); return 0.5 - 0.3 * (0.5 * Math.min(1, n.radius / 16) + 0.5 * Math.min(1, n.glow / n.cooldown)); };
-const actionTime = g => S.digTime(g) + (S.stat(g, 'hold') ? 0 : 0.25) + 1.0 * Math.pow(3.2 / S.stat(g, 'reach'), 2) / S.stat(g, 'boots') + aimTime(g);
+// (owner) picking up is a separate click per truffle after it is dug out: PICK_CLICK s each (perDig truffles per dig)
+const PICK_CLICK = 0.35;
+const actionTime = g => PICK_CLICK * perDig(g) + S.digTime(g) + (S.stat(g, 'hold') ? 0 : 0.25) + 1.0 * Math.pow(3.2 / S.stat(g, 'reach'), 2) / S.stat(g, 'boots') + aimTime(g);
 // Wide blade: groves hold ~0.25 truffles/m2, so a dig of radius R takes 1 + 0.2*pi*R^2 truffles (fractional = on average)
 const perDig = g => 1 + 0.2 * Math.PI * S.digRadius(g) ** 2;
 const Z1_CAP = k => S.zoneCap(k);
@@ -141,7 +143,7 @@ test('pacing: cheap Steady hands in ~30 s, then a purchase every ~30-90 s', () =
   assert.ok(Math.max(...bg) <= 100, `longest gap ${Math.max(...bg).toFixed(0)} s`);
   assert.ok(Math.min(...gs) >= 20, `shortest gap ${Math.min(...gs).toFixed(0)} s`);
   const med = median(gs); assert.ok(med >= 40 && med <= 80, `median gap ${med.toFixed(0)} s`);
-  assert.ok(clearT >= 8 * 60 && clearT <= 17 * 60, `zone cleared in ${(clearT / 60).toFixed(1)} min`);
+  assert.ok(clearT >= 8 * 60 && clearT <= 20 * 60, `zone cleared in ${(clearT / 60).toFixed(1)} min`); // (Dec 15) dig taps + separate pickup click made zone 1 ~19 min; owner wants it tedious early
   // costs climb gently: the second half of the purchases costs more than the first half
   const half = Math.floor(events.length / 2), avg = a => a.reduce((s, e) => s + e.cost, 0) / a.length;
   assert.ok(avg(events.slice(half)) > avg(events.slice(0, half)));
