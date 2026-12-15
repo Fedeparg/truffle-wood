@@ -91,6 +91,7 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
 ## 10. Engine: Babylon.js ✅ (owner, Dec 15)
 - Owner compared both and chose **Babylon** (richer look). `truffles/babylon.html` is now the game; the Three.js version (`truffles/index.html`) is frozen and will be dropped.
 - Owner measured ~30 FPS in their Chrome: performance pass in progress (target 60 on a retina laptop).
+- ✅ (owner) Player-facing graphics settings menu: presets Low/Medium/High/Ultra/Auto plus individual toggles, saved.
 
 ## 11. Upgrades: many small, separate ones ✅ (owner)
 - "Only one button for truffle sense" felt thin: every property is its own upgrade with levels, for a stronger sense of progression. Grouped like tools in the shop:
@@ -105,4 +106,5 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
 
 ## 13. Big idea under consideration (owner): multiplayer, you ARE a truffle pig
 - Players are truffle pigs looking for truffles and hiring other truffle pigs. Premise change, owner decides.
+- ✅ (owner) **Peer-to-peer with session codes, no central server** (the game is free): the host gets a short code, friends type it to join. Trystero fits this exactly (public relays only introduce the peers; game data goes direct).
 - Research done (`research/truffles-multiplayer.md`): feasible for free. Trystero P2P (no server) with one player hosting; fallback a tiny relay on the owner's PC via Cloudflare Tunnel. Co-op, shared coins. Built in after the single-player loop is fun.

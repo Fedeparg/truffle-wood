@@ -535,4 +535,10 @@ const api = { scene, cam, camera: cam, engine, pipe, rays, csm, player, keys, G,
   stats: async (ms = 3000) => { const si = new B.SceneInstrumentation(scene); si.captureFrameTime = true; const f0 = scene.getFrameId(), t0 = performance.now();
     await new Promise(r => setTimeout(r, ms)); const res = { fps: +(1000 * (scene.getFrameId() - f0) / (performance.now() - t0)).toFixed(1), cpuMs: +si.frameTimeCounter.average.toFixed(2), drawCalls: si.drawCallsCounter.current };
     si.dispose(); return res; } };
+// profiling: render n frames back to back (no vsync cap), force the GPU to finish, report ms per frame
+api.bench = (n = 30) => { const gl = engine._gl, px = new Uint8Array(4); engine.stopRenderLoop(frame);
+  for (let i = 0; i < 3; i++) frame(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+  const t0 = performance.now(); for (let i = 0; i < n; i++) frame(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+  const ms = (performance.now() - t0) / n; engine.runRenderLoop(frame); return +ms.toFixed(2); };
+api.B = B;
 window.__truffles = window.__babylon = api;
