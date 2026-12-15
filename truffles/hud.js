@@ -12,7 +12,8 @@ export function createHud({ G, S, save, sfx, onOpenShop }) {
   let toastT = 0;
   // zone progress chip (owner): truffles dug out in this zone / total in this zone
   const zc = document.createElement('div'); zc.className = 'chip'; zc.id = 'zone-chip'; zc.title = 'Truffles found in this zone';
-  zc.innerHTML = `<small class="chip-ic">${ICONS.sniffGlow}</small><span id="zone-name">Zone 1</span>&nbsp;<span id="zone-n">0 / 0</span>`;
+  zc.innerHTML = `<small class="chip-ic">${ICONS.sniffGlow}</small><span id="zone-name">Truffle Wood</span>&nbsp;<span id="zone-n">0 / 0</span><i class="zone-bar"><b id="zone-fill"></b></i>`;
+  const zst = document.createElement('style'); zst.textContent = '#zone-chip{position:relative;padding-bottom:9px}#zone-chip .zone-bar{position:absolute;left:12px;right:12px;bottom:5px;height:4px;border-radius:2px;background:rgba(255,246,216,.18);overflow:hidden}#zone-fill{display:block;height:100%;width:0;border-radius:2px;background:linear-gradient(90deg,#f2b632,#ffe590);transition:width .4s}'; document.head.appendChild(zst);
   $('hud')?.appendChild(zc);
   const hud = () => { const Tz = window.__truffles?.T; if (Tz) $('zone-n').textContent = `${(G.picked || []).length} / ${Tz.length}`;
     $('coins').textContent = G.coins; $('basket').textContent = `${G.basket.length} / ${S.stat(G, 'basket')}`; };
@@ -131,7 +132,8 @@ svg.coin-in{vertical-align:-0.28em;display:inline-block}
   // back to the game: grab the mouse again straight away (the closing key press counts as the user gesture)
   const relock = () => { const c = document.querySelector('canvas'); if (c && document.pointerLockElement !== c) { const r = c.requestPointerLock(); r?.catch?.(() => {}); } };
   let lastPrompt = null; const setPrompt = text => { if (lastPrompt !== text) { lastPrompt = text; $('prompt').innerHTML = withCoins(text); } };
-  let zoneT = 0; const zoneTick = dt => { if ((zoneT -= dt) > 0) return; zoneT = 0.5; const Tz = window.__truffles?.T; if (Tz) { const t = `${(G.picked || []).length} / ${Tz.length}`; if ($('zone-n').textContent !== t) $('zone-n').textContent = t; } };
+  let zoneT = 0; const zoneTick = dt => { if ((zoneT -= dt) > 0) return; zoneT = 0.5; const Tz = window.__truffles?.T; if (Tz) { const n = (G.picked || []).length, t = `${n} / ${Tz.length}`; if ($('zone-n').textContent !== t) { $('zone-n').textContent = t; $('zone-fill').style.width = `${(100 * n / Math.max(1, Tz.length)).toFixed(1)}%`; } }
+    const zn = window.__truffles?.zoneName?.(); if (zn && $('zone-name').textContent !== zn) $('zone-name').textContent = zn; }; // valley zone under the player (babylon.js: valley.zoneAt)
   const tick = dt => { zoneTick(dt); if (toastT > 0 && (toastT -= dt) <= 0) $('toast').style.opacity = 0; };
   return { hud, toast, renderShop, openShop, shopOpen, setPrompt, tick, $ };
 }

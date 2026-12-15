@@ -314,3 +314,7 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
   - My default: English + Spanish to start. All UI text goes through `t('key')` with one dictionary file per language.
   - The default follows the browser language. The choice is saved with the settings.
 - (owner) **The title "Truffle Wood" no longer fits**, because the game isn't just a forest any more. Renaming is parked until the end (owner). Options so far: Truffle Valley, Snout Valley, Truffle Hollow, Hogs & Hollows.
+- (owner) The HUD zone chip shows the zone **name** (never "Zone 1") plus a simple fill bar under the numbers.
+- (owner, valley feedback) **Most of the map should be truffle ground you can play on.** The connectors between zones should be small. Right now there is too much empty field.
+  - Fix: spread truffles across every zone, per biome, with roughly the same density as the grove. Keep only narrow paths between zones.
+- (owner, bugs) A tree spawns in the middle of the bridge. Grass and objects pop in late while moving; streaming needs to load ahead.
