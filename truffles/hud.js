@@ -13,7 +13,9 @@ export function createHud({ G, S, save, sfx, onOpenShop }) {
   const good = (k, v) => (typeof v === 'boolean' ? +v : k === 'speed' || k === 'sniffCooldown' ? 1 / v : v); // bar height: higher = better
   const fmt = (u, v) => (u.show ? u.show(v) : v === true ? 'Yes' : v === false ? 'No' : v);
   const TABS = [{ id: 'player', name: 'You' }, { id: 'pigs', name: 'Pigs' }, { id: 'stall', name: 'Stall' }];
-  let tab = 'player', focus = 'hold';
+  let tab = 'player', focus = 'hold', pigFocus = null;
+  const PIG_ICON = { radius: 'sniffRadius', digTime: 'speed', basketCap: 'basket', crates: 'Stall', walkSpeed: 'boots', fetchRadius: 'reach' };
+  const hiredPigs = () => (window.__pigsState?.() || []).filter(p => p.id);
   const coin = '<span class="sc-coin"></span>';
   // segmented ring around an icon: one segment per level, filled as you buy
   const ring = (l, max, size) => { if (max <= 1) return ''; const r = size / 2 - 3, c = size / 2, gap = max > 10 ? 4 : 7, seg = 360 / max;
@@ -77,7 +79,12 @@ h2,h3,#shop b,#shop .sc-tab,#shop .sc-cost,#shop .sc-stat .v,.chip b,#coins,#bas
       <div class="sc-stat"><small>Price bonus</small><div class="v">+${Math.round((cur.mult - 1) * 100)}%${nx ? `<span class="ar">→</span><span class="to">+${Math.round((nx.mult - 1) * 100)}%</span>` : ''}</div></div>
       <div class="sc-stat"><small>Lifetime earnings</small><div class="v">${G.stats.earned}${nx ? ` <span class="ar">/ ${nx.at}</span>` : ''} ${coin}</div>${nx ? `<div class="sc-bar"><i style="width:${Math.min(100, G.stats.earned / nx.at * 100)}%"></i></div>` : ''}</div>
       <div class="sc-stat"><small>Truffles sold</small><div class="v">${G.stats.sold}</div></div><div class="sc-stat"><small>White truffles found</small><div class="v">${G.stats.specials}</div></div>`; return; }
-    if (tab === 'pigs') { el.innerHTML = `<div class="big">${ICONS.Pigs}</div><h3>Truffle pigs</h3><p>Hire pigs that sniff out and dig truffles for you. Each one gets its own upgrades.</p><div class="sc-stat"><small>Pigs hired</small><div class="v">0</div></div>`; return; }
+    if (tab === 'pigs') { const pf = pigFocus;
+      if (!pf) { el.innerHTML = `<div class="big">${ICONS.Pigs}</div><h3>Truffle pigs</h3><p>Pink pigs dig truffles into the basket on their back; when it is full it becomes a crate. Black pigs carry crates to the cart and sell them.</p><div class="sc-stat"><small>Pigs hired</small><div class="v">${hiredPigs().length}</div></div>`; return; }
+      const u = S.PIG_UPGRADES[pf.role][pf.k], l = S.pigLevel(G, pf.id, pf.k), m = l >= u.max, c = S.pigCost(G, pf.id, pf.role, pf.k);
+      el.innerHTML = `<div class="big">${ICONS[PIG_ICON[pf.k]] || ''}${ring(l, u.max, 122)}</div><h3>${u.name}</h3><p>${u.desc}</p>
+        <div class="sc-stat"><small>${pf.label}</small><div class="v">${u.show(u.value(l))}${m ? '' : `<span class="ar">→</span><span class="to">${u.show(u.value(l + 1))}</span>`}</div></div>
+        <button class="sc-buy" data-pk="${pf.id}|${pf.role}|${pf.k}" ${m || G.coins < c ? 'disabled' : ''}>${m ? 'Maxed' : `Buy · ${c} ${coin}`}</button>`; return; }
     const k = focus, u = S.UPGRADES[k], l = S.level(G, k), m = S.maxed(G, k), lk = S.locked?.(G, k), c = S.costOf(G, k);
     const vals = Array.from({ length: u.max + 1 }, (_, i) => good(k, u.value(i))), lo = Math.min(...vals), hi = Math.max(...vals);
     const bars = u.max > 1 ? `<div class="sc-chart">${vals.map((v, i) => `<i class="${i <= l ? 'on' : i === l + 1 ? 'nx' : ''}" style="height:${12 + 88 * (hi > lo ? (v - lo) / (hi - lo) : 1)}%"></i>`).join('')}</div>` : '';
@@ -88,7 +95,12 @@ h2,h3,#shop b,#shop .sc-tab,#shop .sc-cost,#shop .sc-stat .v,.chip b,#coins,#bas
   const renderShop = () => {
     shopEl.querySelectorAll('.sc-tab').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
     const list = $('shop-list');
-    if (tab === 'pigs') list.innerHTML = `<div class="sc-soon"><div>${ICONS.Pigs}<h3>Coming soon</h3><p>Your first truffle pig is on its way.</p></div></div>`;
+    if (tab === 'pigs') { const ps = hiredPigs();
+      list.innerHTML = !ps.length ? `<div class="sc-soon"><div>${ICONS.Pigs}<h3>No pigs yet</h3><p>Truffle pigs sleep somewhere in the forest. Pay one in truffles to hire it.</p></div></div>`
+        : ps.map((p, i) => { const role = S.PIG_ROLE[p.kind], label = `${p.kind === 'pink' ? 'Pink pig' : 'Pot-bellied pig'} · ${role}`;
+          return `<div class="sc-group">${ICONS.Pigs}${label}</div><div class="sc-strip">` + Object.entries(S.PIG_UPGRADES[role]).map(([k, u]) => { const l = S.pigLevel(G, p.id, k), m = l >= u.max, c = S.pigCost(G, p.id, role, k);
+            const f = pigFocus && pigFocus.id === p.id && pigFocus.k === k;
+            return `<button class="sc-tile ${f ? 'f' : ''} ${m ? 'max' : G.coins < c ? 'poor' : ''}" data-pk="${p.id}|${role}|${k}" data-label="${label}"><span class="ic">${ICONS[PIG_ICON[k]] || ''}${ring(l, u.max, 74)}</span><b>${u.name}</b><span class="sc-cost">${m ? 'Max' : `${c} ${coin}`}</span></button>`; }).join('') + '</div>'; }).join(''); }
     else if (tab === 'stall') list.innerHTML = S.STALL.map((s, i) => `<div class="sc-row ${i <= S.stallTier(G) ? 'max' : 'locked'}"><span class="ic">${ICONS.Stall}</span><span><b>${s.name}</b><span style="font-size:13px;opacity:.8">+${Math.round((s.mult - 1) * 100)}% per truffle</span></span><span class="sc-cost">${i <= S.stallTier(G) ? '✓' : s.at + ' earned'}</span></div>`).join('');
     else { const groups = {};
       for (const [k, u] of Object.entries(S.UPGRADES)) (groups[u.group] ||= []).push([k, u]);
@@ -98,8 +110,11 @@ h2,h3,#shop b,#shop .sc-tab,#shop .sc-cost,#shop .sc-stat .v,.chip b,#coins,#bas
   };
   const tryBuy = k => { if (S.buy(G, k)) { sfx.buy(); save(); renderShop(); hud(); } else sfx.nope?.(); };
   shopEl.addEventListener('click', e => { const t = e.target.closest('.sc-tab'); if (t) { tab = t.dataset.tab; renderShop(); return; }
+    const pb = e.target.closest('[data-pk]'); if (pb) { if (pb.disabled) return; const [id, role, k] = pb.dataset.pk.split('|'); pigFocus = { id, role, k, label: pb.dataset.label || pigFocus?.label || '' };
+      if (S.buyPig(G, id, role, k)) { sfx.buy(); save(); renderShop(); hud(); window.__applyPigStats?.(); } else sfx.nope?.(); return; }
     const b = e.target.closest('.sc-tile[data-k],.sc-buy'); if (b && !b.disabled) { focus = b.dataset.k; tryBuy(b.dataset.k); } });
-  shopEl.addEventListener('mouseover', e => { const b = e.target.closest('.sc-tile[data-k]'); if (b && b.dataset.k !== focus) { focus = b.dataset.k; shopEl.querySelectorAll('.sc-tile').forEach(r => r.classList.toggle('f', r === b)); side(); } });
+  shopEl.addEventListener('mouseover', e => { const pt = e.target.closest('.sc-tile[data-pk]'); if (pt) { const [id, role, k] = pt.dataset.pk.split('|'); if (!pigFocus || pigFocus.id !== id || pigFocus.k !== k) { pigFocus = { id, role, k, label: pt.dataset.label }; shopEl.querySelectorAll('.sc-tile').forEach(r => r.classList.toggle('f', r === pt)); side(); } return; }
+    const b = e.target.closest('.sc-tile[data-k]'); if (b && b.dataset.k !== focus) { focus = b.dataset.k; shopEl.querySelectorAll('.sc-tile').forEach(r => r.classList.toggle('f', r === b)); side(); } });
   const shopOpen = () => $('shop').style.display === 'grid';
   const openShop = on => { $('shop').style.display = on ? 'grid' : 'none'; if (on) { renderShop(); document.exitPointerLock(); onOpenShop?.(); } else relock(); };
   // back to the game: grab the mouse again straight away (the closing key press counts as the user gesture)

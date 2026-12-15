@@ -64,3 +64,26 @@ export const stallTier = g => STALL.reduce((t, s, i) => (g.stats.earned >= s.at 
 export function sell(g) {
   const v = Math.round(basketValue(g) * STALL[stallTier(g)].mult); g.coins += v; g.stats.sold += g.basket.length; g.stats.earned += v; g.basket = []; return v;
 }
+
+// ---- Pig upgrades: each hired pig has its own levels (G.pigUp[pigId][key]). Pink = digger, potbelly = hauler.
+export const PIG_ROLE = { pink: 'digger', potbelly: 'hauler' };
+export const PIG_UPGRADES = {
+  digger: {
+    radius:    { name: 'Truffle snout', desc: 'Smells truffles farther from home', base: 60, growth: 1.6, max: 8, value: l => 10 + 2.5 * l, show: v => `${v.toFixed(1)} m` },
+    digTime:   { name: 'Strong trotters', desc: 'Digs each truffle faster', base: 50, growth: 1.55, max: 8, value: l => 2 * Math.pow(0.85, l), show: v => `${v.toFixed(1)} s` },
+    basketCap: { name: 'Bigger pig basket', desc: 'Basket (and crate) holds more', base: 70, growth: 1.65, max: 8, value: l => Math.round(8 * Math.pow(1.3, l)), show: v => `${v}` },
+  },
+  hauler: {
+    crates:    { name: 'Strong back', desc: 'Carries more crates at once', base: 120, growth: 2.2, max: 3, value: l => 1 + l, show: v => `${v} crate${v > 1 ? 's' : ''}` },
+    walkSpeed: { name: 'Trotting', desc: 'Walks faster to the cart', base: 50, growth: 1.55, max: 8, value: l => 2.2 * (1 + 0.12 * l), show: v => `${v.toFixed(1)} m/s` },
+    fetchRadius: { name: 'Wanderer', desc: 'Fetches crates from farther away', base: 60, growth: 1.6, max: 5, value: l => 30 + 6 * l, show: v => `${v} m` },
+  },
+};
+export const pigLevel = (g, id, k) => (g.pigUp?.[id]?.[k]) || 0;
+export const pigStat = (g, id, role, k) => PIG_UPGRADES[role][k].value(pigLevel(g, id, k));
+export const pigCost = (g, id, role, k) => Math.round(PIG_UPGRADES[role][k].base * Math.pow(PIG_UPGRADES[role][k].growth, pigLevel(g, id, k)));
+export const pigMaxed = (g, id, role, k) => pigLevel(g, id, k) >= PIG_UPGRADES[role][k].max;
+export function buyPig(g, id, role, k) {
+  if (pigMaxed(g, id, role, k)) return false; const c = pigCost(g, id, role, k); if (g.coins < c) return false;
+  g.coins -= c; ((g.pigUp ||= {})[id] ||= {})[k] = pigLevel(g, id, k) + 1; return true;
+}

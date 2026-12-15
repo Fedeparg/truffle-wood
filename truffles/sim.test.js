@@ -178,3 +178,14 @@ test('zone 1 cannot max everything: the zone-1 ladder costs more than zone 1 pay
   assert.ok(total > 1.5 * earned, `zone-1 ladder ${total} vs earned ${earned}`);
   assert.ok(Object.keys(S.UPGRADES).some(k => S.UPGRADES[k].max > S.zoneCap(k)));
 });
+
+test('pig upgrades are per pig and improve each level', () => {
+  const g = S.createGame(); g.coins = 10000;
+  const r0 = S.pigStat(g, 'a', 'digger', 'radius');
+  assert.equal(S.buyPig(g, 'a', 'digger', 'radius'), true);
+  assert.ok(S.pigStat(g, 'a', 'digger', 'radius') > r0);
+  assert.equal(S.pigStat(g, 'b', 'digger', 'radius'), r0); // other pig unchanged
+  for (const role of Object.keys(S.PIG_UPGRADES)) for (const [k, u] of Object.entries(S.PIG_UPGRADES[role]))
+    for (let l = 0; l < u.max; l++) assert.notEqual(u.value(l), u.value(l + 1), `${role}.${k} level ${l}`);
+  g.coins = 0; assert.equal(S.buyPig(g, 'a', 'hauler', 'crates'), false);
+});
