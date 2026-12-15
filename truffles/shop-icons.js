@@ -50,6 +50,8 @@ const basket = () => {
   return G(line('M8 24C8 -2 40 -2 40 24', 3.400), sep(sides + mid, 3)) + G(sides, hideBehind + sep(mid)) + G(mid, hideBehind) + G(`<path d="${body}"/>${rim}`, wv);
 };
 
+// Truffle machete: narrow flat spade blade + short wooden handle with a grip bar, drawn upright then tilted. tf positions it.
+const machete = (tf = '') => `<g transform="${tf}">` + G('<rect x="21.500" y="2" width="5" height="14" rx="1.500"/><rect x="17" y="1.500" width="14" height="4.500" rx="2.200"/><path d="M19 18.500H29V38Q29 44.500 24 44.500Q19 44.500 19 38Z"/>', cline('M24 22V40', 1.4)) + '</g>';
 const ICON_DEFS = {
   // groups / tabs
   Hands: () => hand(),
@@ -65,7 +67,12 @@ const ICON_DEFS = {
     return awn + `<rect x="7.500" y="17" width="3.500" height="18"/><rect x="37" y="17" width="3.500" height="18"/>` +
       G(blob(15.500, 27, 4.800) + blob(24, 26.500, 5.200) + blob(32.500, 27, 4.800), sep(counter)) + G(counter, cline('M4 37H44'));
   },
+  Tools: () => machete('translate(24 24) rotate(40) scale(.95) translate(-24 -24)'),
   // upgrades
+  machete: () => machete('translate(24 24) rotate(40) scale(.95) translate(-24 -24)'),
+  sharp: () => machete('translate(22 26) rotate(40) scale(.85) translate(-24 -24)') + star(38, 10, 1.15) + star(42, 27, 0.55),
+  wide: () => machete('translate(15 26) rotate(40) scale(.8) translate(-24 -24)') + line('M29 12Q40 24 29 38', 2.600) + line('M35 7Q50 24 35 43', 2.600),
+  multiDig: () => truffle(12, 32, 8) + truffle(36, 32, 8) + truffle(24, 14, 8),
   hold: () => G('<rect x="2" y="29" width="8" height="13" rx="2"/><path d="M11 30C12.500 25 14 21.500 16.800 21C19.300 20.600 20 23 19.300 25.500L18.600 29.800Q27 34 36.500 30C38.500 27.500 40.500 24 42.800 23.600C45.300 23.200 46.300 25.300 45.600 27.800C44.300 33.500 38 40.500 28 41L11 41Z"/>', cline('M20 36.500Q28 38 36 34.500', 1.6) + cline('M38 32.500L41.600 30', 1.4)) + truffle(28, 20.500, 7.200),
   speed: () => speed([[2, 17, 10], [1, 24, 12], [2, 31, 10]]) + hand(at(30, 24, 0.9), 0.9),
   reach: () => G('<rect x="2" y="20.500" width="26" height="9" rx="4.500"/>', cline('M9.500 17V33', 2)) + hand('translate(31 25) rotate(90) scale(.62) translate(-24 -30)', 0.62),
@@ -79,7 +86,7 @@ const ICON_DEFS = {
     G('<circle cx="39.500" cy="9.500" r="8"/>', cline('M39.500 5V14M35 9.500H44', 3)),
   jump: () => boot('translate(10 13) scale(.7)', 0.7) + line('M24 10V2.500M19 6.500L24 1.500L29 6.500', 2.6) + line('M8 46H40', 2.4),
   doubleJump: () => boot('translate(14 17) scale(.62)', 0.62) + line('M17 13L22 8L27 13M17 7L22 2L27 7', 2.6),
-  sprint: () => speed([[0, 14, 12], [2, 22, 9], [0, 30, 12]]) + boot('translate(13 5) scale(.78) rotate(-10 24 24)', 0.78),
+  sprint: () => boot('translate(17 3) scale(.75) rotate(14 24 24)', 0.75) + `<circle cx="9" cy="39" r="4.500"/><circle cx="14.500" cy="43" r="3"/><circle cx="4.500" cy="31" r="3"/><circle cx="3.500" cy="43" r="2"/>`,
   boots: () => speed([[1, 18, 9], [0, 25, 11], [1, 32, 9]]) + boot('translate(9 3.500) scale(.85)', 0.85),
   vision: () => {
     const rays = [0, 1, 2, 3, 4, 5, 6, 7].map(i => { const a = (22.5 + 45 * i) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a); return `M${(24 + 19 * c).toFixed(2)} ${(24 + 19 * s).toFixed(2)}L${(24 + 22.500 * c).toFixed(2)} ${(24 + 22.500 * s).toFixed(2)}`; }).join('');

@@ -50,3 +50,13 @@ The full zone-1 ladder costs ~1650 coins (25 levels) vs ~500-680 earned, so you 
 - `babylon.js` calls `S.sniff(S.level(G, 'vision'))` (a number), so Wide sniff / Lingering scent / Fresh nose have NO effect: it should be `S.sniff(G)`.
 - Reach, Comfy boots, Scoop and Bigger basket are not read by `babylon.js` (walk 4.5 and picking are hard-coded); wire them or they are useless in play.
 - `T.forEach(t => t.kind = S.rollKind(G))` rolls white truffles once at load, so Keen nose only helps after a reload; roll at pick time.
+
+## Dig-out update (Dec 15): hold to dig, Tools group
+Picking is now digging: `digTime(g)` = 1.2 s x 0.85^Quick fingers x 0.5 (machete) x 0.85^Sharper blade. Without Steady hands the bot adds 0.25 s per truffle (re-click).
+`digRadius(g)` = Wide blade radius (0 = not owned): 0.6 m at L1, +0.28 per level to 2.0 m at L6. Bot model: a wide dig takes 1 + 0.2*pi*R^2 truffles (groves ~0.25/m2).
+Scoop (`multi`) is removed. Pig digger gets `multiDig` (Double dig, 1 -> 3 truffles within `PIG_DIG_RADIUS` 1.5 m; 150 coins, x2.2).
+New/changed bases (growth, max, z1): Steady hands 8 | Quick fingers 15 (x1.7, 7, z1 3, no longer needs Steady hands) | Long arms 18 | Truffle machete 36 (1, 1) |
+Sharper blade 20 (x1.7, 6, z1 3, needs machete) | Wide blade 42 (x1.8, 6, z1 3, needs machete) | Bigger basket 14 | Comfy boots 20 | Truffle sense 14 |
+Wide sniff 18 | Lingering scent 15 | Fresh nose 18 (z1 now 3: at 2 it saved <1%) | Keen nose 28. All other growths unchanged.
+Zone 1 clear time (bot): cheapest 15:09 -> 16:48 (+11%), payback 13:11 -> 14:16 (+8%). No upgrades 27:10, hold only 25:28.
+Machete L1 saves ~16%, wide z1 ~14%, Quick fingers z1 ~12%. Pig and per-level shop steps pass the existing tests.

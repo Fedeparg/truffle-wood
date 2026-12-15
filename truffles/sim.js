@@ -9,24 +9,27 @@ export const TRUFFLES = {
 // Levels above z1 are for later zones (use zoneCap). `max` is the full ladder. See BALANCE.md.
 export const UPGRADES = {
   // Hands
-  hold:      { group: 'Hands', name: 'Steady hands', desc: 'Hold the click to keep picking', base: 16, growth: 1, max: 1, z1: 1, value: l => l > 0 },
-  speed:     { group: 'Hands', name: 'Quick fingers', desc: 'Faster picking while holding', base: 30, growth: 1.7, max: 7, z1: 3, need: 'hold', value: l => 0.45 * Math.pow(0.78, l), show: v => `${(1 / v).toFixed(1)}/s` },
-  reach:     { group: 'Hands', name: 'Long arms', desc: 'Pick from farther away', base: 40, growth: 1.7, max: 8, z1: 3, value: l => 3.2 + 0.8 * l, show: v => `${v.toFixed(1)} m` },
-  multi:     { group: 'Hands', name: 'Scoop', desc: 'Grab nearby truffles together in one pick', base: 80, growth: 2.4, max: 6, z1: 1, value: l => 1 + l, show: v => `${v} at once` },
+  hold:      { group: 'Hands', name: 'Steady hands', desc: 'Hold to keep digging the next truffle', base: 8, growth: 1, max: 1, z1: 1, value: l => l > 0 },
+  speed:     { group: 'Hands', name: 'Quick fingers', desc: 'Dig truffles out faster', base: 15, growth: 1.7, max: 7, z1: 3, value: l => Math.pow(0.85, l), show: v => `${(1.2 * v).toFixed(2)} s` },
+  reach:     { group: 'Hands', name: 'Long arms', desc: 'Pick from farther away', base: 18, growth: 1.7, max: 8, z1: 3, value: l => 3.2 + 0.8 * l, show: v => `${v.toFixed(1)} m` },
+  // Tools: the truffle machete digs twice as fast; sharper blade and wide blade build on it
+  machete:   { group: 'Tools', name: 'Truffle machete', desc: 'A narrow spade: dig twice as fast', base: 36, growth: 1, max: 1, z1: 1, value: l => l > 0, show: v => (v ? 'Yes' : 'No') },
+  sharp:     { group: 'Tools', name: 'Sharper blade', desc: 'Dig even faster', base: 20, growth: 1.7, max: 6, z1: 3, need: 'machete', value: l => Math.pow(0.85, l), show: v => `×${v.toFixed(2)} time` },
+  wide:      { group: 'Tools', name: 'Wide blade', desc: 'Dig out every truffle around the aimed one at once', base: 42, growth: 1.8, max: 6, z1: 3, need: 'machete', value: l => (l > 0 ? 0.6 + 0.28 * (l - 1) : 0), show: v => (v ? `${v.toFixed(1)} m` : 'No') },
   // Basket
-  basket:    { group: 'Basket', name: 'Bigger basket', desc: 'Carry more truffles', base: 25, growth: 1.85, max: 10, z1: 4, value: l => Math.round(8 * Math.pow(1.26, l)), show: v => `${v}` },
+  basket:    { group: 'Basket', name: 'Bigger basket', desc: 'Carry more truffles', base: 14, growth: 1.85, max: 10, z1: 4, value: l => Math.round(8 * Math.pow(1.26, l)), show: v => `${v}` },
   // Boots
-  boots:     { group: 'Boots', name: 'Comfy boots', desc: 'Walk faster', base: 40, growth: 1.7, max: 8, z1: 3, value: l => 4.5 + 0.4 * l, show: v => `${v.toFixed(1)} m/s` },
+  boots:     { group: 'Boots', name: 'Comfy boots', desc: 'Walk faster', base: 20, growth: 1.7, max: 8, z1: 3, value: l => 4.5 + 0.4 * l, show: v => `${v.toFixed(1)} m/s` },
   // movement for hidden spots / secrets (owner, Dec 15): higher jumps, a double jump, a sprint
   jump:      { group: 'Boots', explore: true, name: 'Springy soles', desc: 'Jump higher (Space)', base: 60, growth: 1.8, max: 5, z1: 2, value: l => 0.85 + 0.15 * l, show: v => `${v.toFixed(2)} m` },
   doubleJump:{ group: 'Boots', explore: true, name: 'Hop again', desc: 'Jump once more in mid-air', base: 400, growth: 1, max: 1, z1: 1, need: 'jump', value: l => l > 0, show: v => (v ? 'Yes' : 'No') },
   sprint:    { group: 'Boots', explore: true, name: 'Trotting', desc: 'Hold Shift to run', base: 90, growth: 1.75, max: 4, z1: 2, value: l => (l ? 1.3 + 0.1 * (l - 1) : 1), show: v => (v > 1 ? `×${v.toFixed(1)}` : 'No') },
   // Nose
-  vision:    { group: 'Nose', name: 'Truffle sense', desc: 'Press F to sniff: nearby truffles glow', base: 25, growth: 1, max: 1, z1: 1, value: l => l > 0 },
-  sniffRadius:   { group: 'Nose', name: 'Wide sniff', desc: 'Sniff reaches farther', base: 40, growth: 1.6, max: 8, z1: 2, need: 'vision', value: l => 8 + 4 * l, show: v => `${v.toFixed(0)} m` },
-  sniffGlow:     { group: 'Nose', name: 'Lingering scent', desc: 'Truffles glow for longer', base: 35, growth: 1.6, max: 8, z1: 2, need: 'vision', value: l => 4 + 2 * l, show: v => `${v.toFixed(1)} s` },
-  sniffCooldown: { group: 'Nose', name: 'Fresh nose', desc: 'Sniff again sooner', base: 40, growth: 1.6, max: 6, z1: 2, need: 'vision', value: l => 12 * Math.pow(0.78, l), show: v => `${v.toFixed(1)} s` },
-  luck:      { group: 'Nose', name: 'Keen nose', desc: 'More special white truffles', base: 50, growth: 1.8, max: 10, z1: 3, value: l => 0.001 + 0.006 * l + 0.0005 * l * l, show: v => `${(v * 100).toFixed(1)}%` },
+  vision:    { group: 'Nose', name: 'Truffle sense', desc: 'Press F to sniff: nearby truffles glow', base: 14, growth: 1, max: 1, z1: 1, value: l => l > 0 },
+  sniffRadius:   { group: 'Nose', name: 'Wide sniff', desc: 'Sniff reaches farther', base: 18, growth: 1.6, max: 8, z1: 2, need: 'vision', value: l => 8 + 4 * l, show: v => `${v.toFixed(0)} m` },
+  sniffGlow:     { group: 'Nose', name: 'Lingering scent', desc: 'Truffles glow for longer', base: 15, growth: 1.6, max: 8, z1: 2, need: 'vision', value: l => 4 + 2 * l, show: v => `${v.toFixed(1)} s` },
+  sniffCooldown: { group: 'Nose', name: 'Fresh nose', desc: 'Sniff again sooner', base: 18, growth: 1.6, max: 6, z1: 3, need: 'vision', value: l => 12 * Math.pow(0.78, l), show: v => `${v.toFixed(1)} s` },
+  luck:      { group: 'Nose', name: 'Keen nose', desc: 'More special white truffles', base: 28, growth: 1.8, max: 10, z1: 3, value: l => 0.001 + 0.006 * l + 0.0005 * l * l, show: v => `${(v * 100).toFixed(1)}%` },
 };
 // highest level meant for a zone (zone 1 = z1; later zones open the rest of the ladder)
 export const zoneCap = (k, zone = 1) => (zone <= 1 ? UPGRADES[k].z1 ?? UPGRADES[k].max : UPGRADES[k].max);
@@ -46,6 +49,10 @@ export const costOf = (g, k) => Math.round(UPGRADES[k].base * Math.pow(UPGRADES[
 export const locked = (g, k) => !!UPGRADES[k].need && !level(g, UPGRADES[k].need);
 export const canBuy = (g, k) => !maxed(g, k) && !locked(g, k) && g.coins >= costOf(g, k);
 export function buy(g, k) { if (!canBuy(g, k)) return false; g.coins -= costOf(g, k); g.levels[k]++; return true; }
+// seconds to dig one truffle out (hold). hand 1.2 s, x0.85 per Quick fingers, x0.5 machete, x0.85 per Sharper blade
+export const digTime = g => 1.2 * stat(g, 'speed') * (stat(g, 'machete') ? 0.5 : 1) * stat(g, 'sharp');
+// Wide blade: radius (m) of truffles dug out together with the aimed one; 0 = not owned
+export const digRadius = g => (level(g, 'wide') > 0 ? stat(g, 'wide') : 0);
 export const room = g => stat(g, 'basket') - g.basket.length;
 
 // roll what kind a freshly grown truffle is
@@ -70,11 +77,13 @@ export function sell(g) {
 }
 
 // ---- Pig upgrades: each hired pig has its own levels (G.pigUp[pigId][key]). Pink = digger, potbelly = hauler.
+export const PIG_DIG_RADIUS = 1.5; // m, for multiDig
 export const PIG_ROLE = { pink: 'digger', potbelly: 'hauler' };
 export const PIG_UPGRADES = {
   digger: {
     radius:    { name: 'Truffle snout', desc: 'Smells truffles farther from home', base: 60, growth: 1.6, max: 8, value: l => 10 + 2.5 * l, show: v => `${v.toFixed(1)} m` },
     digTime:   { name: 'Strong trotters', desc: 'Digs each truffle faster', base: 50, growth: 1.55, max: 8, value: l => 2 * Math.pow(0.85, l), show: v => `${v.toFixed(1)} s` },
+    multiDig:  { name: 'Double dig', desc: 'Digs several truffles out per dig (within 1.5 m)', base: 150, growth: 2.2, max: 2, value: l => 1 + l, show: v => `${v} per dig` },
     basketCap: { name: 'Bigger pig basket', desc: 'Basket (and crate) holds more', base: 70, growth: 1.65, max: 8, value: l => Math.round(8 * Math.pow(1.3, l)), show: v => `${v}` },
   },
   hauler: {

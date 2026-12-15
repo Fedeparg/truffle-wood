@@ -58,25 +58,27 @@ const rngOf = a => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^
 // player model: seconds per pick action = pick interval (a plain click is 0.6 s before Steady hands) + a short hop to the next
 // truffle (shrinks with reach) + aiming/looking (shrinks with the nose). Scoop picks several truffles per action.
 const aimTime = g => { if (!S.stat(g, 'vision')) return 0.5; const n = S.sniff(g); return 0.5 - 0.3 * (0.5 * Math.min(1, n.radius / 16) + 0.5 * Math.min(1, n.glow / n.cooldown)); };
-const actionTime = g => (S.stat(g, 'hold') ? S.stat(g, 'speed') : 0.55) + 1.0 * Math.pow(3.2 / S.stat(g, 'reach'), 2) / S.stat(g, 'boots') + aimTime(g);
+const actionTime = g => S.digTime(g) + (S.stat(g, 'hold') ? 0 : 0.25) + 1.0 * Math.pow(3.2 / S.stat(g, 'reach'), 2) / S.stat(g, 'boots') + aimTime(g);
+// Wide blade: groves hold ~0.25 truffles/m2, so a dig of radius R takes 1 + 0.2*pi*R^2 truffles (fractional = on average)
+const perDig = g => 1 + 0.2 * Math.PI * S.digRadius(g) ** 2;
 const Z1_CAP = k => S.zoneCap(k);
 
 // estimate seconds to clear `left` truffles from group index gi with the current levels (used by the payback policy)
 function estClear(g, left) {
-  const cap = S.stat(g, 'basket'), m = S.stat(g, 'multi'), w = S.stat(g, 'boots'); let gi = 0, t = 0, rem = left;
+  const cap = S.stat(g, 'basket'), m = perDig(g), w = S.stat(g, 'boots'); let gi = 0, t = 0, rem = left;
   const grp = GROVES.map(x => x.n); let used = 0; for (let i = 0; i < GROVES.length && used < TOTAL - left; i++) { const c = Math.min(grp[i], TOTAL - left - used); grp[i] -= c; used += c; }
-  while (rem > 0) { while (grp[gi] === 0) gi++; let take = Math.min(cap, rem), walk = 2 * GROVES[gi].d, k = take; while (k > 0) { if (grp[gi] === 0) { gi++; walk += 12; } const c = Math.min(grp[gi], k); grp[gi] -= c; k -= c; } t += Math.ceil(take / m) * actionTime(g) + walk / w + 0.5; rem -= take; }
+  while (rem > 0) { while (grp[gi] === 0) gi++; let take = Math.min(cap, rem), walk = 2 * GROVES[gi].d, k = take; while (k > 0) { if (grp[gi] === 0) { gi++; walk += 12; } const c = Math.min(grp[gi], k); grp[gi] -= c; k -= c; } t += (take / m) * actionTime(g) + walk / w + 0.5; rem -= take; }
   return t;
 }
 
 export function play(policy = 'payback', { seed = 1, maxT = 7200, start = {} } = {}) {
-  const g = S.createGame(), _s = Object.assign(S.createGame().levels, start), rnd = rngOf(seed), grp = GROVES.map(x => x.n), events = []; let t = 0, gi = 0, left = TOTAL;
+  const g = S.createGame(), _s = Object.assign(S.createGame().levels, start), rnd = rngOf(seed), grp = GROVES.map(x => x.n), events = []; let t = 0, gi = 0, left = TOTAL, acc = 0;
   g.levels = _s;
   const useful = k => !S.maxed(g, k) && !S.locked(g, k) && (policy.startsWith('only:') || S.level(g, k) < Z1_CAP(k));
   const choose = () => {
     const all = Object.keys(S.UPGRADES).filter(k => useful(k)), opts = all.filter(k => S.canBuy(g, k));
     if (policy === 'none') return null;
-    if (policy.startsWith('only:')) { const k = policy.slice(5); return !S.level(g, 'hold') ? (S.canBuy(g, 'hold') ? 'hold' : null) : (opts.includes(k) ? k : null); }
+    if (policy.startsWith('only:')) { const k = policy.slice(5); const pre = ['hold', S.UPGRADES[k].need].filter(Boolean).find(p => !S.level(g, p)); return pre ? (S.canBuy(g, pre) ? pre : null) : (opts.includes(k) ? k : null); }
     if (policy === 'cheapest') return opts.sort((a, b) => S.costOf(g, a) - S.costOf(g, b))[0] || null;
     // payback: seconds of the remaining clear time saved per coin (luck: extra coins converted at the current income rate).
     // Scores every useful upgrade, buys the best if affordable, else saves up when it is nearly affordable (<= 40 coins short).
@@ -88,11 +90,12 @@ export function play(policy = 'payback', { seed = 1, maxT = 7200, start = {} } =
   const buyAll = () => { for (let k; (k = choose());) { const c = S.costOf(g, k); S.buy(g, k); events.push({ t, key: k, lvl: S.level(g, k), cost: c, coins: g.coins, left }); } };
   buyAll();
   while (left > 0 && t < maxT) {
-    const cap = S.stat(g, 'basket'), m = S.stat(g, 'multi'), w = S.stat(g, 'boots'); while (grp[gi] === 0) gi++;
+    const cap = S.stat(g, 'basket'), m = perDig(g), w = S.stat(g, 'boots'); while (grp[gi] === 0) gi++;
     let walk = 2 * GROVES[gi].d;
     while (S.room(g) > 0 && left > 0) {
       if (grp[gi] === 0) { gi++; walk += 12; }
-      for (let i = 0; i < m && S.room(g) > 0 && grp[gi] > 0; i++) { S.pick(g, S.rollKind(g, rnd())); grp[gi]--; left--; }
+      acc += m; for (; acc >= 1 && S.room(g) > 0 && grp[gi] > 0; acc--) { S.pick(g, S.rollKind(g, rnd())); grp[gi]--; left--; }
+      if (S.room(g) <= 0 || grp[gi] === 0) acc = 0;
       t += actionTime(g);
     }
     t += walk / w + 0.5; S.sell(g); buyAll();
