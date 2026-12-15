@@ -700,9 +700,12 @@ function updateFx(dt) { for (const f of fx) { if (f.life <= 0) continue; f.life 
 
 // voices (pig-sound.js), started lazily after the first user gesture; distance-attenuated and panned by angle to the listener
 let pigVoices = null;
-function pigSay(p, name) { if (!audioStarted()) return; pigVoices ||= createPigSounds(audio(), sfxOut());
+// white-truffle cheer: 3-4 squeals in a row, each a slightly different pitch (owner: not identical repeats)
+function squealRun(p) { const steps = [1, 1.07, 0.95, 1.12].slice(0, 3 + (Math.random() < 0.5 ? 1 : 0));
+  steps.forEach((k, i) => setTimeout(() => pigSay(p, 'squeal', k * (0.97 + Math.random() * 0.06)), i * (230 + Math.random() * 60))); }
+function pigSay(p, name, pk = 1) { if (!audioStarted()) return; pigVoices ||= createPigSounds(audio(), sfxOut());
   const dx = p.x - player.x, dz = p.z - player.z, d = Math.hypot(dx, dz), gain = 1 / (1 + (d / 6) ** 2); if (gain < 0.04) return;
-  const pan = d > 0.01 ? (dx * side.x + dz * side.z) / d : 0; pigVoices[name]({ pitch: PIG_PITCH[p.kind] * (0.95 + Math.random() * 0.1), pan: pan * 0.8, gain }); }
+  const pan = d > 0.01 ? (dx * side.x + dz * side.z) / d : 0; pigVoices[name]({ pitch: PIG_PITCH[p.kind] * pk * (0.95 + Math.random() * 0.1), pan: pan * 0.8, gain }); }
 
 // ---- pig records. Saved: G.pigs = [{ kind, spot, hired, dug, crate: [kinds], home: {x, z} }]
 G.pigs ||= [];
@@ -740,9 +743,9 @@ function pigWalk(p, tx, tz, stop, dt) {
   p.anim = 'walk'; return false; }
 const face = (p, x, z, dt) => { let da = Math.atan2(x - p.x, z - p.z) - p.ry; da = Math.atan2(Math.sin(da), Math.cos(da)); p.ry += da * Math.min(1, dt * 6); };
 
-// wild pig: asleep at its spot until you come within WAKE_DIST -> surprised, then stays awake idling and watching you until hired.
+// wild pig: asleep at its spot until hired (paying wakes it: surprised -> happy -> starts work).
 function wildPig(p, dt, dPlayer) {
-  if (p.task === 'sleep') { p.anim = 'sleep'; if (dPlayer < WAKE_DIST) { p.task = 'wake'; p.timer = 0.9; pigSay(p, 'snort'); } return; }
+  if (p.task === 'sleep') { p.anim = 'sleep'; return; } // (owner) wild pigs sleep until you pay them: awake = hired
   if (p.task === 'wake') { p.anim = 'surprised'; if ((p.timer -= dt) <= 0) { p.task = 'watch'; p.awayT = 0; } return; }
   p.anim = 'idle'; face(p, player.x, player.z, dt);
 }
@@ -764,8 +767,12 @@ function workPig(p, dt) {
       if (!t.alive) { claimed.delete(t.n); p.task = 'seek'; p.timer = 0.5; return; }
       if ((p.timer -= dt) > 0) return;
       unearth(t, p.luck); claimed.delete(t.n); p.bag.push(t.kind); rec.dug++;
-      if (t.kind === 'white') { p.task = 'found'; p.timer = 0.6; p.anim = 'surprised'; pigSay(p, 'squeal'); burst(true, p.x, 0.9, p.z, 12); ui.toast('Your pig found a white truffle!'); duckMusic(); }
-      else { pigSay(p, 'squeal'); p.task = 'seek'; p.timer = 0.7; } return; }
+      if (t.kind === 'white') { p.task = 'found'; p.timer = 0.6; p.anim = 'surprised'; squealRun(p); burst(true, p.x, 0.9, p.z, 12); ui.toast('Your pig found a white truffle!'); duckMusic(); }
+      else { pigSay(p, 'oink'); p.task = 'seek'; p.timer = 0.7; } return; }
+    case 'woken': // just hired: surprised wake-up, then a happy hop, then to work
+      if ((p.timer -= dt) > 0) return; // anim set at hire (surprised), then happy below
+      if (p.anim === 'surprised') { p.anim = 'happy'; p.timer = 1.2; pigSay(p, 'happy'); return; }
+      p.task = 'seek'; p.timer = 0.5; return;
     case 'found': // white truffle: surprised, then a hop of joy with the second cheer
       if ((p.timer -= dt) > 0) return;
       if (p.anim === 'surprised') { p.anim = 'happy'; p.timer = 1.4; pigSay(p, 'happy'); burst(true, p.x, 0.9, p.z, 6); return; }
@@ -814,7 +821,7 @@ function tryHire() { // E: hire the pig you're looking at, else empty the neares
     if (G.basket.length < cost) { sfx.nope(); ui.toast(`This pig wants ${cost} truffles from your basket (you have ${G.basket.length})`); return true; }
     for (let paid = 0; paid < cost; paid++) { const k = G.basket.indexOf('black'); G.basket.splice(k >= 0 ? k : 0, 1); } // black ones first
     p.hired = true; p.rec = { kind: p.kind, spot: p.spot.id, hired: true, dug: 0, crate: [], home: p.home }; G.pigs.push(p.rec); placeCrate(p);
-    p.task = 'seek'; p.timer = 0.8; p.happyT = 1.2; pigSay(p, 'happy'); sfx.buy(); burst(false, p.x, 0.8, p.z, 3);
+    p.task = 'woken'; p.timer = 0.9; p.anim = 'surprised'; pigSay(p, 'snort'); sfx.buy(); burst(false, p.x, 0.8, p.z, 3);
     ui.toast(`You hired a ${p.kind === 'pink' ? 'pink' : 'pot-bellied'} pig! It digs truffles nearby and leaves them in its crate`); ui.hud(); save(); return true; }
   const c = nearCrate;
   if (c) { const n = Math.min(S.room(G), c.rec.crate.length);

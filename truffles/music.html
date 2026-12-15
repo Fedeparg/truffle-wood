@@ -1,0 +1,76 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Truffle Wood music test</title>
+<style>
+body{font:15px system-ui;background:#2b1d14;color:#f3dcc0;padding:20px;max-width:640px}
+button{margin:3px;padding:8px 14px;border:0;border-radius:8px;background:#e8a35c;color:#2b1d14;font-weight:600;cursor:pointer}
+button.sec{background:#6b4a30;color:#f3dcc0}
+label{display:block;margin:10px 0}input[type=range]{width:300px;vertical-align:middle}
+#sec{font-size:34px;margin:12px 0 2px}#info,#lv,#stats{font-family:monospace;white-space:pre-wrap}
+.bar{height:10px;background:#4a3322;border-radius:5px;overflow:hidden;margin:6px 0}.bar i{display:block;height:100%;background:#e8a35c;width:0}
+</style></head>
+<body><h1>Truffle Wood music</h1>
+<button id="play">Play</button><button id="stop">Stop</button><button id="duck">Duck (SFX test)</button>
+<label>Music <input type="range" id="vol" min="0" max="1" step="0.01" value="0.7"> <span id="vv">0.70</span></label>
+<label>Ambience <input type="range" id="amb" min="0" max="1" step="0.01" value="0.6"> <span id="av">0.60</span></label>
+<div id="sec">-</div><div id="info">stopped</div>
+<div class="bar"><i id="meter"></i></div><div id="lv">peak: -</div>
+<div id="jumps"></div>
+<p><button id="render">Render 30 s offline + download WAV</button></p>
+<div id="stats"></div>
+<script type="module">
+import * as Tone from 'tone';
+import { createMusic } from './music.js';
+const q = new URLSearchParams(location.search);
+const $ = (id) => document.getElementById(id);
+const music = createMusic(Tone, { seed: q.has('seed') ? +q.get('seed') : undefined });
+const an = new Tone.Analyser('waveform', 2048);
+let started = false;
+async function begin() { if (!started) { await music.start(); Tone.getDestination().connect(an); started = true; } else await music.start(); }
+$('play').onclick = begin;
+$('stop').onclick = () => music.stop();
+$('duck').onclick = () => music.duck(0.6, 0.8);
+$('vol').oninput = (e) => { music.setVolume(+e.target.value); $('vv').textContent = (+e.target.value).toFixed(2); };
+$('amb').oninput = (e) => { music.setAmbience(+e.target.value); $('av').textContent = (+e.target.value).toFixed(2); };
+music.setVolume(0.7); music.setAmbience(0.6);
+for (const s of music.sections) { const b = document.createElement('button'); b.className = 'sec'; b.textContent = '→ ' + s.label; b.onclick = () => music.jumpTo(s.id); $('jumps').append(b); }
+let peak = 0, t0 = 0;
+music.onBar((st) => {
+  $('sec').textContent = `${st.label}  ·  bar ${st.bar + 1}/${st.bars}  ·  pass ${st.pass + 1}`;
+  $('info').textContent = Object.entries(st.layers).map(([k, v]) => `${k}: ${v === true ? 'on' : v === false ? '-' : v}`).join('   ') + `\nseed ${music.seed}`;
+});
+(function loop() {
+  if (started) { const d = an.getValue(); let p = 0; for (const v of d) p = Math.max(p, Math.abs(v)); peak = Math.max(peak * 0.97, p);
+    $('meter').style.width = Math.min(100, peak * 100) + '%'; $('lv').textContent = 'peak: ' + (20 * Math.log10(peak || 1e-5)).toFixed(1) + ' dBFS'; }
+  requestAnimationFrame(loop);
+})();
+
+// ---- offline render (also used for tests): seconds, optional seed
+function wav(buf) {
+  const ch = [buf.getChannelData(0), buf.getChannelData(1)], n = ch[0].length, sr = buf.sampleRate;
+  const out = new DataView(new ArrayBuffer(44 + n * 4)); const w = (o, s) => [...s].forEach((c, i) => out.setUint8(o + i, c.charCodeAt(0)));
+  w(0, 'RIFF'); out.setUint32(4, 36 + n * 4, true); w(8, 'WAVEfmt '); out.setUint32(16, 16, true); out.setUint16(20, 1, true); out.setUint16(22, 2, true);
+  out.setUint32(24, sr, true); out.setUint32(28, sr * 4, true); out.setUint16(32, 4, true); out.setUint16(34, 16, true); w(36, 'data'); out.setUint32(40, n * 4, true);
+  for (let i = 0; i < n; i++) for (let c = 0; c < 2; c++) out.setInt16(44 + i * 4 + c * 2, Math.max(-1, Math.min(1, ch[c][i])) * 32767, true);
+  return out.buffer;
+}
+async function renderOffline(seconds, seed = 1234) {
+  const buf = await Tone.Offline(async () => { const m = createMusic(Tone, { seed }); m.setVolume(0.8); await m.start(); }, seconds);
+  const l = buf.getChannelData(0), r = buf.getChannelData(1), sr = buf.sampleRate, win = sr * 5, rows = [];
+  let peak = 0;
+  for (let s = 0; s + win <= l.length; s += win) { let e = 0, p = 0; for (let i = s; i < s + win; i++) { const v = (l[i] + r[i]) / 2; e += v * v; p = Math.max(p, Math.abs(l[i]), Math.abs(r[i])); } peak = Math.max(peak, p);
+    rows.push({ t: s / sr, rmsDb: +(10 * Math.log10(e / win + 1e-12)).toFixed(1), peakDb: +(20 * Math.log10(p + 1e-9)).toFixed(1) }); }
+  return { buf, rows, peakDb: 20 * Math.log10(peak + 1e-9) };
+}
+window.__renderOffline = async (seconds, seed, postUrl) => {
+  const { buf, rows, peakDb } = await renderOffline(seconds, seed);
+  if (postUrl) await fetch(postUrl, { method: 'POST', body: wav(buf) });
+  return { rows, peakDb, sr: buf.sampleRate, length: buf.length };
+};
+$('render').onclick = async () => {
+  $('stats').textContent = 'rendering...'; const t = performance.now();
+  const { buf, rows, peakDb } = await renderOffline(30, music.seed);
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([wav(buf)], { type: 'audio/wav' })); a.download = 'music-preview.wav'; a.textContent = 'download music-preview.wav';
+  $('stats').textContent = `rendered in ${((performance.now() - t) / 1000).toFixed(1)} s, peak ${peakDb.toFixed(1)} dBFS\n` + rows.map((r) => `${r.t}s  rms ${r.rmsDb} dB  peak ${r.peakDb} dB`).join('\n') + '\n'; $('stats').append(a);
+};
+window.__music = music;
+</script></body></html>
