@@ -8,11 +8,47 @@ A humorous browser incremental. A grandma knits an ever-longer scarf and slowly 
 ## Constraints
 - Browser, on the owner's MacBook (M1 Pro). Free; donations maybe later.
 - **100% in-house and free**: no paid services or assets, everything generated in code.
-- About 60–90 min to finish. Something new every 5–8 min. No prestige.
+- Length can grow past 60–90 min (owner, Dec 15) as long as the game **saves** and you can stop and resume between sessions. Something new every 5–8 min. No prestige.
 - Tone: funny, absurd but grounded (no giant grandma).
 - Built fast, iterating with agents.
 
-## Core loop (v2)
+## v3 direction: yarn-bombing in first person (Dec 15, voice call)
+The owner played v2. The top-down shear → knit → wrap loop has no spark, and the look "has no soul".
+
+**Decided by the owner:**
+- Knitting stays the theme. The grannies stay, with names and personalities, each doing one step like the robots in Quadrillion Carrots.
+- **First person in 3D**, moving around a world with secrets. A short intro animation shows the grandma, since you don't see her afterwards.
+- **What you hold are tools**: things you aim and use. Not garments that give passive bonuses.
+- **No ammo, no reloading**: wool is unlimited. Having to stop to refill a resource isn't fun in an incremental. Sheep can stay as a secret or an upgrade, never a chore.
+- Length can go past 60–90 min as long as the game saves and you can stop and resume.
+
+**Proposal under discussion (not confirmed):**
+- **Core action: yarn bombing.** You aim a tool at the village and hold to cover things in knitting, like PowerWash Simulator in reverse: lamp posts, benches, cars, trees, the church.
+  - Each object shows its % covered. At 100% the neighbours pay you in biscuits.
+  - The limit on progress is how fast you cover, not how much wool you have.
+- **Tools split by job, not power** (the Quadrillion Carrots lesson):
+  - Knitting needles: precise and short range, for edges and details.
+  - Crochet hook: throws a line of yarn far, for high places.
+  - Yarn gun: sprays wide areas but is bad at edges.
+  - Late game: an industrial knitting machine on your back.
+  - Each tool upgrades on its own axes, and some upgrades add a new verb to a tool.
+- **Grannies**: each takes over one step while you open up new zones.
+  - Example: one finishes objects you've started.
+  - You wake a granny by covering something of hers, such as the bench she dozes on.
+- **Progress:** the village is split into zones (streets, the square, the church). Finishing a zone opens the next one and is a natural stopping point. Secrets are hidden around the world.
+
+**Assumptions (decided by me per rule 3, change freely):**
+- Saving: autosave every 30–60 s and when the tab is hidden.
+- Offline progress: grannies do a little work while you're away, capped.
+
+**Open, to define next:**
+- What each granny's step is, now that there's no wool supply chain.
+- The full list of tools.
+- The zones and what's in them.
+- What gets in the way: cats unravelling your work?
+- The ending.
+
+## Core loop (v2, superseded by v3; kept for reference)
 Three hand actions in a chain, so knitting can't be spammed:
 1. **Shear**: sheep graze in a meadow next to the cottage (3 at the start, placed, not spawned). Walk up and **hold** the action ~2 s to shear one. She's left bald (comic), and her wool regrows in ~25 s (owner: waiting on sheep is bad). Gives 1 wool.
 2. ~~Spin~~ **dropped by the owner**: sheared wool is ready to knit straight away (1 fleece = 2 m of yarn). The spinning wheel stays as decoration and as Doña Pura's job.

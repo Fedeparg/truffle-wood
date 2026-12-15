@@ -74,3 +74,26 @@ Few true incrementals make movement the core. **No verified incremental uses a t
 4. **Tools that change behaviour, not +%**: each needle/hook/machine does something different, and none makes the others redundant.
 5. **Pacing**: r ≈ 1.07–1.12, a new mechanic or joke every 5–8 min, no prestige, the last purchase cheap, a gag ending that pays off the premise, then keep playing.
 6. **Risk that makes movement matter**: cats pulling the scarf (already in), sheep that wander off, tangles.
+
+---
+
+## 5. First-person 3D tool incrementals (agent, Dec 15, after the v2 reset)
+V = verified from a source, I = inferred.
+
+- **Quadrillion Carrots is still the only well-reviewed model.** Actual playtimes are 7–43 h per Steam reviews, longer than we assumed (V). Others are early access or unreleased with no reviews: Dwarven Outpost: Incremental, Dig Deeper (pickaxes with distinct effects: explode, zap, magnet), Lumberjacked, Veinward. No mowing, vacuuming or power-washing incrementals found; PowerWash Simulator is only a feel reference.
+- **QC minute to minute (V):** hand-pull carrots and toss them into a pipe. The first area takes about an hour. Early upgrades are pull strength, harvest speed, inventory and move speed. At about 2 h robots do most of the work and a field takes about 20 min. Fountains give temporary buffs.
+- **Why it feels good (V, thin):** screens full of carrots, music, clean UI, exploding carrots that launch patches skyward. **Complaint:** slow first hour, prices, boring upgrades.
+- **Secrets (V):** hidden chests, broken robots to repair, caves, a maze, mandrakes with lore, a barn of collectibles, a joke ending.
+- **Tools split by role, not power (V, [guide](https://quadrillioncarrots-guide.wiki/guides/quadrillion-carrots-pitchfork-vs-vacuum)):** the pitchfork digs an aimed rectangle but leaves carrots on the ground; the vacuum clears a circle and picks up but can't dig until an upgrade. You need both. Each tool upgrades on its own axes (fork: width, length, toss; vacuum: radius, pickup count). Some upgrades add a verb to a tool (Turbo Motor lets the vacuum dig; Harvest Wave). Terrain such as tunnels and mazes favours one tool over another.
+- **Saving (I):** no QC source. Autosave every 30–60 s and when the tab is hidden; offline progress small, capped, done by the grannies; natural stopping point at each cleared area (~20 min).
+
+**Knitting loop ideas (agent's own):**
+1. **Snip and sweep:** scissors snip a sheep (area tool), a yarn vacuum winds up loose strands (cleanup tool), and you sell or deliver at a spool. The agent's pick: it copies QC's proven split.
+2. A sheep-shearing yard whose tools escalate from scissors to electric shears to a sheep tornado.
+3. A yarn-ball launcher aimed at a giant scarf frame.
+4. Unravel a thread for chain reactions, then re-knit it.
+5. Needles as a melee tool on a stitch grid, later a loom.
+6. Hunting moths and cats to protect your stock.
+7. The scarf as progress bar and map: each metre opens a room.
+
+Agent's recommended next step: prototype one room with snip, vacuum and spool, and check that both tools are still useful after 20 min before adding grannies.
