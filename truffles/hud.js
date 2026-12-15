@@ -10,7 +10,12 @@ const withCoins = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').re
 export function createHud({ G, S, save, sfx, onOpenShop }) {
   const $ = id => document.getElementById(id);
   let toastT = 0;
-  const hud = () => { $('coins').textContent = G.coins; $('basket').textContent = `${G.basket.length} / ${S.stat(G, 'basket')}`; };
+  // zone progress chip (owner): truffles dug out in this zone / total in this zone
+  const zc = document.createElement('div'); zc.className = 'chip'; zc.id = 'zone-chip'; zc.title = 'Truffles found in this zone';
+  zc.innerHTML = `<small class="chip-ic">${ICONS.sniffGlow}</small><span id="zone-name">Zone 1</span>&nbsp;<span id="zone-n">0 / 0</span>`;
+  $('hud')?.appendChild(zc);
+  const hud = () => { const Tz = window.__truffles?.T; if (Tz) $('zone-n').textContent = `${(G.picked || []).length} / ${Tz.length}`;
+    $('coins').textContent = G.coins; $('basket').textContent = `${G.basket.length} / ${S.stat(G, 'basket')}`; };
   const toast = msg => { $('toast').innerHTML = withCoins(msg); $('toast').style.opacity = 1; toastT = 2.5; };
   // ---- shop: tabs → grouped rows with icons; hover shows a side panel with stats and a level chart
   const STAT = { hold: 'Hold to keep digging', strength: 'Taps per truffle', speed: 'Taps while holding', reach: 'Reach', scoop: 'Pick-up area', machete: 'Machete', sharp: 'Dig time', wide: 'Dig area', jump: 'Jump height', doubleJump: 'Double jump', sprint: 'Run speed', basket: 'Basket capacity', boots: 'Walk speed',
@@ -126,6 +131,7 @@ svg.coin-in{vertical-align:-0.28em;display:inline-block}
   // back to the game: grab the mouse again straight away (the closing key press counts as the user gesture)
   const relock = () => { const c = document.querySelector('canvas'); if (c && document.pointerLockElement !== c) { const r = c.requestPointerLock(); r?.catch?.(() => {}); } };
   let lastPrompt = null; const setPrompt = text => { if (lastPrompt !== text) { lastPrompt = text; $('prompt').innerHTML = withCoins(text); } };
-  const tick = dt => { if (toastT > 0 && (toastT -= dt) <= 0) $('toast').style.opacity = 0; };
+  let zoneT = 0; const zoneTick = dt => { if ((zoneT -= dt) > 0) return; zoneT = 0.5; const Tz = window.__truffles?.T; if (Tz) { const t = `${(G.picked || []).length} / ${Tz.length}`; if ($('zone-n').textContent !== t) $('zone-n').textContent = t; } };
+  const tick = dt => { zoneTick(dt); if (toastT > 0 && (toastT -= dt) <= 0) $('toast').style.opacity = 0; };
   return { hud, toast, renderShop, openShop, shopOpen, setPrompt, tick, $ };
 }
