@@ -64,6 +64,10 @@ h2,h3,#shop b,#shop .sc-tab,#shop .sc-cost,#shop .sc-stat .v,.chip b,#coins,#bas
 #shop.sc .sc-tile:hover .sc-ring path.nx,#shop.sc .sc-tile.f .sc-ring path.nx,#shop.sc .sc-side .sc-ring path.nx{stroke:#9fe08a;animation:scp 1s ease-in-out infinite alternate}
 #shop.sc .sc-tile.max .sc-ring path{stroke:#9fe08a}
 </style>`);
+  // HUD chips: icons instead of words (no translation needed)
+  const COIN_SVG = '<svg viewBox="0 0 24 24" width="22" height="22"><circle cx="12" cy="12" r="10" fill="#f2b632" stroke="#8a5a10" stroke-width="1.6"/><circle cx="12" cy="12" r="6.5" fill="none" stroke="#ffe08a" stroke-width="1.4"/><path d="M8.5 7.5a6 6 0 0 1 4-1.3" stroke="#fff6c8" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>';
+  for (const [id, svg] of [['coins', COIN_SVG], ['basket', ICONS.Basket]]) { const small = $(id)?.parentElement?.querySelector('small'); if (small) { small.innerHTML = svg; small.className = 'chip-ic'; } }
+  document.head.insertAdjacentHTML('beforeend', '<style>.chip{display:flex;align-items:center;gap:8px}.chip .chip-ic{display:grid;place-items:center;width:24px;height:24px;margin:0;opacity:1;color:#fff3dd}.chip .chip-ic svg{width:24px;height:24px}</style>');
   const shopEl = $('shop'); shopEl.classList.add('sc');
   shopEl.innerHTML = `<div class="sc-top"><h2>Upgrades</h2>${TABS.map(t => `<button class="sc-tab" data-tab="${t.id}">${ICONS[t.id === 'player' ? 'Hands' : t.id === 'pigs' ? 'Pigs' : 'Stall']}${t.name}</button>`).join('')}<span class="x">B / Esc to close</span></div><div class="sc-body"><div class="sc-list" id="shop-list"></div><div class="sc-side" id="sc-side"></div></div>`;
   const side = () => {
