@@ -35,3 +35,42 @@ Verified: case studies from named sources; Cookie Clicker / Clicker Heroes detai
 - Gate new systems behind milestones; poor-rate conversions as a later optimisation puzzle.
 - Make prestige a visible phase change, not just a bigger number.
 - Short games with a planned finale work (Nodebuster, Paperclips).
+
+## 2. Short incrementals, pacing and endings (agent 2)
+Verified lengths: Nodebuster ~3–4 h, A Dark Room ~4 h, Universal Paperclips ~6–9 h, Snail Facts ~10–15 min. Gnorp Apologue ~16–20 h (too long as a model). Comparisons of goal types are the agent's inference.
+
+- **Most common complaint**: a grindy last stretch (Nodebuster's final 45 min, having to replay to afford the "end" button; Paperclips' dead middle). Also no visual feedback on upgrades.
+- **Cost formula**: `cost = base × r^owned`, r ≈ 1.07 (AdVenture Capitalist) to 1.15 (Cookie Clicker), with production linear/polynomial so costs outrun it. ×2 milestones at owned-count thresholds; a different multiplier per generator so a different one dominates at each stage ([Pecorella, Math of Idle Games](https://gamedeveloper.com/design/the-math-of-idle-games-part-i)).
+- **Recommendations for 60–90 min**: one absurd concrete object to complete, shown as a picture that fills in; a new mechanic or joke every ~5–8 min; r ≈ 1.07–1.12; skip prestige; final purchase *cheaper* than the one before; visible feedback on every upgrade; short funny ending, then let them keep playing; simulate the income curve before tuning by hand.
+
+## 3. Quadrillion Carrots in depth (agent 4)
+TryMyGames / Own It Interactive, Steam, Dec 3 2026, 88% positive of ~1,085. Single-player on Steam. Learn from its structure only; don't copy content.
+
+- **Loop**: pull carrots by hand → collect loose ones → sell at pipes → spend coins at the barn. Clearing a field (a fixed carrot count) gives a permanent bonus and the key to the next zone.
+- **Tools**: pitchfork (patch), rake (gather), vacuum, grenade launcher, later air strike and boomerang.
+- **Robot chain**: Plucker pulls and leaves carrots on the ground → Collector gathers and boxes → Hauler carries boxes to the sell pipe. Each has its own upgrades; they break and need repair; you carry them between fields; a Beacon calls them.
+- **Second currency**: Carrot Souls from hunting Mandrakes and activating stones, for a few key unlocks.
+- **Pacing**: manual → set up robots → move and fix them → just direct them; terrain and exploration matter more over time (jumping, maze, cave). No prestige; New Game+ after the end.
+- **Ending**: drink the Forbidden Carrot Juice, become a giant carrot, the robots carry you to a sell pipe that leads to an underground rabbit community. Reviewers love it.
+- **Complaints**: title overpromises; late game has nothing to spend on; the vacuum makes other tools redundant; New Game+ adds nothing.
+
+## 4. Movement-based incrementals (agent 3)
+Few true incrementals make movement the core. **No verified incremental uses a trail or rope as its core: the space looks open.**
+
+- *Forager*: "the idle game you don't want to let sit idle"; item upgrades beat stat bonuses ("a pickaxe that makes rocks explode" beats "+10% mining") ([Game Developer](https://www.gamedeveloper.com/design/when-grinding-is-fun-i-forager-i-s-compelling-approach-to-idle-game-design)).
+- *Vampire Survivors / Ball x Pit*: your only input is positioning; the game drifts into idle.
+- *Hole.io*: your size gates what you can swallow.
+- *Quadrillion Carrots*: carrots that flee and re-bury, carrots that explode and scatter your inventory: risk that makes movement matter.
+- **Risks**: walking becomes pointless once automation arrives (fix: automation takes the chore, you get a new spatial job); flat stat upgrades are dull (fix: upgrades change behaviour).
+
+**Ideas for the scarf (agent's own)**: lasso/loop capture (walk a closed loop, what's inside gets wrapped); wool sweep (the dragged scarf picks things up); tripwire (cats, grandkids trip on it); knit-to-automate (sections become helpers); scarf as a tool (pull, bridge, fish things in); self-tangle risk like Snake; zoom-out finale.
+
+---
+
+## Synthesis: what this means for Grandma's Scarf
+1. **Click-spam comes from having one verb.** Every successful game here has 2–4 distinct actions in a chain. Ours could be: **shear** (walk to wandering sheep) → **spin** (wool into yarn balls) → **knit** (yarn into scarf, *consumes* yarn, so you can't just spam) → **use the scarf**. Walking matters because the inputs are out in the world.
+2. **Automate verb by verb, as a chain of grannies**: a shearer granny, a spinner granny, a knitter granny, a granny who carries yarn to the others. Each one's output is the next one's job. The player moves from doing to managing.
+3. **The scarf must DO something** (the open space nobody has filled). Strongest candidate: **wrap things to keep them warm**. Walk a loop around an object; if the scarf goes all the way round, it's wrapped and pays out. Bigger objects need longer scarves, which gives progress and scale for free (cat → armchair → car → house → church tower …). This is the "clear a field" milestone.
+4. **Tools that change behaviour, not +%**: each needle/hook/machine does something different, and none makes the others redundant.
+5. **Pacing**: r ≈ 1.07–1.12, a new mechanic or joke every 5–8 min, no prestige, the last purchase cheap, a gag ending that pays off the premise, then keep playing.
+6. **Risk that makes movement matter**: cats pulling the scarf (already in), sheep that wander off, tangles.
