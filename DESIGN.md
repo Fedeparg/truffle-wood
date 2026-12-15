@@ -67,6 +67,11 @@ A cat arrives every so often, sits on the scarf and unravels it until you walk o
 - **Grannies must be instantly distinguishable from the gameplay camera** (far and above): different silhouettes, body shapes, heights, colours and props, not small details.
 - **Continuity:** the game can start inside the cottage, so the cottage must be a real place with an interior (living room, armchair, spinning wheel, fireplace…) in the same style, and walking out the door leads straight into the valley.
 
+## Later: the village (owner, not now)
+- A small village with **streets** and **varied buildings**: different shapes and types of houses and buildings, not copies.
+- **Environmental storytelling** (the way Rockstar games do it): without text or animation, what you see around a house tells you who lives there, their hobbies and what they like (a bird-watcher's binoculars and feeders, a hoarder's yard, a retired sailor's anchor and rope…).
+- Some buildings hold a **small secret** to find (ties in with jumping and exploring).
+
 ## Scale and tech
 - Three.js + Vite. Toon shading, fixed palette, all models from primitives. Aim for **more detail** than v1 (faces, clothing folds, wool tufts, props).
 - World: a small valley map (cottage, meadow, village bits). World units = metres. The scarf is drawn as a bounded polyline laid along her path.
