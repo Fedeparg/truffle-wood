@@ -330,3 +330,13 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
   - **Step 2:** replace them one by one with better models, from free CC0 packs (Quaternius, Kenney, Poly Pizza CC0) and/or made in Blender.
   - **Stays procedural:** terrain, grass and placement.
 - This also splits `babylon.js` into modules (world, vegetation, player, pigs, chests, fx, gfx), so agents can work in parallel without colliding.
+
+## 29. Valley integration (Dec 15)
+- **Grove placement:** the grove sits in the valley under one `groveNode` at `valley.grove`. Its content keeps its old local coordinates, so saves still work.
+- **Bridge:** costs 400 coins and is saved as `G.bridge`.
+- **Explore and free camera:**
+  - `?explore&play` gives a maxed throwaway save in slot 3.
+  - V toggles the free camera: WASD, Space up, **C** down (Ctrl+W closes the tab), Shift ×3, scroll for speed.
+- **Grass:** the valley uses the grove's clumped blades, streamed ahead of the player.
+- **Fog:** 110 / 140 / 170 m by preset.
+- **Truffles in every zone:** use the same save fields, keyed by zone (decided; saves can be wiped).

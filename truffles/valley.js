@@ -90,6 +90,9 @@ export async function buildValley(scene, opts = {}) {
   const G = new Float32Array(NG * NG), ROCK = new Float32Array(NG * NG), RIVD = new Float32Array(NG * NG);
   for (let j = 0; j < NG; j++) for (let i = 0; i < NG; i++) { G[j * NG + i] = H(-EXT + i * 2, -EXT + j * 2); RIVD[j * NG + i] = lastDr; }
   const gAt = (i, j) => G[Math.min(NG - 1, Math.max(0, j)) * NG + Math.min(NG - 1, Math.max(0, i))];
+  // height of the drawn near terrain (2 m grid, same triangle split as tileMesh): grass sits on this, not on the smooth heightfield, or blades sink on curved ground
+  const meshH = (x, z) => { const u = (x + EXT) / 2, v = (z + EXT) / 2, i = Math.floor(u), j = Math.floor(v), fx = u - i, fz = v - j, A = gAt(i, j), C = gAt(i + 1, j), Bv = gAt(i, j + 1), D = gAt(i + 1, j + 1);
+    return fx + fz < 1 ? A + (C - A) * fx + (Bv - A) * fz : D + (Bv - D) * (1 - fx) + (C - D) * (1 - fz); };
   const nrm = (i, j, s) => { const gx = (gAt(i + s, j) - gAt(i - s, j)) / (2 * s * 2), gz = (gAt(i, j + s) - gAt(i, j - s)) / (2 * s * 2), ny = 1 / Math.sqrt(1 + gx * gx + gz * gz); return [-gx * ny, ny, -gz * ny]; };
   for (let j = 0; j < NG; j++) for (let i = 0; i < NG; i++) ROCK[j * NG + i] = sm01(0.12, 0.28, 1 - nrm(i, j, 1)[1]);
   const hm = (x, z) => { let fx = (x + EXT) / 2, fz = (z + EXT) / 2; fx = Math.min(NG - 1.001, Math.max(0, fx)); fz = Math.min(NG - 1.001, Math.max(0, fz));
@@ -242,7 +245,12 @@ vec3 groundTint(vec2 xz, float detail) {
   const LM = { windmill: W.LANDMARKS.find(l => l.id === 'windmill').at, hollowTree: W.LANDMARKS.find(l => l.id === 'hollowTree').at, waterfall: W.LANDMARKS.find(l => l.id === 'waterfall').at };
   const lmPos = Object.fromEntries(Object.entries(LM).map(([k, p]) => [k, { x: p[0] * SC, z: p[1] * SC }]));
   const rng = mulberry32(777);
-  function put(vi, x, z, sx, sy, sz, yOff = -0.15) { const a = rng() * 6.28, c = Math.cos(a), s = Math.sin(a), y = hm(x, z) + yOff * (vi >= RK ? sy * 1.2 : 1), v = V[vi];
+  // the bridge deck (same axis as the bridge built below): kept clear of trees, rocks, reeds and grass, like the trails
+  const BDECK = (() => { const at = [W.ZONES[1].unlock.at[0] * SC, W.ZONES[1].unlock.at[1] * SC], cv = new THREE.CatmullRomCurve3(RIVER.map(([x, z]) => new THREE.Vector3(x, 0, z))); let bu = 0, bd = 1e9;
+    for (let i = 0; i <= 400; i++) { const p = cv.getPoint(i / 400), d = Math.hypot(p.x - at[0], p.z - at[1]); if (d < bd) { bd = d; bu = i / 400; } } const c = cv.getPoint(bu), tg = cv.getTangent(bu); return { x: c.x, z: c.z, ax: -tg.z, az: tg.x, L: 36 }; })();
+  const onBridgeDeck = (x, z, m = 0) => { const dx = x - BDECK.x, dz = z - BDECK.z, u = dx * BDECK.ax + dz * BDECK.az, v = -dx * BDECK.az + dz * BDECK.ax; return Math.abs(u) < BDECK.L / 2 + 3 + m && Math.abs(v) < 1.3 + 2.5 + m; };
+  function put(vi, x, z, sx, sy, sz, yOff = -0.15) { if (vi !== 6 && (onBridgeDeck(x, z, Math.max(sx, sz) * 0.15) || trailAt(x, z) > 0.3)) return; // nothing on the bridge deck or the trails (cliff path included)
+ const a = rng() * 6.28, c = Math.cos(a), s = Math.sin(a), y = hm(x, z) + yOff * (vi >= RK ? sy * 1.2 : 1), v = V[vi];
     TX.push(x); TY.push(y); TZ.push(z); TV.push(vi); const e = vi >= RK ? 1.15 * Math.max(sx, sz, sy) : 0.6 * v.h * sy; TR.push(e); TCY.push(vi >= RK ? sy * 0.4 : v.h * sy * 0.5);
     TM.push(c * sx, 0, -s * sx, 0, 0, sy, 0, 0, s * sz, 0, c * sz, 0, x, y, z, 1); NTREE++; if (vi < RK && v.kind !== 'fern' && v.kind !== 'reed') inner.push([x, z, v.h * sy * (v.kind === 'pine' ? 0.18 : 0.3)]); }
   const tree = (vi, x, z, targetH) => { const s = targetH / V[vi].h; put(vi, x, z, s, s, s); };
@@ -294,43 +302,83 @@ vec3 groundTint(vec2 xz, float detail) {
     treeStats = { l0: 0, l1: 0, l2: 0 }; for (let k = 0; k < V.length; k++) for (let l = 0; l < 3; l++) { if (V[k].lod[l].length) pushBucket(k, l, lodCount[k * 3 + l]); if (V[k].kind !== 'rock' && V[k].kind !== 'pebble' && V[k].kind !== 'fern' && V[k].kind !== 'reed') treeStats['l' + l] += lodCount[k * 3 + l]; }
   }
 
-  // ---------- grass chunks (curved blades), biome-aware ----------
-  const CH = 16, CAP_FULL = Math.round(CH * CH * 48);
-  const bladeGeo = (() => { const g = new THREE.BufferGeometry(), w = 0.045, h = 0.17, ts = [0, 0.4, 0.75], ws = [1, 0.85, 0.55], pos = [], col = [];
-    const dark = new THREE.Color(0x56622a), mid = new THREE.Color(0x8f9a3e), tip = new THREE.Color(0xd8c86a), cs = [dark, mid, mid.clone().lerp(tip, 0.5)];
-    ts.forEach((t, i) => { const y = h * t * (1 - 0.1 * t), z = h * 0.5 * t * t; pos.push(-w * ws[i], y, z, w * ws[i], y, z); col.push(...cs[i].toArray(), ...cs[i].toArray()); }); pos.push(0, h * 0.93, h * 0.5); col.push(...tip.toArray()); // curved: leans forward as it rises
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(Array(21).fill(0).map((_, i) => (i % 3 === 1 ? 1 : 0)), 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    g.setIndex([0, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4, 4, 5, 6]); return g; })();
-  const grassBase = toMesh('grassBase', bladeGeo); grassBase.setEnabled(false); track(grassBase);
-  const grassMat = pbr('grassM', { twoSided: true, translucent: 0.3, glow: GLOW * 0.9, sway: 0.17, wrap: WRAP, ground: 'surfaceAlbedo *= groundTint(vPositionW.xz, uDetail * 0.75);' });
-  const PAL = new Float32Array(64 * 4); { const c = new THREE.Color(), r = mulberry32(5); for (let i = 0; i < 64; i++) { c.setHSL(0.17 + (r() - 0.5) * 0.06, 0.5, 0.45 + r() * 0.15).multiplyScalar(1.4); PAL.set([c.r, c.g, c.b, 1], i * 4); } }
-  let pool = [], poolCap = 0, CAP = 0; const live = new Map();
-  function newPool() { for (const c of pool) c.mesh.dispose(); pool = []; live.clear(); CAP = Math.round(CAP_FULL * gfx.grass); poolCap = Math.ceil(Math.PI * (gfx.grassR + CH) ** 2 / (CH * CH)) + 4; }
-  function getChunk() { for (const c of pool) if (c.key === null) return c; if (pool.length >= poolCap) return null;
-    const mesh = grassBase.clone('gchunk' + pool.length); mesh.material = grassMat; mesh.receiveShadows = true; mesh.isPickable = false; mesh.doNotSyncBoundingInfo = true; mesh.setEnabled(false);
-    const c = { mesh, key: null, built: false, n: 0, cx: 0, cz: 0, mat: new Float32Array(CAP * 16), col: new Float32Array(CAP * 4), shown: -1 }; mesh.thinInstanceSetBuffer('matrix', c.mat, 16, false); mesh.thinInstanceSetBuffer('color', c.col, 4, false); pool.push(c); return c; }
-  function buildChunk(c) {
-    const x0 = c.cx * CH, z0 = c.cz * CH, r = mulberry32(Math.imul(c.cx + 5000, 73856093) ^ Math.imul(c.cz + 5000, 19349663)), M = c.mat, C = c.col; let n = 0, lo = 1e9, hi = -1e9;
-    for (let i = 0; i < CAP; i++) {
-      const px = x0 + r() * CH, pz = z0 + r() * CH, ry = r() * 6.28, rx = (r() - 0.5) * 0.4, rz = (r() - 0.5) * 0.4; let sy = 0.5 + r() * 0.6; const pi = (r() * 64) | 0, rr = r();
-      if (rockAt(px, pz) > 0.3 || (groveClear && Math.hypot(px - GROVE.x, pz - GROVE.z) < GROVE.r - 2)) continue; if (!inPoly(px, pz, BOUND) && polyDist(px, pz, BOUND, true)[0] > 2) continue;
-      if (trailAt(px, pz) > 0.35) continue; const b4 = biomeW(px, pz, 2); if (b4 > 0.5 && rr < 0.55 * b4) continue; // sparse grass in the pines
-      const y = hm(px, pz); if (y < WATER_Y + 0.25) continue; const rd = riverDist(px, pz); if (rd < 11 && biomeW(px, pz, 0) > 0.3) sy *= 1 + 1.6 * (1 - Math.min(1, (rd - RIVER_W / 2) / 6)); // taller grass along the riverbank (reeds)
-      const cy = Math.cos(ry), sY = Math.sin(ry), cx = Math.cos(rx), sx = Math.sin(rx), cz = Math.cos(rz), sz = Math.sin(rz), o = n * 16;
-      M[o] = cz * cy + sz * sx * sY; M[o + 1] = sz * cx; M[o + 2] = -cz * sY + sz * sx * cy; M[o + 3] = 0; M[o + 4] = (-sz * cy + cz * sx * sY) * sy; M[o + 5] = cz * cx * sy; M[o + 6] = (sz * sY + cz * sx * cy) * sy; M[o + 7] = 0;
-      M[o + 8] = cx * sY; M[o + 9] = -sx; M[o + 10] = cx * cy; M[o + 11] = 0; M[o + 12] = px; M[o + 13] = y - 0.02; M[o + 14] = pz; M[o + 15] = 1;
-      C[n * 4] = PAL[pi * 4]; C[n * 4 + 1] = PAL[pi * 4 + 1]; C[n * 4 + 2] = PAL[pi * 4 + 2]; C[n * 4 + 3] = 1; lo = Math.min(lo, y); hi = Math.max(hi, y + 0.5); n++; }
-    c.n = n; if (n) { c.mesh.setBoundingInfo(new B.BoundingInfo(new B.Vector3(x0, lo - 0.1, z0), new B.Vector3(x0 + CH, hi + 0.6, z0 + CH))); const vb = c.mesh._userThinInstanceBuffersStorage?.vertexBuffers; vb?.matrix?.updateDirectly?.(M.subarray(0, n * 16), 0); vb?.color?.updateDirectly?.(C.subarray(0, n * 4), 0); }
-    c.built = true; c.shown = -1;
+  // ---------- grass chunks, biome-aware: the game grove's grass everywhere (babylon.js): curved tapered blades in Voronoi clumps that share
+  // height / tint / lean (Ghost of Tsushima, GDC 2021), 3 LODs by distance (4 / 2 / 1 segments), a few seed-head stalks. Streamed in 16 m
+  // chunks around a point a little ahead of the player (pop-in); each chunk is built once (one chunk per frame) and its meshes disposed when dropped.
+  const CH = 16, BLADES_M2 = 44, CAP_FULL = Math.round(CH * CH * BLADES_M2), GLOD = [[4, 12], [2, 26], [1, 1e9]];
+  const bladeGeoN = N => { const w = 0.03, h = 0.15, pos = [], nor = [], col = [], idx = [];
+    const dark = new THREE.Color(0x4a5622), mid = new THREE.Color(0x8f9a3e), tip = new THREE.Color(0xdccb6c), c = new THREE.Color();
+    for (let i = 0; i <= N; i++) { const t = i / N, y = h * t * (1 - 0.1 * t * t), z = 0.32 * h * t * t, dy = h * (1 - 0.3 * t * t), dz = 0.64 * h * t, l = Math.hypot(dy, dz);
+      const half = i === N ? 0 : w * Math.pow(1 - t, 0.75) * (1 + 0.25 * Math.sin(t * Math.PI));
+      c.copy(t < 0.5 ? dark : mid).lerp(t < 0.5 ? mid : tip, t < 0.5 ? t * 2 : (t - 0.5) * 2);
+      const ny = 0.75 + 0.25 * (-dz / l), nz = 0.25 * (dy / l); for (const x of (i === N ? [0] : [-half, half])) { pos.push(x, y, z); nor.push(0, ny, nz); col.push(c.r, c.g, c.b); } }
+    for (let i = 0; i < N - 1; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); } const a = (N - 1) * 2; idx.push(a, a + 1, a + 2);
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); return g; };
+  const seedGeo = (() => { const pos = [], col = [], stalk = new THREE.Color(0x9a9050), head = new THREE.Color(0xe2cf92), H = 0.42, w = 0.006;
+    for (const [y, z, x, c] of [[0, 0, w, stalk], [H * 0.5, 0.03, w * 0.8, stalk], [H * 0.82, 0.08, w * 0.6, stalk]]) { pos.push(-x, y, z, x, y, z); col.push(...c.toArray(), ...c.toArray()); }
+    pos.push(-0.016, H * 0.88, 0.09, 0.016, H * 0.88, 0.09, 0, H * 1.05, 0.11); col.push(...head.toArray(), ...head.toArray(), ...head.toArray());
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(Array(pos.length / 3).fill(0).flatMap(() => [0, 1, 0]), 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex([0, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4, 4, 5, 6, 5, 7, 6, 6, 7, 8]); return g; })();
+  const lodGeos = GLOD.map(([n]) => bladeGeoN(n));
+  const grassMat = pbr('valleyGrassM', { twoSided: true, translucent: 0.3, glow: GLOW * 0.9, sway: 0.15, wrap: WRAP, ground: 'surfaceAlbedo *= groundTint(vPositionW.xz, uDetail * 0.75);' });
+  const hsh = (i, j, k) => { const v = Math.sin(i * 127.1 + j * 311.7 + k * 74.7) * 43758.5453; return v - Math.floor(v); }, CL = 0.55;
+  const _o = new THREE.Object3D(), _ct = new THREE.Color(), _t = new THREE.Color(); _o.rotation.order = 'YXZ';
+  let CAP = 0, warm = null, building = []; const live = new Map(), aheadPos = { x: 0, z: 0 }, lastCam = { x: 1e9, z: 1e9 };
+  function newPool() { for (const c of live.values()) dropChunk(c); live.clear(); building = []; CAP = Math.round(CAP_FULL * gfx.grass); }
+  function dropChunk(c) { for (const m of c.meshes) m.dispose(false, false); c.meshes = []; }
+  // resumable: a chunk is built over several frames within a time budget (a full chunk is ~20 ms of JS), then its meshes are made
+  function buildChunk(c, deadline = Infinity) {
+    if (!c.st) {
+    const x0 = c.cx * CH, z0 = c.cz * CH, r = mulberry32(Math.imul(c.cx + 5000, 73856093) ^ Math.imul(c.cz + 5000, 19349663)), B_ = new Float32Array(CAP * 16), C_ = new Float32Array(CAP * 4), S_ = new Float32Array(Math.ceil(CAP * 0.02) * 16), SC_ = new Float32Array(Math.ceil(CAP * 0.02) * 4); let nb = 0, ns = 0;
+    const corners = [[x0, z0], [x0 + CH, z0], [x0, z0 + CH], [x0 + CH, z0 + CH]], allIn = corners.every(([x, z]) => inPoly(x, z, BOUND)) && polyDist(x0 + CH / 2, z0 + CH / 2, BOUND, true)[0] > CH;
+    const groveNear = groveClear && Math.hypot(x0 + CH / 2 - GROVE.x, z0 + CH / 2 - GROVE.z) < GROVE.r + CH;
+    c.st = { r, B_, C_, S_, SC_, nb, ns, x0, z0, allIn, groveNear, lo: 1e9, hi: -1e9, i: 0 }; }
+    let { r, B_, C_, S_, SC_, nb, ns, x0, z0, allIn, groveNear, lo, hi, i } = c.st;
+    for (; i < CAP; i++) { if ((i & 255) === 0 && performance.now() > deadline) { Object.assign(c.st, { nb, ns, lo, hi, i }); return false; }
+      const px = x0 + r() * CH, pz = z0 + r() * CH, rr = r(), ra = r(), rb = r(), rc = r(), rd = r();
+      if (rockAt(px, pz) > 0.3 || (groveNear && Math.hypot(px - GROVE.x, pz - GROVE.z) < GROVE.r - 2)) continue;
+      if (!allIn && !inPoly(px, pz, BOUND) && polyDist(px, pz, BOUND, true)[0] > 2) continue;
+      if (trailAt(px, pz) > 0.35 || onBridgeDeck(px, pz, 1.5)) continue; const b4 = biomeW(px, pz, 2); if (b4 > 0.5 && rr < 0.55 * b4) continue; // sparse grass in the pines
+      if (hm(px, pz) < WATER_Y + 0.25) continue; const y = meshH(px, pz);
+      const gi = Math.floor(px / CL), gj = Math.floor(pz / CL); let bi = 0, bj = 0, bcx = 0, bcz = 0, bd = 1e9;
+      for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const ii = gi + a, jj = gj + b, cx = (ii + hsh(ii, jj, 1)) * CL, cz = (jj + hsh(ii, jj, 2)) * CL, d = (px - cx) ** 2 + (pz - cz) ** 2; if (d < bd) { bd = d; bi = ii; bj = jj; bcx = cx; bcz = cz; } }
+      let ch = 0.75 + hsh(bi, bj, 3) * 0.8; const lean = 0.1 + hsh(bi, bj, 4) * 0.3, f = Math.min(1, Math.sqrt(bd) / (CL * 0.7));
+      const rvd = riverDist(px, pz); if (rvd < 11 && biomeW(px, pz, 0) > 0.3) ch *= 1 + 1.6 * (1 - Math.min(1, (rvd - RIVER_W / 2) / 6)); // taller along the riverbank
+      _ct.setHSL(0.17 + (hsh(bi, bj, 5) - 0.5) * 0.07, 0.46 + hsh(bi, bj, 6) * 0.12, 0.45 + hsh(bi, bj, 7) * 0.13);
+      _o.position.set(px, y - 0.02, pz); _o.rotation.set(-lean * f, Math.atan2(px - bcx, pz - bcz) + (ra - 0.5) * 0.8, (rb - 0.5) * 0.2);
+      _o.scale.set(0.7 + rc * 0.5, ch * (1.15 - 0.4 * f) * (0.7 + rd * 0.5), 1); _o.updateMatrix();
+      _t.copy(_ct).offsetHSL(0, 0, (rr - 0.5) * 0.06).multiplyScalar(1.4); B_.set(_o.matrix.elements, nb * 16); C_[nb * 4] = _t.r; C_[nb * 4 + 1] = _t.g; C_[nb * 4 + 2] = _t.b; C_[nb * 4 + 3] = 1; nb++; lo = Math.min(lo, y); hi = Math.max(hi, y + 0.6);
+      if (ra < 0.006 && ns * 16 < S_.length) { _o.rotation.set((rb - 0.5) * 0.3, rc * 6.28, (rd - 0.5) * 0.3); _o.scale.setScalar(0.8 + rr * 0.5); _o.updateMatrix(); S_.set(_o.matrix.elements, ns * 16); SC_.set([_t.r * 0.95, _t.g * 0.95, _t.b * 0.95, 1], ns * 4); ns++; } }
+    c.st = null; c.n = nb; c.ns = ns; c.meshes = []; c.lods = []; c.seeds = null; c.lod = -1; c.shown = -1;
+    if (c.n) { c.mb = B_.slice(0, nb * 16); c.cb = C_.slice(0, nb * 4); c.bb = new B.BoundingInfo(new B.Vector3(x0 - 0.5, lo - 0.1, z0 - 0.5), new B.Vector3(x0 + CH + 0.5, hi + 0.2, z0 + CH + 0.5)); c.lods = [null, null, null]; } // LOD meshes are made when first needed (lodMesh)
+    if (c.ns) { const m = toMesh('gseed', seedGeo); m.material = grassMat; m.receiveShadows = true; m.isPickable = false; m.thinInstanceSetBuffer('matrix', S_.slice(0, ns * 16), 16, true); m.thinInstanceSetBuffer('color', SC_.slice(0, ns * 4), 4, true); m.setBoundingInfo(new B.BoundingInfo(new B.Vector3(x0, lo - 0.1, z0), new B.Vector3(x0 + CH, hi + 0.5, z0 + CH))); m.doNotSyncBoundingInfo = true; m.freezeWorldMatrix(); c.seeds = m; c.meshes.push(m); }
+    c.built = true; return true;
   }
-  function updateGrass(budget) {
-    const R = gfx.grassR, want = (R + CH * 0.72) ** 2, keep = (R + CH * 0.72 + 8) ** 2, px = camPos.x, pz = camPos.z, cd = c => ((c.cx + 0.5) * CH - px) ** 2 + ((c.cz + 0.5) * CH - pz) ** 2;
-    for (const c of pool) if (c.key !== null && cd(c) > keep) { live.delete(c.key); c.key = null; c.built = false; c.mesh.setEnabled(false); }
-    const need = []; for (let cz = Math.floor((pz - R - CH) / CH); cz <= Math.floor((pz + R + CH) / CH); cz++) for (let cx = Math.floor((px - R - CH) / CH); cx <= Math.floor((px + R + CH) / CH); cx++) { const d2 = ((cx + 0.5) * CH - px) ** 2 + ((cz + 0.5) * CH - pz) ** 2, key = cx + ',' + cz; if (d2 <= want && !live.has(key)) need.push([d2, cx, cz, key]); }
-    need.sort((a, b) => a[0] - b[0]); for (const [, cx, cz, key] of need) { const c = getChunk(); if (!c) break; c.key = key; c.cx = cx; c.cz = cz; c.built = false; live.set(key, c); }
-    for (const c of pool.filter(c => c.key !== null && !c.built).sort((a, b) => cd(a) - cd(b))) { if (budget-- <= 0) break; buildChunk(c); }
-    for (const c of pool) if (c.key !== null && c.built) { const d = Math.sqrt(cd(c)), f = d < R * 0.3 ? 1 : 1 - 0.8 * Math.min(1, (d - R * 0.3) / (R * 0.7)), n = Math.round(c.n * f); if (n !== c.shown) { c.shown = n; c.mesh.thinInstanceCount = n; } c.mesh.setEnabled(n > 0); }
+  // (each chunk needs its own geometry: Babylon keeps thin-instance buffers on the geometry, so clones/shared geometry would all draw one chunk's blades)
+  const lodVD = lodGeos.map((g, l) => { const m = toMesh('gchunkTpl' + l, g), vd = B.VertexData.ExtractFromMesh(m); m.dispose(); return vd; });
+  function lodMesh(c, l) { if (c.lods[l]) return c.lods[l]; const m = new B.Mesh('gchunk', scene); lodVD[l].applyToMesh(m); m.material = grassMat; m.receiveShadows = true; m.isPickable = false;
+    m.thinInstanceSetBuffer('matrix', c.mb, 16, true); m.thinInstanceSetBuffer('color', c.cb, 4, true); m.setBoundingInfo(c.bb); m.doNotSyncBoundingInfo = true; m.freezeWorldMatrix(); c.lods[l] = m; c.meshes.push(m); return m; }
+  function updateGrass(budget, dt) {
+    // stream around a point ahead of the player (up to ~1.2 s of motion, max 14 m), so chunks are ready before you reach them
+    const px0 = camPos.x, pz0 = camPos.z; if (lastCam.x < 1e8 && dt > 0) { const vx = (px0 - lastCam.x) / dt, vz = (pz0 - lastCam.z) / dt, sp = Math.hypot(vx, vz), k = sp > 0.5 ? Math.min(14, sp * 1.2) / sp : 0; aheadPos.x += (px0 + vx * k - aheadPos.x) * Math.min(1, dt * 4); aheadPos.z += (pz0 + vz * k - aheadPos.z) * Math.min(1, dt * 4); } else { aheadPos.x = px0; aheadPos.z = pz0; }
+    lastCam.x = px0; lastCam.z = pz0;
+    const R = gfx.grassR, want = (R + CH * 0.72) ** 2, keep = (R + CH * 0.72 + 12) ** 2, ax = aheadPos.x, az = aheadPos.z;
+    const cdA = c => ((c.cx + 0.5) * CH - ax) ** 2 + ((c.cz + 0.5) * CH - az) ** 2, cdP = c => Math.hypot((c.cx + 0.5) * CH - px0, (c.cz + 0.5) * CH - pz0);
+    for (const [key, c] of live) if (cdA(c) > keep && cdP(c) ** 2 > keep) { dropChunk(c); live.delete(key); }
+    const need = []; for (let cz = Math.floor((az - R - CH) / CH); cz <= Math.floor((az + R + CH) / CH); cz++) for (let cx = Math.floor((ax - R - CH) / CH); cx <= Math.floor((ax + R + CH) / CH); cx++) { const key = cx + ',' + cz; if (live.has(key)) continue; const d2 = ((cx + 0.5) * CH - ax) ** 2 + ((cz + 0.5) * CH - az) ** 2; if (d2 <= want) need.push([((cx + 0.5) * CH - px0) ** 2 + ((cz + 0.5) * CH - pz0) ** 2, cx, cz, key]); }
+    need.sort((a, b) => a[0] - b[0]); const deadline = budget > 1e8 ? Infinity : performance.now() + 3; // ~3 ms of grass building per frame
+    for (const c of building) if (!c.built && live.has(c.cx + ',' + c.cz)) { if (performance.now() > deadline) break; buildChunk(c, deadline); }
+    building = building.filter(c => !c.built && live.has(c.cx + ',' + c.cz));
+    for (const [, cx, cz, key] of need) { if (performance.now() > deadline || (deadline < Infinity && building.length > 3)) break; const c = { cx, cz, meshes: [], built: false }; live.set(key, c); if (!buildChunk(c, deadline)) building.push(c); }
+    for (const c of live.values()) { if (!c.built || !c.n) continue; const dx = Math.max(0, Math.abs(px0 - (c.cx + 0.5) * CH) - CH / 2), dz = Math.max(0, Math.abs(pz0 - (c.cz + 0.5) * CH) - CH / 2), d = Math.hypot(dx, dz);
+      const l = GLOD.findIndex(([, max]) => d < max), f = d < R * 0.35 ? 1 : 1 - 0.75 * Math.min(1, (d - R * 0.35) / (R * 0.65)), n = Math.max(1, Math.round(c.n * f));
+      if (l !== c.lod) { if (c.lod >= 0) c.lods[c.lod].setEnabled(false); lodMesh(c, l).setEnabled(true); c.lod = l; c.shown = -1; }
+      if (n !== c.shown) { c.shown = n; c.lods[l].thinInstanceCount = n; } if (c.seeds) c.seeds.setEnabled(d < 30); }
   }
+  // warm the grass shader once (instanced + colour variant) so the first streamed chunk never shows a blank frame
+  { const m = toMesh('grassWarm', lodGeos[2]); m.material = grassMat; m.thinInstanceSetBuffer('matrix', new Float32Array(new B.Matrix().asArray()), 16, true); m.thinInstanceSetBuffer('color', new Float32Array([1, 1, 1, 1]), 4, true);
+    warm = m; grassMat.forceCompilation(m, () => { m.dispose(); warm = null; }, { useInstances: true }); }
 
   // ---------- props: windmill, hollow-tree opening, bridge (placeholders, vertex-coloured, merged) ----------
   const merge = (parts) => { const out = new THREE.BufferGeometry(); for (const a of ['position', 'normal', 'color']) { const n = parts.reduce((s, g) => s + g.attributes[a].array.length, 0), arr = new Float32Array(n); let o = 0; for (const g of parts) { arr.set(g.attributes[a].array, o); o += g.attributes[a].array.length; } out.setAttribute(a, new THREE.BufferAttribute(arr, 3)); } return out; };
@@ -369,7 +417,7 @@ vec3 groundTint(vec2 xz, float detail) {
     for (const x of [-S, S]) for (const y of [-12, 30]) for (const z of [-S, S]) { const p = new THREE.Vector3(x, y, z).applyMatrix4(lookM); mx = Math.max(mx, Math.abs(p.x)); my = Math.max(my, Math.abs(p.y)); }
     sun.orthoLeft = -mx; sun.orthoRight = mx; sun.orthoBottom = -my; sun.orthoTop = my; bucket(true); shadowFrame = true; shadowCount++; csm.getShadowMap().refreshRate = B.RenderTargetTexture.REFRESHRATE_RENDER_ONCE; }
   function applyQuality() { groundDetail = gfx.detail; if (csm) { const sm = csm.getShadowMap(); if (sm.getSize().width !== gfx.shSize) sm.resize(gfx.shSize); }
-    if (CAP !== Math.round(CAP_FULL * gfx.grass) || poolCap !== Math.ceil(Math.PI * (gfx.grassR + CH) ** 2 / (CH * CH)) + 4) newPool(); shadow.cx = 1e9; lastView.x = 1e9; }
+    if (CAP !== Math.round(CAP_FULL * gfx.grass)) newPool(); shadow.cx = 1e9; lastView.x = 1e9; }
   const cam0 = { v: new B.Matrix() };
   let mist = 0, streamBudget = 1;
   const api = {
@@ -384,13 +432,13 @@ vec3 groundTint(vec2 xz, float detail) {
     update(camera, dt, o = {}) {
       time += dt; camPos.copyFrom(camera.globalPosition || camera.position);
       mist += ((biomeW(camPos.x, camPos.z, 2)) - mist) * Math.min(1, dt * 0.8);
-      updateTiles(o.instant ? 1e9 : 2); updateGrass(o.instant ? 1e9 : streamBudget);
+      updateTiles(o.instant ? 1e9 : 2); updateGrass(o.instant ? 1e9 : streamBudget, dt);
       const vm = camera.getViewMatrix(true), moved = Math.hypot(camPos.x - lastView.x, camPos.z - lastView.z);
       if (csm && sun && Math.hypot(camPos.x - shadow.cx, camPos.z - shadow.cz) > gfx.shS * 0.3) refreshShadow();
       else { const f = vm.m.slice(0, 16).map(v => Math.round(v * 400)).join(); if (shadowFrame || moved > 0.15 || f !== lastView.f || treeStats.l0 + treeStats.l1 + treeStats.l2 === 0) { frustum = B.Frustum.GetPlanes(vm.multiply(camera.getProjectionMatrix())); bucket(false); shadowFrame = false; lastView = { x: camPos.x, z: camPos.z, f }; } }
     },
     stats: () => ({ tiles: tiles.filter(t => t.far.isEnabled() || t.near?.isEnabled()).length, chunks: live.size, trees: { ...treeStats }, placed: NTREE, shadowRefreshes: shadowCount, grassCap: CAP }),
-    dispose() { for (const m of all) m.dispose?.(); for (const v of V) for (const ms of v.lod) for (const m of ms) m.dispose(); for (const c of pool) c.mesh.dispose(); },
+    dispose() { for (const m of all) m.dispose?.(); for (const v of V) for (const ms of v.lod) for (const m of ms) m.dispose(); for (const c of live.values()) dropChunk(c); },
   };
   api.occluders = V.flatMap(v => v.lod.flat());
   newPool(); applyQuality(); return api;

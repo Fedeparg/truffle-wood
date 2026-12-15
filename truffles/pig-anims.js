@@ -83,14 +83,17 @@ export const pannierSlot = (i, o) => { const a = i * 2.4, r = (i % 3) * 0.045; o
 // grab = whole front tilts down (pigs have no neck), place = head and front twist toward the pannier while the truffle goes snout -> pannier,
 // wiggle = happy shimmy; the pannier squashes when the truffle lands (p.basket.sides[s].squash = 1).
 const SNOUT = new B.Vector3(0, 0.62, 1.05), _sw = new B.Vector3();
+// world point -> the node's parent space (the game parents everything to a grove node placed in the valley; in the showcase this is a no-op)
+const _inv = new B.Matrix();
+function inParent(node, v) { const par = node.parent; if (!par) return v; par.computeWorldMatrix(true); par.getWorldMatrix().invertToRef(_inv); return B.Vector3.TransformCoordinates(v, _inv); }
 export function diggerPose(p, dt) {
   const root = p.node.metadata.root, H = p.handling || 1;
   if (p.task === 'grab') { const k = sm(p.poseT / (0.2 / H)); root.rotation.x = 0.32 * k; root.position.y = 0.04 * k; }
   else if (p.task === 'place' && p.carry) { const c = p.carry, k = Math.min(1, p.poseT / handleT('place', H)), sgn = c.side ? 1 : -1, s = Math.sin(k * Math.PI);
     root.rotation.x = 0.32 * (1 - sm(k * 2.5)) + 0.08 * s; root.rotation.y = sgn * 0.6 * s; root.rotation.z = -sgn * 0.08 * s;
     root.computeWorldMatrix(true); const from = B.Vector3.TransformCoordinates(SNOUT, root.getWorldMatrix()), side = p.basket.sides[c.side].node; side.computeWorldMatrix(true);
-    const to = side.getAbsolutePosition(), q = sm((k - 0.25) / 0.75); // held at the snout first, then carried round into the pannier
-    c.mesh.position.copyFrom(B.Vector3.Lerp(from, to, q)); c.mesh.position.y += Math.sin(q * Math.PI) * 0.12; }
+    const to = side.getAbsolutePosition(), q = sm((k - 0.25) / 0.75), fromL = inParent(c.mesh, from), toL = inParent(c.mesh, to); // held at the snout first, then carried round into the pannier
+    c.mesh.position.copyFrom(B.Vector3.Lerp(fromL, toL, q)); c.mesh.position.y += Math.sin(q * Math.PI) * 0.12; }
   else if (p.task === 'wiggle') root.rotation.z = Math.sin(p.poseT * 40 * H) * 0.07;
   for (const s of p.basket.sides) { if (s.squash <= 0) { s.node.scaling.setAll(1); continue; } s.squash = Math.max(0, s.squash - dt * 4); const w = Math.sin((1 - s.squash) * Math.PI) * 0.2;
     s.node.scaling.set(1 + w * 0.5, 1 - w, 1 + w * 0.5); }
@@ -99,7 +102,7 @@ export function diggerPose(p, dt) {
 // ---------- hauler crate handling. Crates ride on the back at crateSlot(); crate world scale on the back is CRATE_BACK.
 export const CRATE_BACK = 0.7;
 export const crateSlot = (pigNode, slot, pigScale) => { const b = pigNode.metadata.base; return new B.Vector3(0, b.bodyY + b.bodyScale.y - 0.06 + slot * 0.36 * CRATE_BACK / pigScale, -0.08); };
-// p.handle = { kind: 'lift' | 'unload', crates: [{ node, from: Vector3 (world), to: Vector3 (world, unload only), slot }], side }
+// p.handle = { kind: 'lift' | 'unload', crates: [{ node, from: Vector3, to: Vector3 (unload only), slot }], side }; from/to are in the crate node's parent space
 // lift: head down -> nudge with a little hop, the crate arcs onto the back -> settles with a bounce. unload: tilt -> slide off -> bounce.
 // While handled, crate nodes are unparented (world space); the caller parents them on the back (lift) or leaves them on the ground (unload).
 export function haulerPose(p, pigScale) {
@@ -108,14 +111,14 @@ export function haulerPose(p, pigScale) {
   if (h.kind === 'lift') {
     const down = sm(k / 0.3) * (1 - sm((k - 0.55) / 0.3)), hop = Math.sin(sm((k - 0.3) / 0.35) * Math.PI);
     root.rotation.x = 0.34 * down - 0.12 * hop; root.position.y = 0.1 * hop;
-    for (const c of h.crates) { const to = B.Vector3.TransformCoordinates(crateSlot(p.node, c.slot, pigScale), W), q = sm((k - 0.3) / 0.4);
+    for (const c of h.crates) { const to = inParent(c.node, B.Vector3.TransformCoordinates(crateSlot(p.node, c.slot, pigScale), W)), q = sm((k - 0.3) / 0.4);
       c.node.position.copyFrom(B.Vector3.Lerp(c.from, to, q)); c.node.position.y += Math.sin(q * Math.PI) * 0.35;
       const settle = k > 0.7 ? Math.sin(((k - 0.7) / 0.3) * Math.PI) * 0.18 : 0, sc = 1 + (CRATE_BACK - 1) * q;
       c.node.scaling.set(sc * (1 + settle * 0.5), sc * (1 - settle), sc * (1 + settle * 0.5)); c.node.rotation.set(0, p.ry + Math.PI / 2 * q, 0); }
   } else {
     const sgn = h.side || 1, tilt = sm(k / 0.3) * (1 - sm((k - 0.7) / 0.3));
     root.rotation.z = -sgn * 0.28 * tilt; root.rotation.x = -0.06 * tilt;
-    for (const c of h.crates) { const from = B.Vector3.TransformCoordinates(crateSlot(p.node, c.slot, pigScale), W), q = sm((k - 0.25) / 0.5);
+    for (const c of h.crates) { const from = inParent(c.node, B.Vector3.TransformCoordinates(crateSlot(p.node, c.slot, pigScale), W)), q = sm((k - 0.25) / 0.5);
       c.node.position.copyFrom(B.Vector3.Lerp(from, c.to, q)); c.node.position.y += Math.sin(q * Math.PI) * 0.08;
       const bounce = k > 0.75 ? Math.sin(((k - 0.75) / 0.25) * Math.PI) * 0.16 : 0, sc = CRATE_BACK + (1 - CRATE_BACK) * q;
       c.node.scaling.set(sc * (1 + bounce * 0.5), sc * (1 - bounce), sc * (1 + bounce * 0.5)); c.node.rotation.set(0, p.ry + Math.PI / 2, -sgn * 0.5 * Math.sin(q * Math.PI)); }

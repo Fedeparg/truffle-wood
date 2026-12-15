@@ -23,6 +23,8 @@ const gfxVol = { master: 1, music: 0.6 };
 import { createHud } from './hud.js';
 import { migrate, activeSlot, hasSlot, readSlot, writeSlot, deleteSlot, slotKey, newSave, summary, exportText, exportName, parseImport, LAST, SLOTS as SAVE_SLOTS } from './saves.js';
 import { createMenu } from './menu.js';
+import { buildValley } from './valley.js';
+import { ZONES } from './world.js';
 import { makePig, animatePig } from './pig-bjs.js';
 import { createPigSounds } from './pig-sound.js';
 
@@ -92,16 +94,36 @@ sun.diffuse = SUN_COL; sun.specular = SUN_COL; sun.intensity = 3.2;
 // One shadow map over the whole wood, rendered once and only refreshed when something that casts changes (pick, decor, stall, settings).
 // The sun never moves and the casters are static, so turning the camera costs no shadow work (cascades re-rendered 3 passes every frame).
 // The light sits at the wood's centre; extents fit all casters. A low sun compresses the ground ~8x along its direction, so 4096 is plenty.
-sun.position = SUN_DIR.scale(90); sun.autoUpdateExtends = false; sun.autoCalcShadowZBounds = false; sun.shadowMinZ = 20; sun.shadowMaxZ = 170;
-{ // fit the light's ortho box to the wood (|x|,|z| < 46, height < 13), projected into light space
-  const v = new THREE.Matrix4().lookAt(new THREE.Vector3(SUN_DIR.x, SUN_DIR.y, SUN_DIR.z), new THREE.Vector3(), new THREE.Vector3(0, 1, 0)).invert();
-  let mx = 0, my = 0; for (const x of [-46, 46]) for (const y of [0, 13]) for (const z of [-46, 46]) { const p = new THREE.Vector3(x, y, z).applyMatrix4(v); mx = Math.max(mx, Math.abs(p.x)); my = Math.max(my, Math.abs(p.y)); }
-  sun.orthoLeft = -mx; sun.orthoRight = mx; sun.orthoBottom = -my; sun.orthoTop = my; }
+// (the valley owns the sun's ortho box: it follows the player and re-renders the map when it moved; see valley.js)
 const csm = new B.ShadowGenerator(4096, sun);
 csm.usePercentageCloserFiltering = true; csm.filteringQuality = B.ShadowGenerator.QUALITY_MEDIUM;
 csm.bias = 0.0015; csm.normalBias = 0.02; csm.darkness = 0.15; csm.transparencyShadow = false;
 csm.getShadowMap().refreshRate = B.RenderTargetTexture.REFRESHRATE_RENDER_ONCE;
 let shadowDirty = 0; const refreshShadows = () => { shadowDirty = 2; };
+
+// ---------- the 500 m valley (valley.js) around the grove. The grove's own content keeps its old local coordinates (centre 0,0, ground y 0)
+// under groveNode, which sits at valley.grove on the valley's flat grove disc; saves, sim positions and colliders are unchanged.
+// Every root node the game creates is moved under groveNode by sweep() (Babylon notifies onNewMeshAdded a tick later, too late for
+// freezeWorldMatrix, so this is done by hand); nodes that exist after valley code ran (V) belong to the valley and stay world-space.
+const valley = await buildValley(scene, { sun, shadow: csm, sunDir: SUN_DIR, quality: 'medium', groveClear: true });
+const GX = valley.grove.x, GZ = valley.grove.z, GY = valley.terrainAt(GX, GZ);
+const groveNode = new B.TransformNode('grove', scene); groveNode.position.set(GX, GY, GZ);
+const valleyOwned = new Set(scene.rootNodes); let streamKick = true;
+function sweep() { for (const n of [...scene.rootNodes]) { if (n === groveNode || valleyOwned.has(n) || n instanceof B.Camera) continue;
+  const frozen = [n, ...n.getDescendants(false)].filter(d => d.isWorldMatrixFrozen); frozen.forEach(d => d.unfreezeWorldMatrix());
+  n.parent = groveNode; frozen.forEach(d => d.freezeWorldMatrix()); } }
+const V = f => { sweep(); const r = f(); for (const n of scene.rootNodes) valleyOwned.add(n); return r; };
+const wx = x => x + GX, wz = z => z + GZ; // grove-local -> valley world
+// valley.walkable() treats all ground below waterY - 0.35 as water, but the grove and the low land east of it sit at y -2.5..-3 with no water
+// there (stuck at the grove's edge). Same rule, but "water" = the water mesh is actually under you (ray test, only on low ground).
+const inPoly = (x, z, P) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [xi, zi] = P[i], [xj, zj] = P[j]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; };
+const _wr = new B.Ray(new B.Vector3(), new B.Vector3(0, -1, 0), 200);
+function walkable(x, z) { if (!inPoly(x, z, valley.bounds)) return false; if (valley.heightAt(x, z) > valley.terrainAt(x, z) + 0.01) return true; // on the bridge deck
+  if (valley.terrainAt(x, z) > valley.waterY - 0.35) return true; const wm = scene.getMeshByName('water'); if (!wm) return true; _wr.origin.set(x, 50, z); return !_wr.intersectsMesh(wm).hit; }
+const groundAt = (x, z) => valley.heightAt(x + GX, z + GZ) - GY; // valley ground in grove-local height
+const VQ = { low: 'low', medium: 'medium', high: 'high', ultra: 'high' }, FOG_BASE = { low: 110, medium: 140, high: 170, ultra: 170 };
+const FOG_COL = new B.Color3(0.82, 0.52, 0.36), MIST_COL = new B.Color3(0.66, 0.62, 0.66);
+const ZONE_NAME = Object.fromEntries(ZONES.map(z => [z.id, z.name])); ZONE_NAME[0] = 'The Wilds';
 
 // ---------- material helper: PBR + wind sway + "sun shining through" ----------
 const timeMats = [];
@@ -123,7 +145,7 @@ vec3 groundTint(vec2 xz, float detail) {
   c = mix(c, vec3(1.55, 0.62, 0.42), smoothstep(0.64, 0.8, f) * 0.85);
   c *= mix(1., 0.62 + 0.76 * gvn(xz * 0.85 + 11.), detail);
   c *= mix(1., 0.8 + 0.4 * gvn(xz * 3.1 + 2.), detail * 0.8);
-  float can = texture2D(uCanopy, xz / 100. + 0.5).r;
+  float can = texture2D(uCanopy, (xz - vec2(${GX.toFixed(3)}, ${GZ.toFixed(3)})) / 100. + 0.5).r; // canopy map is grove-local
   c *= mix(vec3(1.), vec3(0.62, 0.66, 0.6), can);
   return c; }`;
 const canopyTex = new B.DynamicTexture('canopyMap', { width: 256, height: 256 }, scene, false); canopyTex.wrapU = canopyTex.wrapV = B.Texture.CLAMP_ADDRESSMODE;
@@ -173,9 +195,8 @@ function leafCanvas(clump) {
 const leafTex = leafCanvas(false);
 
 // ---------- ground + grass ----------
-const R = 40;
-const groundGeo = new THREE.CircleGeometry(R + 60, 96); groundGeo.rotateX(-Math.PI / 2);
-const ground = toMesh('ground', groundGeo); ground.material = pbr('groundM', { color: 0x7c8a3a, wrap: WRAP, ground: 'surfaceAlbedo *= groundTint(vPositionW.xz, uDetail);' }); ground.receiveShadows = true;
+const R = 35; // the grove's own grass (valley grass starts at grove.r - 2 = 34; the valley terrain is the ground now)
+// (the old 100 m ground disc is gone: valley.js terrain is the ground)
 
 // grass (owner: "not that simple"). Refs: Ghost of Tsushima procedural grass (GDC 2021: blades bent by height, gathered in clumps that share
 // height/colour/lean), the Ghibli-style grass shader tutorials (root-to-tip gradient, curved tapered blades), BotW (blades take the ground's
@@ -246,14 +267,12 @@ function drawCanopy() { const x = canopyTex.getContext(); x.fillStyle = '#000'; 
     x.fillStyle = g; x.fillRect(cx - r, cy - r, 2 * r, 2 * r); }
   canopyTex.update(false); }
 // forest ring around the edge, plus a dense bush hedge closing the walkable area and a few bushes inside
-for (let i = 0; i < 40; i++) { const a = (i / 40) * 6.28 + Math.random() * 0.12, r = 31 + Math.random() * 9; tree(Math.cos(a) * r, Math.sin(a) * r, i + 3, true); }
 drawCanopy();
-const BOUND = 33.5;
 const bush = (x, z, sz) => { const v = bushVariants[Math.floor(Math.random() * 3)]; v.mats.push(mat4(new THREE.Vector3(x, 0, z), new THREE.Euler(0, Math.random() * 6.28, 0), sz / v.h)); };
-for (let i = 0; i < 120; i++) { const a = (i / 120) * 6.28, r = BOUND + 1.2 + Math.random() * 1.5; bush(Math.cos(a) * r, Math.sin(a) * r, 1.6 + Math.random() * 0.9); }
+// (the edge hedge and tree ring are gone: the grove opens onto the valley)
 for (let i = 0; i < 18; i++) { const a = Math.random() * 6.28, r = 12 + Math.random() * 18; bush(Math.cos(a) * r, Math.sin(a) * r - 4, 0.9 + Math.random() * 0.7); }
 for (const c of CHESTS) for (const b of chestBushes(c)) bush(b.x, b.z, b.s); // cover for the log chest (chests.js)
-for (const v of [...treeVariants, ...farVariants, ...bushVariants]) { setInstances(v.leaves, v.mats); setInstances(v.branches, v.mats); }
+for (const v of [...treeVariants, ...farVariants, ...bushVariants]) { setInstances(v.leaves, v.mats); setInstances(v.branches, v.mats); if (!v.mats.length) { v.leaves.setEnabled(false); v.branches.setEnabled(false); } } // (no ring trees now: an empty thin-instance mesh would draw its template)
 
 // dirt path from the clearing into the wood (also its own footstep sound)
 const PATH = [[3, 15], [1, 9], [-1, 3], [-2, -4], [0, -12], [5, -20], [6, -30]];
@@ -516,8 +535,16 @@ function showStall(tier, announce) { if (tier === shownTier) return;
 // ---------- game state, save (own key, so the three.js and Babylon versions don't clobber each other) ----------
 // 3 named slots (saves.js, DESIGN §26). The running game is slot SLOT; nothing is written until that slot exists (New game / Load / ?play).
 migrate(localStorage);
-const SLOT = activeSlot(localStorage), SAVE_KEY = slotKey(SLOT);
-if (location.search.includes('reset')) { localStorage.removeItem(SAVE_KEY); history.replaceState(null, '', location.pathname); } // wipes the active slot
+// DEV ?explore (owner: tour the map for the demo): a throwaway "Explorer" save in slot 3, rewritten on every ?explore load: every upgrade at
+// its full ladder (zone caps ignored), the bridge repaired, lots of coins. The other slots and the 'last played' pointer are left alone.
+// V toggles a noclip free camera (explore only). Use /truffles/?explore&play to skip the menu.
+const EXPLORE = params.has('explore'), lastBefore = localStorage.getItem(LAST);
+const SLOT = EXPLORE ? 3 : activeSlot(localStorage), SAVE_KEY = slotKey(SLOT);
+if (EXPLORE) { const g = S.createGame(); for (const k in S.UPGRADES) g.levels[k] = S.UPGRADES[k].max;
+  g.coins = 99999; g.bridge = true; g.zonesOpen = true; g.explore = true; g.posts = ['cart']; newSave(g, 'Explorer');
+  localStorage.setItem(SAVE_KEY, JSON.stringify(g)); }
+const keepLast = () => { if (!EXPLORE) return; if (lastBefore === null) localStorage.removeItem(LAST); else localStorage.setItem(LAST, lastBefore); };
+if (!EXPLORE && location.search.includes('reset')) { localStorage.removeItem(SAVE_KEY); history.replaceState(null, '', location.pathname); } // wipes the active slot
 // DEV: ?preset=mid writes a mid-game save (to test pigs without replaying) and reloads without the param.
 // 200 coins: enough to hire both test pigs (40 + 120 coins) right away. Basket level 3, full. Implies ?pigs (the test pigs).
 if (params.get('preset') === 'mid') {
@@ -534,7 +561,15 @@ G.levels = Object.assign(S.createGame().levels, G.levels);
 let slotLive = hasSlot(localStorage, SLOT);
 if (!slotLive && params.has('play')) { slotLive = true; newSave(G, `Player ${SLOT}`); } // dev: ?play starts straight into a fresh slot
 G.meta ||= { name: `Player ${SLOT}`, playTime: 0, lastPlayed: Date.now() };
-const save = () => { if (!slotLive) return; G.meta.lastPlayed = Date.now(); writeSlot(localStorage, SLOT, G); };
+// ---------- the broken bridge to Riverside (zone 2): pay once to repair it (permanent, saved in G.bridge)
+const BRIDGE = ZONES.find(z => z.unlock?.kind === 'bridge').unlock, bridgeAt = valley.landmarks.bridge;
+V(() => valley.setBridgeRepaired(!!G.bridge));
+function nearBridge() { return !G.bridge && Math.hypot(wx(player.x) - bridgeAt.x, wz(player.z) - bridgeAt.z) < 24; } // either bank (the deck is 36 m long)
+const bridgePrompt = () => nearBridge() ? `E: repair bridge (${BRIDGE.cost} 🪙)` : '';
+function bridgeE() { if (!nearBridge()) return false;
+  if (G.coins < BRIDGE.cost) { ui.toast(`Repairing the bridge costs ${BRIDGE.cost} coins`); return true; }
+  G.coins -= BRIDGE.cost; G.bridge = true; V(() => valley.setBridgeRepaired(true)); refreshShadows(); sfx.chime?.(); ui.toast('The bridge is fixed: Riverside is open'); ui.hud(); save(); return true; }
+const save = () => { if (!slotLive) return; G.meta.lastPlayed = Date.now(); writeSlot(localStorage, SLOT, G); keepLast(); };
 setInterval(save, 10000); addEventListener('beforeunload', save); addEventListener('pagehide', save); // autosave every 10 s and when leaving
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') save(); });
 G.picked ||= [];
@@ -549,6 +584,7 @@ const $ = ui.$;
 const player = new THREE.Vector3(0, 0, 8); let yaw = 0, pitch = 0.05; const keys = {}; let mouseDown = false, pickCD = 0, sniffAt = -99, sniffCD = 0; const vy = { y: 0, v: 0 }; let fovNow = 60;
 const doSniff = () => { sniffAt = time; };
 addEventListener('keydown', e => { if (menu.isOpen()) return; keys[e.code] = true;
+  if (e.code === 'KeyV' && EXPLORE) { freeCam = !freeCam; if (freeCam) fc.copyFrom(cam.position); ui.toast(freeCam ? `Free camera: WASD, Space up, C/Ctrl down, Shift x3, wheel speed (${fcSpeed.toFixed(0)} m/s)` : 'Free camera off'); }
   if (e.code === 'KeyB') ui.openShop(!ui.shopOpen());
   if (e.code === 'Escape') { if (ui.shopOpen()) ui.openShop(false); else if (gfxOpen()) gfxMenu(false); }
   if (e.code === 'KeyO') gfxMenu(!gfxOpen());
@@ -556,8 +592,8 @@ addEventListener('keydown', e => { if (menu.isOpen()) return; keys[e.code] = tru
   if (e.code === 'KeyF') { if (!S.stat(G, 'vision')) ui.toast('Buy "Truffle sense" in the shop (B) to sniff out truffles');
     else if (sniffCD > 0) ui.toast(`Your nose needs ${Math.ceil(sniffCD)} s to recover`);
     else { doSniff(); sniffCD = S.sniff(G).cooldown; sfx.sniff(); } }
-  if (e.code === 'Space' && !e.repeat) jump();
-  if (e.code === 'KeyE' && !chestE() && !postE() && !pigE()) trySell(); });
+  if (e.code === 'Space' && !e.repeat && !freeCam) jump();
+  if (e.code === 'KeyE' && !chestE() && !postE() && !pigE() && !bridgeE()) trySell(); });
 addEventListener('keyup', e => keys[e.code] = false);
 // Boots upgrades (sim.js): jump height in metres -> launch speed for gravity 16; one extra hop in mid-air with doubleJump
 const GRAV = 16; let airHops = 0, onGround = true;
@@ -598,6 +634,8 @@ const flyPath = (() => { let best = null, bestD = -1;
     for (let k = 0; k < 48; k++) { const a = k / 48 * 6.28, x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r; for (const tr of trees) md = Math.min(md, Math.hypot(tr.position.x - x, tr.position.z - z) - tr.s * tr.trunkR); }
     if (md > bestD) { bestD = md; best = { cx, cz, r }; } }
   return best; })();
+let freeCam = false, fcSpeed = 15; const fc = new B.Vector3();
+addEventListener('wheel', e => { if (!freeCam) return; fcSpeed = Math.max(2, Math.min(300, fcSpeed * (e.deltaY < 0 ? 1.25 : 0.8))); ui.toast(`Free camera ${fcSpeed.toFixed(0)} m/s`); }, { passive: true });
 addEventListener('mousemove', e => { if (document.pointerLockElement !== canvas) return; yaw -= e.movementX * 0.0024; pitch = Math.max(-1.35, Math.min(1.35, pitch - e.movementY * 0.0024)); });
 
 // aim: the truffle closest to the view ray, within reach
@@ -628,7 +666,7 @@ function liftTruffle(t, wob = 0) { // alive truffle drawn raised by its dig prog
   o.scale.setScalar(t.s * 1.05); o.updateMatrix(); putM(tInk[t.v], t.i); }
 // a clod of dirt: a few brown bits from the dust pool
 function dirtFlick(t) { let n = 4; for (const f of dust) { if (!n) break; if (f.life > 0) continue; n--; const a = Math.random() * 6.28;
-  f.life = f.max = 0.45; f.sp.position.set(t.x + Math.cos(a) * 0.08, 0.06, t.z + Math.sin(a) * 0.08); f.v.set(Math.cos(a) * 0.9, 1.4 + Math.random(), Math.sin(a) * 0.9); f.small = true; } }
+  f.life = f.max = 0.45; f.sp.position.set(wx(t.x + Math.cos(a) * 0.08), GY + 0.06, wz(t.z + Math.sin(a) * 0.08)); /* sprites are world-space */ f.v.set(Math.cos(a) * 0.9, 1.4 + Math.random(), Math.sin(a) * 0.9); f.small = true; } }
 function tap(t) {
   if (!t || !t.alive) return;
   const hp = hpOf(t) - S.tapPower(G); // (owner) digging works with a full basket too: the truffle just stays loose on the ground
@@ -731,7 +769,7 @@ const warmStall = (() => { if (shownTier >= 2) return null;
 // ---------- post: god rays, bloom, ACES, vignette, FXAA (MSAA optional) ----------
 const rays = new B.VolumetricLightScatteringPostProcess('godrays', { postProcessRatio: 1.0, passRatio: 0.5 }, cam, sunDisc, 60, B.Texture.BILINEAR_SAMPLINGMODE, engine, false, scene);
 rays.exposure = 0.32; rays.decay = 0.965; rays.weight = 0.55; rays.density = 0.95;
-rays.includedMeshes = [...treeVariants, ...farVariants, ...bushVariants].flatMap(v => [v.leaves, v.branches]).concat(scene.meshes.filter(m => /^(cart|stall)/.test(m.name))); // only big occluders: cheaper occlusion pass
+rays.includedMeshes = [...treeVariants, ...farVariants, ...bushVariants].flatMap(v => [v.leaves, v.branches]).concat(scene.meshes.filter(m => /^(cart|stall)/.test(m.name))).concat(valley.occluders); // only big occluders: cheaper occlusion pass
 // god rays is the first pass, so it owns the scene buffer: make that HDR (+ MSAA with ?msaa=4; off by default to hold 60 fps at retina)
 rays._textureType = B.Constants.TEXTURETYPE_HALF_FLOAT; rays.samples = +(params.get('msaa') || 1);
 const pipe = new B.DefaultRenderingPipeline('pipe', true, scene, [cam]);
@@ -765,7 +803,7 @@ function applyGfx() {
   // shadows: off / low (1 cascade, bushes don't cast) / high (3 cascades)
   sun.shadowEnabled = gfx.shadows !== 'off';
   // (filtering quality stays fixed: changing it recompiles every material, a mid-game hitch when Auto switches)
-  const size = gfx.shadows === 'high' ? 4096 : 2048; if (csm.getShadowMap().getSize().width !== size) csm.getShadowMap().resize(size);
+  V(() => valley.setQuality(VQ[gfx.preset] || (gfx.scale >= 0.75 ? 'high' : gfx.scale >= 0.6 ? 'medium' : 'low'))); // shadow map size + box, streaming radii
   const rl = csm.getShadowMap().renderList;
   for (const m of bushLeaves) { const i = rl.indexOf(m); if (gfx.shadows === 'high' && i < 0) rl.push(m); if (gfx.shadows !== 'high' && i >= 0) rl.splice(i, 1); }
   // god rays own the HDR scene buffer when on; otherwise the pipeline's first pass does
@@ -834,7 +872,7 @@ applyGfx();
 // nothing in this scene uses pointer picking: skip Babylon's per-mousemove scene pick (it ray-tests tree meshes on every move)
 scene.skipPointerMovePicking = true; scene.skipPointerDownPicking = true; scene.skipPointerUpPicking = true;
 // static meshes: freeze world matrices (thin-instance data stays dynamic)
-for (const m of scene.meshes) if (!/^(sky|sunDisc|marker|sniffRing|flying|truffleTpl|machete|dig|loose|chest|coinFx)/.test(m.name)) m.freezeWorldMatrix();
+sweep(); for (const m of scene.meshes) if (m.parent && !/^(sky|sunDisc|marker|sniffRing|flying|truffleTpl|machete|dig|loose|chest|coinFx)/.test(m.name)) m.freezeWorldMatrix();
 let fpsAcc = 0, fpsN = 0, fpsT = 0, stepT = 0;
 const camTarget = new B.Vector3(), touched = new Set(), fwd = new THREE.Vector3(), side = new THREE.Vector3(), mv = new THREE.Vector3(), down = new THREE.Vector3(0, -0.35, 0);
 // ---------- truffle pigs: found asleep at spots in the wood, hired with coins, then work on their own (DESIGN §12) ----------
@@ -912,14 +950,14 @@ cratePool.push(Object.assign(crateVisual(), {})); cratePool[0].root.position.y =
 G.crates ||= [];
 const crates = [];
 function addCrate(data, pop = false) { const v = crateVisual(), c = { data, v, holder: null, claimedBy: null, pop: pop ? 0 : 1 };
-  v.fill.thinInstanceCount = 1 + Math.min(SLOTS, data.truffles.length); v.root.parent = null; v.root.scaling.setAll(pop ? 0.01 : 1);
+  v.fill.thinInstanceCount = 1 + Math.min(SLOTS, data.truffles.length); v.root.parent = groveNode; v.root.scaling.setAll(pop ? 0.01 : 1);
   v.root.position.set(data.x, 0, data.z); v.root.rotation.set(0, data.ry || 0, 0); crates.push(c); return c; }
 function newCrate(x, z, truffles, pop) { const data = { id: (G.crateSeq = (G.crateSeq || 0) + 1), x, z, ry: Math.random() * 3, truffles }; G.crates.push(data); return addCrate(data, pop); }
 function removeCrate(c) { crates.splice(crates.indexOf(c), 1); G.crates.splice(G.crates.indexOf(c.data), 1);
-  c.v.root.parent = null; c.v.root.setEnabled(false); c.v.root.scaling.setAll(1); cratePool.push(c.v); }
+  c.v.root.parent = groveNode; c.v.root.setEnabled(false); c.v.root.scaling.setAll(1); cratePool.push(c.v); }
 function setHolder(c, h, slot = 0) { c.holder = h; const r = c.v.root;
   if (h && h !== 'player') { r.parent = h.root; r.scaling.setAll(0.7 / PIG_SCALE); const b = h.node.metadata.base; r.position.set(0, b.bodyY + b.bodyScale.y - 0.06 + slot * 0.36 * 0.7 / PIG_SCALE, -0.08); /* on its back, stacked */ r.rotation.set(0, Math.PI / 2, 0); }
-  else { r.parent = null; r.scaling.setAll(h ? 0.7 : 1); } }
+  else { r.parent = groveNode; r.scaling.setAll(h ? 0.7 : 1); } }
 G.crates.forEach(d => addCrate(d));
 // pig wages: crates sell in one batch at the stall rate (local helper for now; the coordinator will move it into sim.js)
 function sellTruffles(g, kinds) { const v = Math.round(kinds.reduce((a, k) => a + S.TRUFFLES[k].coins, 0) * S.sellMult(g));
@@ -927,7 +965,7 @@ function sellTruffles(g, kinds) { const v = Math.round(kinds.reduce((a, k) => a 
 function floatCoins(v, at, icon = false) { // "+N" rising over a world point (or under the coin chip if that point is off screen); icon: the HUD's coin
   const el = document.createElement('div'); el.textContent = '+' + v; el.className = 'float-coins';
   if (icon) { const svg = document.querySelector('#coins')?.parentElement?.querySelector('svg'); if (svg) { const c = svg.cloneNode(true); c.setAttribute('width', '1.1em'); c.setAttribute('height', '1em'); c.style.cssText = 'vertical-align:-0.15em;margin-left:0.15em'; el.appendChild(c); } }
-  const w = engine.getRenderWidth(), h = engine.getRenderHeight(), p = B.Vector3.Project(new B.Vector3(at.x, at.y ?? 1.2, at.z), B.Matrix.IdentityReadOnly, scene.getTransformMatrix(), cam.viewport.toGlobal(w, h));
+  const w = engine.getRenderWidth(), h = engine.getRenderHeight(), p = B.Vector3.Project(new B.Vector3(wx(at.x), GY + (at.y ?? 1.2), wz(at.z)), B.Matrix.IdentityReadOnly, scene.getTransformMatrix(), cam.viewport.toGlobal(w, h));
   const on = p.z > 0 && p.z < 1 && p.x > 0 && p.x < w && p.y > 0 && p.y < h, sc = engine.getHardwareScalingLevel();
   el.style.left = (on ? p.x * sc : 80) + 'px'; el.style.top = (on ? p.y * sc : 70) + 'px'; document.body.appendChild(el);
   requestAnimationFrame(() => el.classList.add('go')); setTimeout(() => el.remove(), 1500); }
@@ -1020,13 +1058,13 @@ for (const m of [heartMgr, starMgr]) { m.fogEnabled = false; m.disableDepthWrite
 const fx = [...Array(6)].map(() => ({ sp: new B.Sprite('h', heartMgr), life: 0, star: false })).concat([...Array(16)].map(() => ({ sp: new B.Sprite('s', starMgr), life: 0, star: true })));
 fx.forEach(f => { f.sp.color = new B.Color4(1, 1, 1, 0); f.sp.size = 0.01; f.v = new B.Vector3(); });
 function burst(star, x, y, z, n) { for (const f of fx) { if (!n) break; if (f.star !== !!star || f.life > 0) continue; n--;
-  f.life = f.max = star ? 1.1 : 1.3; f.sp.position.set(x + (Math.random() - 0.5) * 0.2, y, z + (Math.random() - 0.5) * 0.2);
+  f.life = f.max = star ? 1.1 : 1.3; f.sp.position.set(wx(x + (Math.random() - 0.5) * 0.2), GY + y, wz(z + (Math.random() - 0.5) * 0.2));
   f.v.set((Math.random() - 0.5) * (star ? 1.6 : 0.3), star ? 1 + Math.random() : 0.5, (Math.random() - 0.5) * (star ? 1.6 : 0.3)); f.sp.angle = Math.random() - 0.5; } }
 // dust/leaf puff at the feet (double jump): a small sprite pool like the hearts
 const dustMgr = new B.SpriteManager('dust', spriteTex(x => { const g = x.createRadialGradient(32, 32, 2, 32, 32, 30); g.addColorStop(0, 'rgba(150,115,75,0.9)'); g.addColorStop(1, 'rgba(150,115,75,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); }), 10, 64, scene);
 dustMgr.fogEnabled = false; dustMgr.disableDepthWrite = true; dustMgr.isPickable = false;
 const dust = [...Array(10)].map(() => ({ sp: new B.Sprite('d', dustMgr), life: 0, v: new B.Vector3() })); dust.forEach(f => { f.sp.color = new B.Color4(1, 1, 1, 0); f.sp.size = 0.01; });
-function dustPuff(x, y, z) { dust.forEach((f, i) => { const a = i / dust.length * 6.28; f.life = f.max = 0.55; f.sp.position.set(x + Math.cos(a) * 0.15, y, z + Math.sin(a) * 0.15);
+function dustPuff(x, y, z) { dust.forEach((f, i) => { const a = i / dust.length * 6.28; f.life = f.max = 0.55; f.sp.position.set(wx(x + Math.cos(a) * 0.15), GY + y, wz(z + Math.sin(a) * 0.15));
   f.v.set(Math.cos(a) * 1.4, -0.3, Math.sin(a) * 1.4); f.sp.angle = Math.random() * 6; }); }
 const _fv = new B.Vector3();
 function updateFx(dt) { for (const f of dust) { if (f.life <= 0) continue; f.life -= dt; const a = Math.max(0, f.life / f.max); f.sp.position.addInPlace(f.v.scaleToRef(dt, _fv)); f.v.scaleInPlace(0.9); f.sp.size = f.small ? 0.07 + (1 - a) * 0.05 : 0.25 + (1 - a) * 0.35; f.sp.color.a = a * 0.8; if (f.small) f.v.y -= 9 * dt; if (f.life <= 0) f.small = false; }
@@ -1165,7 +1203,7 @@ function hauler(p, dt) {
     case 'face': { const c = p.target; if (c.holder || !crates.includes(c)) { p.task = 'fetch'; return; }
       if (Math.abs(face(p, c.data.x, c.data.z, dt)) > 0.15) return;
       // lift (pig-anims.js): head down, nudge it onto the back with a little hop, it settles with a bounce. Takes handleT('lift') / handling.
-      c.claimedBy = null; c.holder = p; c.v.root.parent = null; c.v.root.scaling.setAll(1);
+      c.claimedBy = null; c.holder = p; c.v.root.parent = groveNode; c.v.root.scaling.setAll(1);
       p.handle = { kind: 'lift', crates: [{ c, node: c.v.root, from: c.v.root.position.clone(), slot: p.load.length }] };
       p.task = 'lift'; p.timer = handleT('lift', p.handling); p.poseT = 0; p.anim = 'idle'; return; }
     case 'lift': { p.poseT += dt; if ((p.timer -= dt) > 0) return;
@@ -1176,7 +1214,7 @@ function hauler(p, dt) {
     case 'turn': { // side-on to the post, then unload (pig-anims.js): tilt, the crates slide off beside it and bounce
       if (Math.abs(face(p, p.post.x, p.post.z, dt)) > 0.12) return;
       const rx = Math.cos(p.ry), rz = -Math.sin(p.ry), fx = Math.sin(p.ry), fz = Math.cos(p.ry);
-      p.handle = { kind: 'unload', side: 1, crates: p.load.map((c, i) => { c.v.root.parent = null; return { c, node: c.v.root, slot: i, to: new B.Vector3(p.x + rx * 0.95 + fx * (i * 0.5 - 0.1), 0, p.z + rz * 0.95 + fz * (i * 0.5 - 0.1)) }; }) };
+      p.handle = { kind: 'unload', side: 1, crates: p.load.map((c, i) => { c.v.root.parent = groveNode; return { c, node: c.v.root, slot: i, to: new B.Vector3(p.x + rx * 0.95 + fx * (i * 0.5 - 0.1), 0, p.z + rz * 0.95 + fz * (i * 0.5 - 0.1)) }; }) };
       p.task = 'sell'; p.timer = handleT('unload', p.handling); p.poseT = 0; return; }
     case 'sell': { p.poseT += dt; if ((p.timer -= dt) > 0) return; p.post = null; p.handle = null;
       const kinds = p.load.flatMap(c => c.data.truffles), before = S.stallTier(G), v = sellTruffles(G, kinds);
@@ -1265,26 +1303,34 @@ window.__pigsState = () => pigs.filter(p => p.hired).map(p => ({ id: p.id, kind:
   dug: p.rec.dug, sold: p.rec.sold || 0, basket: p.bag.length, carrying: p.load.length, stats: Object.fromEntries(PIG_STATS[p.role].map(k => [k, p[k]])) }));
 
 function frame() {
-  const dt = Math.min(engine.getDeltaTime() / 1000, 0.05); time += dt; const t = time;
+  const dt = Math.min(engine.getDeltaTime() / 1000, 0.05); time += dt; const t = time; const px0 = player.x, pz0 = player.z;
   fwd.set(-Math.sin(yaw), 0, -Math.cos(yaw)); side.set(-fwd.z, 0, fwd.x);
-  mv.set(0, 0, 0).addScaledVector(fwd, (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0)).addScaledVector(side, (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0));
+  if (freeCam) mv.set(0, 0, 0); else mv.set(0, 0, 0).addScaledVector(fwd, (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0)).addScaledVector(side, (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0));
   REACH = S.stat(G, 'reach'); const sprintV = S.stat(G, 'sprint'), sprinting = sprintV > 1 && (keys.ShiftLeft || keys.ShiftRight) && mv.lengthSq() > 0; const speed = mv.lengthSq() ? S.stat(G, 'boots') * (sprinting ? sprintV : 1) * (heldCrate ? CARRY_SLOW : 1) : 0; if (speed) { player.addScaledVector(mv.normalize(), speed * dt); if ((stepT -= dt) <= 0 && audioStarted() && vy.y <= 0) { step(onPath(player.x, player.z) ? 'path' : underTree(player.x, player.z) ? 'leaves' : 'grass'); stepT = sprinting ? 0.32 : 0.42; } }
-  const r = Math.hypot(player.x, player.z); if (r > BOUND) player.multiplyScalar(BOUND / r);
+  { // valley edges, river (until the bridge is repaired), lake and too-steep slopes (> ~48 deg, unless you jumped higher) block; x and z apart so you slide
+    const h0 = groundAt(px0, pz0), ok = (x, z) => { if (!walkable(wx(x), wz(z))) return false; const h = groundAt(x, z), d = Math.hypot(x - px0, z - pz0); return !(h > vy.y + 0.05 && d > 1e-5 && (h - h0) / d > 1.1); };
+    if ((player.x !== px0 || player.z !== pz0) && !ok(player.x, player.z)) { if (ok(player.x, pz0)) player.z = pz0; else if (ok(px0, player.z)) player.x = px0; else { player.x = px0; player.z = pz0; } } }
   for (const tr of trees) { const dx = player.x - tr.position.x, dz = player.z - tr.position.z, d = Math.hypot(dx, dz), rr = tr.s * tr.trunkR + 0.3;
     if (d < rr && d > 0) { player.x = tr.position.x + dx / d * rr; player.z = tr.position.z + dz / d * rr; } }
-  pushOut(chestCols, player, vy.y); const floor = floorAt(chestCols, player.x, player.z, vy.y); // rocks, log, chests: stand on tops, blocked by sides
-  vy.y = Math.max(floor, vy.y + vy.v * dt - 0.5 * GRAV * dt * dt); vy.v -= GRAV * dt; /* exact parabola: jump heights match the shop's metres at any frame rate */ if (vy.y === floor && vy.v < 0) { if (vy.v < -3 && audioStarted()) step(floor ? 'leaves' : 'grass'); vy.v = 0; }
+  pushOut(chestCols, player, vy.y); const cfloor = floorAt(chestCols, player.x, player.z, vy.y), gfloor = groundAt(player.x, player.z), floor = Math.max(cfloor, gfloor); // rocks, log, chests: stand on tops, blocked by sides; valley ground
+  if (onGround && vy.v <= 0 && vy.y > floor && vy.y - floor < 0.45) vy.y = floor; // walking downhill: stay on the ground (small drops only; ledges still fall)
+  vy.y = Math.max(floor, vy.y + vy.v * dt - 0.5 * GRAV * dt * dt); vy.v -= GRAV * dt; /* exact parabola: jump heights match the shop's metres at any frame rate */ if (vy.y === floor && vy.v < 0) { if (vy.v < -3 && audioStarted()) step(cfloor > gfloor + 0.01 ? 'leaves' : 'grass'); vy.v = 0; }
   onGround = vy.y <= floor + 1e-4;
   for (const q of posts) if (!q.cart) { const dx = player.x - q.x, dz = player.z - q.z, d = Math.hypot(dx, dz); if (d < 1.1 && d > 0) { player.x = q.x + dx / d * 1.1; player.z = q.z + dz / d * 1.1; } }
   if (player.distanceTo(cartCollide) < 1.6) player.add(tmp.copy(player).sub(cartCollide).setY(0).setLength(1.6 - player.distanceTo(cartCollide)));
   fovNow += ((sprinting ? 64 : 60) - fovNow) * Math.min(1, dt * 8); cam.fov = fovNow * Math.PI / 180; // sprint: FOV +4 deg
   camPos.set(player.x, 1.6 + vy.y + (speed && onGround ? Math.sin(t * (sprinting ? 12 : 9)) * (sprinting ? 0.04 : 0.03) : 0), player.z);
   ray.set(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
-  cam.position.set(camPos.x, camPos.y, camPos.z); camTarget.set(camPos.x + ray.x, camPos.y + ray.y, camPos.z + ray.z); cam.setTarget(camTarget);
-  if (menu.isOpen() && flyPath) { const a = t * 0.035, f = flyPath; cam.position.set(f.cx + Math.cos(a) * f.r, 2.4 + Math.sin(t * 0.11) * 0.4, f.cz + Math.sin(a) * f.r); // menu fly-over
-    camTarget.set(f.cx + Math.cos(a + 0.5) * f.r * 0.7, 1.6, f.cz + Math.sin(a + 0.5) * f.r * 0.7); cam.setTarget(camTarget); }
+  cam.position.set(wx(camPos.x), GY + camPos.y, wz(camPos.z)); camTarget.set(cam.position.x + ray.x, cam.position.y + ray.y, cam.position.z + ray.z); cam.setTarget(camTarget); // the camera lives in valley world space
+  if (freeCam) { const k = fcSpeed * (keys.ShiftLeft || keys.ShiftRight ? 3 : 1) * dt, f = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0), sd = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0), up = (keys.Space ? 1 : 0) - (keys.KeyC || keys.ControlLeft || keys.ControlRight ? 1 : 0);
+    fc.x += (ray.x * f + side.x * sd) * k; fc.y += (ray.y * f + up) * k; fc.z += (ray.z * f + side.z * sd) * k; // noclip: look direction incl. pitch
+    cam.position.copyFrom(fc); camTarget.set(fc.x + ray.x, fc.y + ray.y, fc.z + ray.z); cam.setTarget(camTarget); }
+  if (menu.isOpen() && flyPath) { const a = t * 0.035, f = flyPath; cam.position.set(wx(f.cx + Math.cos(a) * f.r), GY + 2.4 + Math.sin(t * 0.11) * 0.4, wz(f.cz + Math.sin(a) * f.r)); // menu fly-over
+    camTarget.set(wx(f.cx + Math.cos(a + 0.5) * f.r * 0.7), GY + 1.6, wz(f.cz + Math.sin(a + 0.5) * f.r * 0.7)); cam.setTarget(camTarget); }
   if (document.pointerLockElement === canvas) G.meta.playTime += dt; // play time: only while actually playing
-  updateGrassLOD(cam.position.x, cam.position.z);
+  updateGrassLOD(cam.position.x - GX, cam.position.z - GZ);
+  { const base = FOG_BASE[gfx.preset] || 140, m = valley.mist; scene.fogEnd = base * (1 - 0.4 * m); scene.fogStart = Math.min(25, scene.fogEnd * 0.3); B.Color3.LerpToRef(FOG_COL, MIST_COL, m, scene.fogColor); }
+  V(() => valley.update(cam, dt, { instant: streamKick })); streamKick = false;
   sunDisc.position.copyFrom(cam.position).addInPlace(SUN_DIR.scale(180));
   // picking
   stepLoose(dt);
@@ -1294,8 +1340,9 @@ function frame() {
   aimedChest = findChestAim(aimed || aimedLoose); if (aimedChest) { aimed = null; aimedLoose = null; }
   marker.isVisible = !!(aimed || aimedLoose || aimedChest); if (aimedChest) marker.position.set(aimedChest.p.x, 0.02, aimedChest.p.z); if (aimed) marker.position.set(aimed.x, 0.02, aimed.z); else if (aimedLoose) marker.position.set(aimedLoose.m.position.x, 0.02, aimedLoose.m.position.z);
   updatePigs(dt, t);
-  ui.setPrompt(aimedChest ? (S.stat(G, 'hold') ? 'Hold click to dig' : 'Click to dig') : chestPrompt() || (aimedLoose ? (S.room(G) > 0 ? 'Click to pick up' : 'Basket full') : aimed ? (S.stat(G, 'hold') ? 'Hold click to dig' : 'Click to dig') : (postPrompt() || pigPrompt() || (atCart() && (G.basket.length || heldCrate) ? 'E: sell ' + (G.basket.length + (heldCrate?.data.truffles.length || 0)) + ' truffles' + (heldCrate ? ' (basket + crate)' : ' (' + S.basketValue(G) + ' coins)') : ''))));
+  ui.setPrompt(aimedChest ? (S.stat(G, 'hold') ? 'Hold click to dig' : 'Click to dig') : chestPrompt() || (aimedLoose ? (S.room(G) > 0 ? 'Click to pick up' : 'Basket full') : aimed ? (S.stat(G, 'hold') ? 'Hold click to dig' : 'Click to dig') : (postPrompt() || pigPrompt() || bridgePrompt() || (atCart() && (G.basket.length || heldCrate) ? 'E: sell ' + (G.basket.length + (heldCrate?.data.truffles.length || 0)) + ' truffles' + (heldCrate ? ' (basket + crate)' : ' (' + S.basketValue(G) + ' coins)') : ''))));
   updateDig(dt); updateMachete(dt, t); updateChests(dt, t);
+  { const vmOff = menu.isOpen() || menu.pauseOpen() || freeCam; if (vmOff) macheteNode.setEnabled(false); if (heldCrate) heldCrate.v.root.setEnabled(!vmOff); } // no floating first-person props over the menu / pause / free camera
   for (let i = flying.length - 1; i >= 0; i--) { const f = flying[i]; if (f.delay > 0) { f.delay -= dt; continue; }
     if (f.hop > 0) { f.hop -= dt; f.m.position.y += f.vy * dt; f.vy -= 9 * dt; f.m.rotation.x += dt * 9; continue; } // pops out of the ground first
     f.t += dt * 4; const k = Math.min(f.t, 1);
@@ -1315,7 +1362,7 @@ function frame() {
   ui.tick(dt);
   updateLeaves(dt, t, player, speed);
   flushInstances();
-  if (shadowDirty && --shadowDirty === 0) csm.getShadowMap().resetRefreshCounter();
+  if (shadowDirty && --shadowDirty === 0) valley.refreshShadows();
   scene.render();
   fpsAcc += engine.getDeltaTime(); fpsN++; fpsT += dt;
   if (fpsT > 0.5) { const f = 1000 * fpsN / fpsAcc; fpsEl.textContent = f.toFixed(0) + ' fps' + (gfx.preset === 'auto' ? ' · auto ' + PRESET_NAMES[autoLevel] : ''); autoTick(f, fpsT); fpsAcc = 0; fpsN = 0; fpsT = 0; }
@@ -1328,7 +1375,7 @@ scene.executeWhenReady(async () => { await Promise.race([csm.forceCompilationAsy
   console.log(`[babylon] shaders ready, first frame at ${performance.now() | 0} ms`); engine.runRenderLoop(frame); });
 addEventListener('resize', () => engine.resize());
 const api = { scene, cam, camera: cam, engine, pipe, rays, csm, player, keys, vy, G, S, T, trees, save,
-  look: (y, p) => { yaw = y; pitch = p; }, setPos: (x, z) => { player.x = x; player.z = z; },
+  look: (y, p) => { yaw = y; pitch = p; }, setPos: (x, z) => { player.x = x; player.z = z; vy.y = Math.max(vy.y, groundAt(x, z)); streamKick = true; }, valley, grove: { x: GX, y: GY, z: GZ }, zoneName: () => ZONE_NAME[valley.zoneAt(wx(player.x), wz(player.z))] ?? 'Zone', world: () => ({ x: wx(player.x), z: wz(player.z), y: GY + vy.y }), bridgeE: () => bridgeE(), nearBridge: () => nearBridge(),
   loose, pickUp, press: () => { mouseDown = true; pressAim(); }, release: () => { mouseDown = false; }, aimedLoose: () => aimedLoose, pick: () => finishDig(aimed), pickT: (t) => finishDig(typeof t === 'number' ? T[t] : t), digRadius, hpOf, tap: () => clickDig(), holdDig: v => { mouseDown = v; }, machete: () => macheteNode, macheteRest: MACHETE_REST, macheteRot: MACHETE_ROT, sell: trySell, sniff: doSniff, aimed: () => aimed,
   fps: () => engine.getFps(),
   stats: async (ms = 3000) => { const si = new B.SceneInstrumentation(scene); si.captureFrameTime = true; const f0 = scene.getFrameId(), t0 = performance.now();
