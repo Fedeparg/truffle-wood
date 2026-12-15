@@ -2,11 +2,13 @@
 // State is a plain JSON-serialisable object.
 
 export const CONFIG = {
-  startSheep: 3,
+  startSheep: 4,
+  autoSpin: true,
+  wrapScale: 2.7,           // global multiplier on scarf needed per wrap (pacing knob)         // owner: wool you shear is ready to knit at once (no manual spinning)
   maxSheep: 16,
   wrapTurns: 3,           // snug turns around the object: scarf needed = circumferenceM * wrapTurns
   wrapConsumesScarf: true, // wrapping leaves the scarf on the object (scarf length drops by its circumference)
-  regrowS: 75,            // seconds for a sheared sheep to regrow
+  regrowS: 25,            // seconds for a sheared sheep to regrow (owner: waiting on sheep is bad)
   shearHoldS: 2,          // player hold time per sheep
   shearDecayPerS: 1.5,    // progress lost per second when released
   spinS: 1.5,             // player seconds per wool at the wheel
@@ -37,14 +39,14 @@ export const CONFIG = {
 };
 
 export const WRAPPABLES = [
-  { id: 'gnome',   name: 'Garden gnome',      joke: 'He has been cold since 1974 and never once complained.', circumferenceM: 1.5, turns: 5, biscuits: 12 },
+  { id: 'gnome',   name: 'Garden gnome',      joke: 'He has been cold since 1974 and never once complained.', circumferenceM: 1.5, turns: 1.85, biscuits: 12 },
   { id: 'armchair', name: 'Armchair',         joke: "Grandad's chair. Grandad is still in it.",               circumferenceM: 4, turns: 6,   biscuits: 35 },
   { id: 'tree',    name: 'Washing line tree', joke: 'The tree did not ask for a scarf. The tree got one anyway.', circumferenceM: 6, turns: 6.5, biscuits: 90 },
   { id: 'shed',    name: 'Garden shed',       joke: 'Contains: three rakes, one mystery, no heating.',        circumferenceM: 14, turns: 5,  biscuits: 240 },
-  { id: 'car',     name: 'Vicar\'s car',      joke: 'The vicar says it is a very nice scarf. The vicar needs to leave.', circumferenceM: 16, turns: 6, biscuits: 450 },
+  { id: 'car',     name: 'Vicar\'s car',      joke: 'The vicar says it is a very nice scarf. The vicar needs to leave.', circumferenceM: 16, turns: 5, biscuits: 450 },
   { id: 'cottage', name: 'The cottage',       joke: 'Now cosy from the outside, too.',                        circumferenceM: 40, turns: 2.8,  biscuits: 1500 },
-  { id: 'tower',   name: 'Church tower',      joke: 'The bells are muffled. Sunday service is very quiet.',   circumferenceM: 60, turns: 2.4,  biscuits: 2400 },
-  { id: 'village', name: 'The whole village', joke: 'Nobody in the village is cold. Nobody can leave, either. (The church scarf already did most of it.)', circumferenceM: 250, turns: 0.5, biscuits: 2500 },
+  { id: 'tower',   name: 'Church tower',      joke: 'The bells are muffled. Sunday service is very quiet.',   circumferenceM: 60, turns: 2.8,  biscuits: 2400 },
+  { id: 'village', name: 'The whole village', joke: 'Nobody in the village is cold. Nobody can leave, either. (The church scarf already did most of it.)', circumferenceM: 250, turns: 0.6, biscuits: 2500 },
 ];
 
 // cost = base * r^owned. kind: 'activate' (one-off granny), 'granny' (level track, maxLevel), 'sheep' (repeatable), 'tool' (one-off)
@@ -115,6 +117,7 @@ export function shear(state, sheepIndex, dt) {
   if (s.progress >= 1) {
     s.progress = 0; s.wool = false; s.regrowS = CONFIG.regrowS;
     state.wool += 1; state.stats.woolSheared += 1;
+    if (CONFIG.autoSpin) autoSpin(state);
     return 1;
   }
   return s.progress;
@@ -131,10 +134,13 @@ export function spin(state, dt) {
   return state.spinProgress;
 }
 
+function autoSpin(state) { state.yarn += state.wool * CONFIG.yarnPerWoolM; state.wool = 0; }
+
 /** Take the basket wool (left by shepherd grannies). Returns amount taken. */
 export function collectBasket(state) {
   const n = Math.floor(state.basket);
   state.basket -= n; state.wool += n;
+  if (CONFIG.autoSpin) autoSpin(state);
   return n;
 }
 
@@ -166,7 +172,7 @@ function pseudo(state) { const x = Math.sin(state.time * 12.9898 + state.stats.c
 
 // ---------- wrapping ----------
 /** Scarf metres required (and left on the object) to wrap it. */
-export function neededM(def) { return def.circumferenceM * (def.turns ?? CONFIG.wrapTurns); }
+export function neededM(def) { return def.circumferenceM * (def.turns ?? CONFIG.wrapTurns) * CONFIG.wrapScale; }
 export function wrapReward(def) { return def.biscuits; }
 export function canWrap(state, objectId) {
   const d = WR[objectId];

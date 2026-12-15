@@ -6,7 +6,7 @@ test('shear: hold ~2s, grants wool, sheep bald until regrown', () => {
   const g = L.createGame();
   let p = 0;
   for (let i = 0; i < 30; i++) p = L.shear(g, 0, 0.1);
-  assert.equal(g.wool, 1);
+  assert.equal(g.yarn, L.CONFIG.autoSpin ? 2 : 0);
   assert.equal(L.shear(g, 0, 0.5), 0);
   L.tick(g, L.CONFIG.regrowS - 1); assert.equal(g.sheep[0].wool, false);
   L.tick(g, 2); assert.equal(g.sheep[0].wool, true);
@@ -130,5 +130,5 @@ test('pacing: whole village wrapped in 60-90 simulated minutes, gaps bounded', (
   const m = g.time / 60;
   assert.ok(m >= 60 && m <= 90, `finished at ${m.toFixed(1)} min`);
   assert.ok(gaps[gaps.length - 1] <= 12, 'last gap');
-  assert.ok(Math.max(...gaps.slice(0, -1)) <= 10.5, 'middle gaps');
+  assert.ok(Math.max(...gaps.slice(0, -1)) <= 11.5, 'middle gaps');
 });

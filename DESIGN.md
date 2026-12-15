@@ -14,8 +14,8 @@ A humorous browser incremental. A grandma knits an ever-longer scarf and slowly 
 
 ## Core loop (v2)
 Three hand actions in a chain, so knitting can't be spammed:
-1. **Shear**: sheep graze in a meadow next to the cottage (3 at the start, placed, not spawned). Walk up and **hold** the action ~2 s to shear one. She's left bald (comic), and her wool regrows in ~30 s. Gives 1 wool.
-2. **Spin**: carry wool to the **spinning wheel** in the cottage and hold the action to spin it into a **yarn ball** (~1.5 s each). 1 wool = 1 ball = 2 m of yarn.
+1. **Shear**: sheep graze in a meadow next to the cottage (3 at the start, placed, not spawned). Walk up and **hold** the action ~2 s to shear one. She's left bald (comic), and her wool regrows in ~25 s (owner: waiting on sheep is bad). Gives 1 wool.
+2. ~~Spin~~ **dropped by the owner**: sheared wool is ready to knit straight away (1 fleece = 2 m of yarn). The spinning wheel stays as decoration and as Doña Pura's job.
 3. **Knit**: click to knit. Each click turns 10 cm of yarn into scarf (20 clicks per ball). **No yarn, no knitting**: you have to go back to the meadow.
 4. **Wrap**: walk a closed loop around an object with the scarf. If the scarf goes all the way round, the object is wrapped and "kept warm", and pays **biscuits** (the currency). Bigger objects need longer scarves and pay more: garden gnome → armchair → shed → car → cottage → church tower …
 

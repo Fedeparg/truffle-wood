@@ -1,4 +1,4 @@
-// Playable v2: start in the cottage, shear sheep in the meadow, spin (wheel at
+// Playable v2: start in the cottage, shear sheep in the meadow (wool is knit-ready,
 // home, or a hand spindle anywhere), knit anywhere, and walk loops round things
 // to wrap them for biscuits. Anything between the camera and grandma gets out
 // of the way: roofs hide indoors, walls and trees in front fade out.
@@ -6,10 +6,10 @@ import * as THREE from 'three';
 import * as G from './sim/loop.js';
 import { Scarf, makeWrappedRing } from './scarf.js';
 import { createLook, addInk, toon, box } from './game/look.js';
-import { makeCottage, isInside, collideWalls, updateCutaway, updateOccluders } from './game/cottage.js';
+import { collideWalls, updateCutaway, updateOccluders } from './game/cottage.js';
 import { makeGrandma, makeHelperGranny, makeSheep, makeCat } from './models/characters.js';
 import {
-  makeSpinningWheel, makeArmchair, makeGardenGnome, makeTree, makeShed, makeCar, makeChurchTower,
+  makeCottage, makeTree, makeShed, makeCar, makeChurchTower,
   makeFence, makeWoolBasket, makeRockingChair, makeBush, makeRock, makeFlowers,
 } from './models/props.js';
 
@@ -21,7 +21,6 @@ if (params.has('reset')) {
   params.delete('reset'); // one-shot: a later reload must not wipe the save again
   history.replaceState(null, '', location.pathname + (params.size ? '?' + params : ''));
 }
-const HAND_SPINDLE = 0.5; // spinning anywhere works, at half the wheel's speed
 
 // ---------- renderer ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -40,6 +39,7 @@ addEventListener('resize', () => {
 let state = G.createGame();
 try { const s = JSON.parse(localStorage.getItem(SAVE_KEY)); if (s && s.sheep) state = Object.assign(G.createGame(), s); } catch {}
 if (!state.started) { state.yarn = 2; state.started = true; } // one ball of yarn to start with
+if (state.wool > 0) { state.yarn += state.wool * G.CONFIG.yarnPerWoolM; state.wool = 0; } // old saves: wool is knit-ready now
 
 // ---------- world ----------
 const WORLD_R = 36;
@@ -81,7 +81,12 @@ const WORLD_R = 36;
 
 const house = makeCottage();
 scene.add(house);
-const walls = house.userData.walls;
+// the cottage sits at the origin, unrotated: its local collider boxes are world boxes
+const walls = house.userData.colliders.map((c) => ({ ...c, low: 0 }));
+const cutaway = { userData: { walls, roof: house.userData.roof } };
+const isInside = (p) => house.userData.inside(p);
+const FLOOR_Y = house.userData.floorY;
+const doorTop = house.getObjectByName('doorTop') || new THREE.Group();
 
 const occluders = [];
 function occluder(obj, pad = 0) {
@@ -90,10 +95,7 @@ function occluder(obj, pad = 0) {
 }
 const place = (obj, x, z, ry = 0) => { obj.position.set(x, 0, z); obj.rotation.y = ry; scene.add(obj); return obj; };
 
-// inside
-const armchair = place(makeArmchair(), -2.5, -1.2, 0.5);
-const wheel = place(makeSpinningWheel(), 2.6, -1.9, -0.4);
-const yarnBasket = place(makeWoolBasket(), 3.2, 1.9);
+const armchair = house.userData.chair;
 
 // meadow
 const MEADOW = { x0: 8, x1: 18, z0: -6, z1: 5 };
@@ -105,8 +107,8 @@ const woolBasket = place(makeWoolBasket(), 7.2, 3.2);
 
 // wrappables (world positions + footprint radius)
 const WR_POS = {
-  gnome: { x: -3, z: 6.5, r: 0.35, make: makeGardenGnome },
-  armchair: { x: -2.5, z: -1.2, r: 0.7, obj: armchair },
+  gnome: { x: 1.9, z: 4.5, r: 0.45 },
+  armchair: { x: -0.55, z: -0.7, r: 0.75, obj: armchair },
   tree: { x: -10, z: 5, r: 0.8, make: () => makeTree(3), occlude: true },
   shed: { x: -13, z: -9, r: 2.2, make: makeShed, occlude: true },
   car: { x: 6, z: 15, r: 2.4, make: makeCar, ry: 1.2, occlude: true },
@@ -208,13 +210,12 @@ for (const [kind, s] of Object.entries(GRANNY_SPOTS)) {
   scene.add(o);
   grannyObjs[kind] = o;
 }
-if (state.grannies.spinner) place(makeSpinningWheel(), -5.2, -3.8, 1.5);
 
 // player
 const player = makeGrandma({ accessory: 'needles' });
 addInk(player);
 scene.add(player);
-const pos = new THREE.Vector3(-1, 0, 0.6);
+const pos = new THREE.Vector3(1.2, FLOOR_Y, 0.8);
 let vy = 0, heading = 0;
 
 // cat
@@ -252,7 +253,7 @@ let camYaw = 0.6;
 addEventListener('keydown', (e) => {
   if (e.repeat) return;
   keys.add(e.code);
-  if (e.code === 'Space') { e.preventDefault(); if (pos.y <= 0.001) vy = 6.5; }
+  if (e.code === 'Space') { e.preventDefault(); if (vy === 0) vy = 6.5; }
   if (e.code === 'KeyB') toggleShop();
   if (e.code === 'KeyE') tapInteract();
 });
@@ -291,7 +292,6 @@ function nearest() {
   const dist = (x, z) => Math.hypot(pos.x - x, pos.z - z);
   if (state.cat.present && cat.visible) consider(dist(cat.position.x, cat.position.z) - 0.6, { type: 'cat' });
   sheepObjs.forEach((o, i) => { if (state.sheep[i].wool) consider(dist(o.position.x, o.position.z) - 0.2, { type: 'sheep', i }); });
-  consider(dist(wheel.position.x, wheel.position.z), { type: 'wheel' });
   if (G.getBasketWool(state) > 0) consider(dist(woolBasket.position.x, woolBasket.position.z), { type: 'basket' });
   for (const [kind, s] of Object.entries(GRANNY_SPOTS)) if (!state.grannies[kind]) consider(dist(s.x, s.z) - 0.3, { type: 'granny', kind });
   return bd < 1.6 ? best : null;
@@ -305,7 +305,6 @@ function tapInteract() {
     const s = GRANNY_SPOTS[n.kind];
     if (G.activateGranny(state, n.kind)) {
       grannyObjs[n.kind].userData.setAwake(true);
-      if (n.kind === 'spinner') place(makeSpinningWheel(), -5.2, -3.8, 1.5);
       toast(`${s.name} is awake and on the job!`, 3.5);
     } else toast(`${s.name} wakes up for ${G.costOf(state, n.kind)} biscuits.`);
   }
@@ -315,7 +314,7 @@ function onClick() {
   if (n && n.type === 'cat') return tapInteract();
   const m = G.knitClick(state);
   if (m > 0) pop('+' + Math.round(m * 100) + ' cm', pos.clone().setY(1.9), '#c2413f');
-  else toast(state.wool > 0 ? 'Out of yarn: hold E to spin your wool (faster at the spinning wheel).' : 'Out of yarn: shear a sheep in the meadow (hold E next to it).');
+  else toast('Out of yarn: shear a sheep in the meadow (hold E next to it). Its wool is ready to knit straight away.');
 }
 
 // ---------- shop ----------
@@ -374,8 +373,9 @@ function frame() {
   const rr = Math.hypot(pos.x, pos.z);
   if (rr > WORLD_R - 1) { pos.x *= (WORLD_R - 1) / rr; pos.z *= (WORLD_R - 1) / rr; }
   vy -= 20 * rdt;
-  pos.y = Math.max(0, pos.y + vy * rdt);
-  if (pos.y === 0) vy = 0;
+  const floor = isInside(pos) ? FLOOR_Y : 0;
+  pos.y = Math.max(floor, pos.y + vy * rdt);
+  if (pos.y === floor) vy = 0;
   player.position.copy(pos);
   let dr = heading - player.rotation.y;
   dr = Math.atan2(Math.sin(dr), Math.cos(dr));
@@ -384,7 +384,7 @@ function frame() {
   if (ud.body) ud.body.rotation.z = moving ? Math.sin(t * 12) * 0.06 : 0;
   if (ud.legL) { ud.legL.rotation.x = moving ? Math.sin(t * 12) * 0.5 : 0; ud.legR.rotation.x = moving ? -Math.sin(t * 12) * 0.5 : 0; }
 
-  // hold E: shear / spin (wheel, or hand spindle anywhere)
+  // hold E: shear (wool is ready to knit straight away)
   const n = nearest();
   let prompt = '';
   const holdE = keys.has('KeyE');
@@ -393,23 +393,14 @@ function frame() {
     if (holdE) {
       const p = G.shear(state, n.i, dt);
       prompt = 'Shearing… ' + Math.round(p * 100) + '%';
-      if (p >= 1) { pop('+1 wool', sheepObjs[n.i].position.clone().setY(1.2), '#7a6a5a'); prompt = ''; }
+      if (p >= 1) { pop('+2 m of yarn', sheepObjs[n.i].position.clone().setY(1.2), '#c2413f'); prompt = ''; }
     }
   } else if (n && n.type === 'basket') prompt = `E: take ${G.getBasketWool(state)} wool from Remedios' basket`;
   else if (n && n.type === 'cat') prompt = 'E or click: shoo the cat!';
   else if (n && n.type === 'granny') {
     const s = GRANNY_SPOTS[n.kind];
     prompt = `${s.name} is asleep ${s.where}. E: wake her for ${G.costOf(state, n.kind)} biscuits`;
-  } else if (state.wool >= 1) {
-    const atWheel = n && n.type === 'wheel';
-    prompt = atWheel ? `Hold E to spin at the wheel (${state.wool} wool)` : `Hold E to spin with your hand spindle (${state.wool} wool)`;
-    if (holdE) {
-      const p = G.spin(state, atWheel ? dt : dt * HAND_SPINDLE);
-      if (atWheel) wheel.userData.wheel.rotation.z += dt * 12;
-      prompt = 'Spinning… ' + Math.round(p * 100) + '%';
-      if (p >= 1) pop('+2 m yarn', pos.clone().setY(1.9), '#c2413f');
-    }
-  } else if (n && n.type === 'wheel') prompt = 'Spinning wheel: bring wool from the sheep';
+  }
   if (!prompt) {
     for (const [id, w] of Object.entries(WR_POS)) {
       if (state.wrapped[id] || id === 'village') continue;
@@ -478,7 +469,6 @@ function frame() {
     if (o.userData.body) o.userData.body.rotation.z = Math.sin(t * 6) * 0.04;
   }
   woolBasket.userData.setFill(Math.min(1, state.basket / 6));
-  yarnBasket.userData.setFill(Math.min(1, state.yarn / 10));
 
   // cat sits on the scarf
   if (state.cat.present) {
@@ -496,15 +486,15 @@ function frame() {
   camPos.lerp(want, Math.min(1, rdt * 4));
   camera.position.copy(camPos);
   camera.lookAt(pos.x, pos.y * 0.3 + 0.8, pos.z);
-  updateCutaway(house, camPos, pos, rdt);
+  updateCutaway(cutaway, camPos, pos, rdt);
+  doorTop.visible = !isInside(pos);
   updateOccluders(occluders, camPos, pos);
-  house.userData.flame.scale.y = 1.3 + Math.sin(t * 9) * 0.15;
+  if (house.userData.fireLight) house.userData.fireLight.intensity = 4 + Math.sin(t * 9) * 0.8;
   look.follow(pos);
   updateMarkers(t);
 
   // HUD
   const next = G.nextWrappable(state);
-  $('wool').textContent = state.wool;
   $('yarn').textContent = fmtM(state.yarn);
   $('scarf').textContent = fmtM(state.scarf);
   $('biscuits').textContent = Math.floor(state.biscuits);
