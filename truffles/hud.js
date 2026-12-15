@@ -1,6 +1,6 @@
 // Truffle Wood HUD: coin/basket chips, toast, upgrade shop. Engine-agnostic; expects the DOM from index.html
 // (#coins, #basket, #toast, #shop, #shop-list, #start).
-import '@fontsource/fredoka/500.css'; import '@fontsource/fredoka/600.css'; import '@fontsource/nunito/600.css'; import '@fontsource/nunito/800.css';
+import '@fontsource-variable/fraunces/full.css'; import '@fontsource/fredoka/500.css'; import '@fontsource/fredoka/600.css'; import '@fontsource/nunito/600.css'; import '@fontsource/nunito/800.css';
 import { ICONS } from './shop-icons.js';
 export function createHud({ G, S, save, sfx, onOpenShop }) {
   const $ = id => document.getElementById(id);
@@ -21,7 +21,8 @@ export function createHud({ G, S, save, sfx, onOpenShop }) {
     return `<svg class="sc-ring" viewBox="0 0 ${size} ${size}">${Array.from({ length: max }, (_, i) => `<path d="${arc(i * seg + gap / 2, (i + 1) * seg - gap / 2)}" class="${i < l ? 'on' : i === l ? 'nx' : ''}"/>`).join('')}</svg>`; };
   if (!$('sc-style')) document.head.insertAdjacentHTML('beforeend', `<style id="sc-style">
 body,button,#hud,#toast,#prompt,#help,#start,#shop{font-family:'Nunito',system-ui,sans-serif!important;font-weight:600}
-h1,h2,h3,#start h1,#shop b,#shop .sc-tab,#shop .sc-cost,#shop .sc-stat .v,.chip b,#coins,#basket{font-family:'Fredoka','Nunito',sans-serif!important;font-weight:600}
+#start h1{font-family:'Fraunces Variable',Georgia,serif!important;font-weight:800!important;font-variation-settings:'SOFT' 100,'WONK' 1,'opsz' 144;font-size:76px!important;letter-spacing:-.01em;color:#ffe6b8;text-shadow:0 3px 0 #7a3e1a,0 6px 18px #000a!important}
+h2,h3,#shop b,#shop .sc-tab,#shop .sc-cost,#shop .sc-stat .v,.chip b,#coins,#basket{font-family:'Fredoka','Nunito',sans-serif!important;font-weight:600}
 #shop.sc{width:min(880px,94vw);height:min(580px,88vh);padding:0;display:none;grid-template-rows:auto 1fr;overflow:hidden;background:linear-gradient(#5a2f18f2,#46230ff2)}
 #shop.sc .sc-top{display:flex;align-items:center;gap:8px;padding:14px 18px 0;border-bottom:2px solid #e8b87855}
 #shop.sc .sc-top h2{margin:0 14px 10px 0;font-size:24px}#shop.sc .sc-top .x{margin-left:auto;margin-bottom:10px;font-size:13px;opacity:.65}
