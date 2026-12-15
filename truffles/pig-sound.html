@@ -1,0 +1,21 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Pig sounds test</title>
+<style>body{font:15px system-ui;background:#2b1d14;color:#f3dcc0;padding:20px}h2{margin:16px 0 6px}button{margin:3px;padding:8px 14px;border:0;border-radius:8px;background:#e8a35c;color:#2b1d14;font-weight:600;cursor:pointer}button:active{background:#fff}#lv{font-family:monospace;margin-top:12px}</style></head>
+<body><h1>Pig sounds</h1>
+<div id="ui"></div>
+<label><input type="checkbox" id="amb"> random ambience</label>
+<div id="lv">peak: -</div>
+<script type="module">
+import { createPigSounds } from './pig-sound.js';
+const ctx = new AudioContext(), an = ctx.createAnalyser(); an.fftSize = 2048; an.connect(ctx.destination);
+const pigs = { pink: { pitch: 1.25, pan: -0.3 }, potbelly: { pitch: 0.8, pan: 0.3 } };
+const snd = createPigSounds(ctx, an), names = ['oink', 'snort', 'grunt', 'happy', 'squeal', 'snore'];
+let peak = 0; const buf = new Float32Array(an.fftSize);
+const play = (n, k) => { ctx.resume(); snd[n](pigs[k]); };
+window.__play = play; window.__an = an; window.__peak = () => peak; window.__resetPeak = () => peak = 0;
+(function loop() { an.getFloatTimeDomainData(buf); for (const v of buf) peak = Math.max(peak, Math.abs(v)); document.getElementById('lv').textContent = 'peak: ' + (20 * Math.log10(peak || 1e-5)).toFixed(1) + ' dBFS'; requestAnimationFrame(loop); })();
+const ui = document.getElementById('ui');
+for (const k in pigs) { ui.insertAdjacentHTML('beforeend', `<h2>${k} pig</h2>`); for (const n of names) { const b = document.createElement('button'); b.textContent = n; b.dataset.pig = k; b.dataset.snd = n; b.onclick = () => play(n, k); ui.append(b); } }
+let timer; const sched = () => { if (!amb.checked) return; const k = Math.random() < 0.5 ? 'pink' : 'potbelly'; play(Math.random() < 0.55 ? 'oink' : 'grunt', k); timer = setTimeout(sched, 1500 + Math.random() * 3500); };
+amb.onchange = () => { clearTimeout(timer); sched(); };
+</script></body></html>
