@@ -1,30 +1,90 @@
-// Truffle Wood shop icons: small hand-drawn SVGs, warm flat colours with a soft dark outline.
-const O = 'stroke="#3a2214" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"';
-const svg = body => `<svg viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg">${body}</svg>`;
-const SKIN = '#f6c9a0', SKIN_D = '#e0a37a', TRUF = '#6a4432', TRUF_L = '#a87a55';
-const truffle = (x, y, r = 6, c = TRUF) => `<g transform="translate(${x} ${y})"><path d="M${-r} 0c0-${r * 0.9} ${r * 0.5}-${r * 1.1} ${r}-${r * 1.05}s${r} ${r * 0.2} ${r} ${r * 1.05}-${r * 0.45} ${r}-${r} ${r}-${r}-${r * 0.2}-${r}-${r}z" fill="${c}" ${O}/><circle cx="${-r * 0.3}" cy="${-r * 0.3}" r="${r * 0.15}" fill="${TRUF_L}"/><circle cx="${r * 0.35}" cy="${r * 0.1}" r="${r * 0.12}" fill="${TRUF_L}"/><circle cx="${-r * 0.05}" cy="${r * 0.45}" r="${r * 0.1}" fill="${TRUF_L}"/></g>`;
-const hand = `<path d="M14 40c-3-4-5-9-5-14 0-2 2-3 3.5-2l3 4V10c0-2 3-2 3 0v12V7c0-2 3-2 3 0v15V8c0-2 3-2 3 0v14V11c0-2 3-2 3 0v17c0 6-2 9-4 12z" fill="${SKIN}" ${O}/><path d="M18 34c2 1.5 6 1.5 8 0" fill="none" stroke="${SKIN_D}" stroke-width="2" stroke-linecap="round"/>`;
-const nose = (x = 24, y = 24, s = 1) => `<g transform="translate(${x} ${y}) scale(${s})"><ellipse cx="0" cy="0" rx="11" ry="8.5" fill="#f4a3b4" ${O}/><ellipse cx="-4" cy="0.5" rx="2.2" ry="3.2" fill="#7a3446"/><ellipse cx="4" cy="0.5" rx="2.2" ry="3.2" fill="#7a3446"/><ellipse cx="-5" cy="-4.5" rx="3" ry="1.3" fill="#fff" opacity=".55"/></g>`;
-const sparkle = (x, y, s = 1, c = '#ffe27a') => `<path transform="translate(${x} ${y}) scale(${s})" d="M0-6L1.6-1.6 6 0 1.6 1.6 0 6-1.6 1.6-6 0-1.6-1.6z" fill="${c}" stroke="#3a2214" stroke-width="1.2" stroke-linejoin="round"/>`;
-
-export const ICONS = {
-  // groups / tabs
-  Hands: svg(hand),
-  Basket: svg(`<path d="M10 20h28l-3 18c0 2-2 3-4 3H17c-2 0-4-1-4-3z" fill="#d79b52" ${O}/><path d="M15 20c0-9 18-9 18 0" fill="none" ${O}/><path d="M12 27h24M13 33h22M20 20l-1 21M28 20l1 21" stroke="#a86c32" stroke-width="2"/>${truffle(19, 17, 5)}${truffle(29, 17, 5)}`),
-  Boots: svg(`<path d="M15 8h12v18c4 1 13 3 13 9v4H10v-6c0-2 2-3 5-3z" fill="#8a5a32" ${O}/><path d="M15 14h12" stroke="#e8b878" stroke-width="2.4"/><path d="M10 39h30" ${O}/><rect x="13" y="6" width="16" height="5" rx="2" fill="#a46c3c" ${O}/>`),
-  Nose: svg(`<circle cx="24" cy="24" r="18" fill="#ffe7a8" stroke="#e0a63a" stroke-width="2.2" stroke-dasharray="4 3"/>${nose()}`),
-  Pigs: svg(`<path d="M11 15l-3-8 9 4M37 15l3-8-9 4" fill="#f4a3b4" ${O}/><ellipse cx="24" cy="26" rx="16" ry="14" fill="#f9bccb" ${O}/><circle cx="18" cy="22" r="2.2" fill="#3a2214"/><circle cx="30" cy="22" r="2.2" fill="#3a2214"/><ellipse cx="24" cy="31" rx="7" ry="5" fill="#f4a3b4" ${O}/><ellipse cx="21.5" cy="31" rx="1.4" ry="2" fill="#7a3446"/><ellipse cx="26.5" cy="31" rx="1.4" ry="2" fill="#7a3446"/><ellipse cx="13" cy="28" rx="3" ry="2" fill="#ff8fa8" opacity=".6"/><ellipse cx="35" cy="28" rx="3" ry="2" fill="#ff8fa8" opacity=".6"/>`),
-  Stall: svg(`<path d="M8 18h32v20H8z" fill="#c98a4a" ${O}/><path d="M6 18l4-10h28l4 10z" fill="#e84a3a" ${O}/><path d="M14 8l-2 10M22 8v10M30 8l2 10" stroke="#fff3e0" stroke-width="3"/><rect x="13" y="24" width="22" height="8" rx="2" fill="#8a5a32" ${O}/>${truffle(19, 26, 4)}${truffle(28, 26, 4)}`),
-  // upgrades
-  hold: svg(`${hand}${truffle(24, 13, 6)}<path d="M8 12l3 2M40 12l-3 2M24 3v3" ${O}/>`),
-  speed: svg(`<g transform="translate(4 0)">${hand}</g><path d="M4 16h7M2 23h8M4 30h7" stroke="#e8823a" stroke-width="3" stroke-linecap="round"/>`),
-  reach: svg(`<path d="M4 30h22" stroke="${SKIN}" stroke-width="8" stroke-linecap="round"/><path d="M4 30h22" fill="none" ${O} stroke-dasharray="0" opacity=".0"/><path d="M4 26h22M4 34h22" ${O}/><circle cx="31" cy="30" r="7" fill="${SKIN}" ${O}/><path d="M36 25l5-4M37 30h6M36 35l5 4" ${O}/><path d="M8 14h30M33 9l5 5-5 5" fill="none" stroke="#e8823a" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`),
-  multi: svg(`<path d="M6 26h36c0 9-8 15-18 15S6 35 6 26z" fill="#c9a06a" ${O}/><path d="M40 27l6-6" ${O}/>${truffle(15, 22, 5)}${truffle(24, 19, 5.5)}${truffle(33, 22, 5)}`),
-  basket: svg(`<path d="M10 20h28l-3 18c0 2-2 3-4 3H17c-2 0-4-1-4-3z" fill="#d79b52" ${O}/><path d="M15 20c0-9 18-9 18 0" fill="none" ${O}/><path d="M12 27h24M13 33h22M20 20l-1 21M28 20l1 21" stroke="#a86c32" stroke-width="2"/>${truffle(18, 17, 5)}${truffle(24, 14, 5)}${truffle(30, 17, 5)}<path d="M40 6v8M36 10h8" stroke="#3aa04a" stroke-width="3" stroke-linecap="round"/>`),
-  boots: svg(`<g transform="translate(5 0)"><path d="M15 8h12v18c4 1 13 3 13 9v4H10v-6c0-2 2-3 5-3z" fill="#8a5a32" ${O}/><path d="M15 14h12" stroke="#e8b878" stroke-width="2.4"/><path d="M10 39h30" ${O}/></g><path d="M3 22h8M1 29h9M3 36h8" stroke="#e8823a" stroke-width="3" stroke-linecap="round"/>`),
-  vision: svg(`<circle cx="24" cy="24" r="19" fill="#fff4c8" stroke="#e0a63a" stroke-width="2.4"/>${nose()}`),
-  sniffRadius: svg(`<circle cx="24" cy="24" r="21" fill="none" stroke="#e0a63a" stroke-width="2" stroke-dasharray="3 3"/><circle cx="24" cy="24" r="15" fill="#fff4c8" stroke="#e0a63a" stroke-width="2"/>${nose(24, 24, 0.75)}<path d="M41 7l4-4M45 3h-5M45 3v5" fill="none" stroke="#e8823a" stroke-width="2.6" stroke-linecap="round"/>`),
-  sniffGlow: svg(`<circle cx="22" cy="26" r="16" fill="#ffe27a" opacity=".55"/><circle cx="22" cy="26" r="10" fill="#fff1a8" opacity=".8"/>${truffle(22, 27, 8)}${sparkle(38, 10, 1.1)}${sparkle(9, 11, 0.8)}${sparkle(40, 32, 0.7)}`),
-  sniffCooldown: svg(`${nose(22, 26, 0.85)}<path d="M37 12a17 17 0 1 0 4 14" fill="none" stroke="#3aa04a" stroke-width="3.2" stroke-linecap="round"/><path d="M34 6l4 7-8 1" fill="none" stroke="#3aa04a" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"/>`),
-  luck: svg(`<circle cx="24" cy="26" r="15" fill="#fff" opacity=".5"/>${truffle(24, 27, 10, '#efe6d6').replace(new RegExp(TRUF_L, 'g'), '#cbbfa8')}${sparkle(39, 11, 1.2)}${sparkle(9, 14, 0.9, '#fff')}${sparkle(40, 36, 0.8)}`),
+// Truffle Wood shop icons: single-colour glyphs (currentColor). Solid silhouettes, details cut out as negative space.
+// Each ICONS[key] getter builds a fresh <svg> so mask ids are unique per instance (safe to show the same icon twice).
+let uid = 0;
+const svg = body => `<svg viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg" fill="currentColor">${body}</svg>`;
+// G: solid shapes with `cut` shapes punched out (cut is drawn black inside a mask).
+const G = (solid, cut = '') => {
+  if (!cut) return `<g>${solid}</g>`;
+  const id = `tw${++uid}`;
+  return `<mask id="${id}" maskUnits="userSpaceOnUse" x="0" y="0" width="48" height="48"><rect width="48" height="48" fill="#fff"/><g fill="#000" stroke="#000" stroke-linejoin="round">${cut}</g></mask><g mask="url(#${id})">${solid}</g>`;
 };
+const sep = (shape, w = 3.6) => `<g stroke-width="${w}">${shape}</g>`; // filled + stroked black: hides what is behind, with a gap
+const cline = (d, w = 1.8) => `<path d="${d}" fill="none" stroke-width="${w}"/>`;
+const line = (d, w) => `<path d="${d}" fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>`;
+const ell = (cx, cy, rx, ry) => `M${cx - rx} ${cy}a${rx} ${ry} 0 1 0 ${2 * rx} 0a${rx} ${ry} 0 1 0 ${-2 * rx} 0z`;
+const star = (x, y, s) => `<path d="M${x} ${y - 7 * s}Q${x + 2 * s} ${y - 2 * s} ${x + 7 * s} ${y}Q${x + 2 * s} ${y + 2 * s} ${x} ${y + 7 * s}Q${x - 2 * s} ${y + 2 * s} ${x - 7 * s} ${y}Q${x - 2 * s} ${y - 2 * s} ${x} ${y - 7 * s}Z"/>`;
+
+// Truffle blob (lumpy round), absolute coordinates.
+const blobD = (x, y, r, k = r / 10) => `M${x - 10 * k} ${y + 2 * k}C${x - 12 * k} ${y - 5 * k} ${x - 5 * k} ${y - 9.5 * k} ${x} ${y - 9.5 * k}S${x + 12 * k} ${y - 5 * k} ${x + 10 * k} ${y + 2 * k}C${x + 9 * k} ${y + 8 * k} ${x + 4 * k} ${y + 10 * k} ${x} ${y + 10 * k}S${x - 9 * k} ${y + 8 * k} ${x - 10 * k} ${y + 2 * k}Z`;
+const blob = (x, y, r) => `<path d="${blobD(x, y, r)}"/>`;
+const truffle = (x, y, r) => G(blob(x, y, r), r >= 7 ? `<ellipse cx="${x - 0.38 * r}" cy="${y - 0.4 * r}" rx="${0.26 * r}" ry="${0.12 * r}" transform="rotate(-35 ${x - 0.38 * r} ${y - 0.4 * r})"/><circle cx="${x + 0.32 * r}" cy="${y + 0.05 * r}" r="1.3"/><circle cx="${x - 0.05 * r}" cy="${y + 0.5 * r}" r="1.2"/>` : '');
+
+// Pig snout: oval with two nostril holes.
+const snout = (x, y, s = 1) => `<path fill-rule="evenodd" d="${ell(x, y, 12 * s, 9.5 * s)}${ell(x - 4.5 * s, y + 0.8 * s, 2.3 * s, 3.4 * s)}${ell(x + 4.5 * s, y + 0.8 * s, 2.3 * s, 3.4 * s)}"/>`;
+
+// Open hand (fingers up), x 5..38, y 6..42. tf positions it; thumb is separated from the palm by a gap.
+const hand = (tf = '', s = 1, extraCut = '') => {
+  const t = tf ? ` transform="${tf}"` : '';
+  const fingers = [[12, 14], [19, 8], [26, 9], [33, 15]].map(([x, y]) => `<rect x="${x}" y="${y}" width="5.4" height="${30 - y}" rx="2.7"/>`).join('');
+  const thumb = `<ellipse cx="9" cy="31" rx="4.6" ry="8.6" transform="rotate(-28 9 31)"/>`;
+  return G(`<g${t}>${fingers}<rect x="12" y="24" width="26.4" height="18" rx="8"/></g>`, `<g${t} stroke-width="${3 / s}">${thumb}</g>${extraCut}`) + G(`<g${t}>${thumb}</g>`, extraCut);
+};
+const at = (x, y, s) => `translate(${x} ${y}) scale(${s}) translate(-24 -24)`;
+
+// Boot, x 11..44, y 6..43: cuff line, sole line and laces are cut out.
+const boot = (tf = '', s = 1) => {
+  const w = 2.2 / s;
+  return G(`<g transform="${tf}"><path d="M12 6H30V23C30 27 33 28.5 37 29.5C42 31 44 34 44 38V40C44 41.700 42.700 43 41 43H13C11.800 43 11 42.200 11 41V7C11 6.400 11.500 6 12 6Z"/></g>`,
+    `<g transform="${tf}">${cline('M9 14H32', w)}${cline('M9 36.500H46', w)}${cline('M17 20.500H25M17 25.500H25', w)}</g>`);
+};
+const speed = (rows) => rows.map(([x, y, l]) => `<rect x="${x}" y="${y}" width="${l}" height="4" rx="2"/>`).join('');
+
+// Basket with truffles heaped in it. Returned as layers so it can be scaled by a wrapper.
+const basket = () => {
+  const body = 'M9 26H39L36.500 39.500C36 41.800 34.500 43 32 43H16C13.500 43 12 41.800 11.500 39.500Z';
+  const rim = '<rect x="6" y="20" width="36" height="6.200" rx="3.100"/>';
+  const hideBehind = sep(`<path d="${body}"/>${rim}`);
+  return line('M8 24C8 -2 40 -2 40 24', 3.4) === '' ? '' :
+    G(line('M8 24C8 -2 40 -2 40 24', 3.4) + blob(15.500, 19, 6.500) + blob(32.500, 19, 6.500), hideBehind + sep(blob(24, 15, 7))) +
+    G(blob(24, 15, 7), hideBehind) +
+    G(`<path d="${body}"/>${rim}`, cline('M5 26.200H43') + cline('M5 32H43') + cline('M5 38H43') + cline('M17.500 26.200V32M30.500 26.200V32M24 32V38M12 32V38M36 32V38'));
+};
+
+const ICON_DEFS = {
+  // groups / tabs
+  Hands: () => hand(),
+  Basket: () => basket(),
+  Boots: () => boot('translate(0 0)'),
+  Nose: () => `<path fill-rule="evenodd" d="${ell(24, 24, 21.500, 21.500)}${ell(24, 24, 18, 18)}"/>${snout(24, 24.500, 1)}`,
+  Pigs: () => G(`<ellipse cx="24" cy="27" rx="17" ry="15"/><path d="M8 23L7 8Q7 6 9 6.500L20 13Z"/><path d="M40 23L41 8Q41 6 39 6.500L28 13Z"/>`,
+    `<path d="M10.500 17.500L10 10.500L16.500 14Z"/><path d="M37.500 17.500L38 10.500L31.500 14Z"/><circle cx="16.500" cy="23" r="2.700"/><circle cx="31.500" cy="23" r="2.700"/>${sep(`<ellipse cx="24" cy="32" rx="8.500" ry="6.200"/>`, 3)}`) +
+    `<path fill-rule="evenodd" d="${ell(24, 32, 8.5, 6.2)}${ell(21, 32.2, 1.6, 2.4)}${ell(27, 32.2, 1.6, 2.4)}"/>`,
+  Stall: () => {
+    const counter = '<rect x="5" y="32" width="38" height="10.500" rx="2.500"/>';
+    const awn = [0, 1, 2, 3, 4].map(i => { const t0 = 10 + 5.6 * i, t1 = t0 + 5.6, b0 = 4 + 8 * i, b1 = b0 + 8; const d = `M${t0} 5L${t1} 5L${b1 - 0.5} 16A3.750 3.750 0 0 1 ${b0 + 0.5} 16Z`; return i % 2 ? `<path d="${d}" fill="none" stroke="currentColor" stroke-width="2.400" stroke-linejoin="round"/>` : `<path d="${d}"/>`; }).join('');
+    return awn + `<rect x="7.500" y="17" width="3.500" height="18"/><rect x="37" y="17" width="3.500" height="18"/>` +
+      G(blob(15.500, 27, 4.800) + blob(24, 26.500, 5.200) + blob(32.500, 27, 4.800), sep(counter)) + G(counter, cline('M4 37H44'));
+  },
+  // upgrades
+  hold: () => hand(at(24, 31, 0.8), 0.8, sep(blob(24, 15, 9))) + truffle(24, 15, 9),
+  speed: () => speed([[2, 17, 10], [1, 24, 12], [2, 31, 10]]) + hand(at(30, 24, 0.9), 0.9),
+  reach: () => G('<rect x="2" y="20.500" width="26" height="9" rx="4.500"/>', cline('M9.500 17V33', 2)) + hand('translate(31 25) rotate(90) scale(.62) translate(-24 -30)', 0.62),
+  multi: () => {
+    const bowl = 'M3 27H41C41 36 34 43 22 43S3 36 3 27Z';
+    return line('M32 35L45 19', 4.600) + G(blob(12, 22, 6) + blob(34, 22, 6), sep(blob(23, 17, 7.500)) + sep(`<path d="${bowl}"/>`)) +
+      G(blob(23, 17, 7.500), sep(`<path d="${bowl}"/>`)) + `<path d="${bowl}"/>`;
+  },
+  basket: () => G(`<g transform="translate(2 8) scale(.8)">${basket()}</g>`, sep('<circle cx="39.500" cy="9.500" r="8"/>')) +
+    G('<circle cx="39.500" cy="9.500" r="8"/>', cline('M39.500 5V14M35 9.500H44', 3)),
+  boots: () => speed([[1, 18, 9], [0, 25, 11], [1, 32, 9]]) + boot('translate(9 3.500) scale(.85)', 0.85),
+  vision: () => {
+    const rays = [0, 1, 2, 3, 4, 5, 6, 7].map(i => { const a = (22.5 + 45 * i) * Math.PI / 180, c = Math.cos(a), s = Math.sin(a); return `M${(24 + 19 * c).toFixed(2)} ${(24 + 19 * s).toFixed(2)}L${(24 + 22.500 * c).toFixed(2)} ${(24 + 22.500 * s).toFixed(2)}`; }).join('');
+    return line(rays, 2.800) + `<path fill-rule="evenodd" d="${ell(24, 24, 15, 15)}${ell(24, 24, 12.200, 12.200)}"/>` + snout(24, 24.500, 0.72);
+  },
+  sniffRadius: () => `<path fill-rule="evenodd" d="${ell(24, 24, 21.500, 21.500)}${ell(24, 24, 19, 19)}${ell(24, 24, 15.500, 15.500)}${ell(24, 24, 13, 13)}"/>` + snout(24, 24.500, 0.62),
+  sniffGlow: () => truffle(21, 29, 11) + star(38, 11, 1.2) + star(8, 14, 0.8) + star(41, 36, 0.65),
+  sniffCooldown: () => line('M37.400 10.600A19 19 0 1 0 41.900 30.500', 3.600) + '<path d="M44.500 23.500L47.500 32.500L37 29.500Z" stroke="currentColor" stroke-width="1.600" stroke-linejoin="round"/>' + snout(24, 24.500, 0.7),
+  luck: () => `<path fill-rule="evenodd" d="${blobD(21, 29, 12)}${blobD(21, 29.500, 8.200)}"/>` + star(38, 11, 1.2) + star(8, 14, 0.8) + star(41, 37, 0.65),
+};
+export const ICONS = {};
+for (const [k, fn] of Object.entries(ICON_DEFS)) Object.defineProperty(ICONS, k, { enumerable: true, get: () => svg(fn()) });

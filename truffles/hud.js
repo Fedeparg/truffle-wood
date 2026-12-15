@@ -15,6 +15,10 @@ export function createHud({ G, S, save, sfx, onOpenShop }) {
   const TABS = [{ id: 'player', name: 'You' }, { id: 'pigs', name: 'Pigs' }, { id: 'stall', name: 'Stall' }];
   let tab = 'player', focus = 'hold';
   const coin = '<span class="sc-coin"></span>';
+  // segmented ring around an icon: one segment per level, filled as you buy
+  const ring = (l, max, size) => { if (max <= 1) return ''; const r = size / 2 - 3, c = size / 2, gap = max > 10 ? 4 : 7, seg = 360 / max;
+    const arc = (a0, a1) => { const p = a => [c + r * Math.sin(a * Math.PI / 180), c - r * Math.cos(a * Math.PI / 180)]; const [x0, y0] = p(a0), [x1, y1] = p(a1); return `M${x0.toFixed(1)} ${y0.toFixed(1)}A${r} ${r} 0 ${a1 - a0 > 180 ? 1 : 0} 1 ${x1.toFixed(1)} ${y1.toFixed(1)}`; };
+    return `<svg class="sc-ring" viewBox="0 0 ${size} ${size}">${Array.from({ length: max }, (_, i) => `<path d="${arc(i * seg + gap / 2, (i + 1) * seg - gap / 2)}" class="${i < l ? 'on' : i === l ? 'nx' : ''}"/>`).join('')}</svg>`; };
   if (!$('sc-style')) document.head.insertAdjacentHTML('beforeend', `<style id="sc-style">
 body,button,#hud,#toast,#prompt,#help,#start,#shop{font-family:'Nunito',system-ui,sans-serif!important;font-weight:600}
 h1,h2,h3,#start h1,#shop b,#shop .sc-tab,#shop .sc-cost,#shop .sc-stat .v,.chip b,#coins,#basket{font-family:'Fredoka','Nunito',sans-serif!important;font-weight:600}
@@ -53,6 +57,11 @@ h1,h2,h3,#start h1,#shop b,#shop .sc-tab,#shop .sc-cost,#shop .sc-stat .v,.chip 
 #shop.sc .sc-tile .sc-pips{justify-content:center;flex-wrap:wrap;max-width:100px}#shop.sc .sc-tile .sc-pips i{width:7px;height:5px}
 #shop.sc .sc-tile.poor .sc-cost{color:#ff9d84}#shop.sc .sc-tile.max .sc-cost{color:#9fe08a}#shop.sc .sc-tile.locked{opacity:.45}
 #shop.sc .sc-side .big,#shop.sc .sc-group,#shop.sc .sc-tab{color:#fff3dd}
+#shop.sc .sc-tile .ic,#shop.sc .sc-side .big{position:relative;border-radius:50%}#shop.sc .sc-tile .ic{width:64px;height:64px}#shop.sc .sc-side .big{width:112px;height:112px}
+#shop.sc .sc-ring,#shop.sc .sc-tile .ic svg.sc-ring,#shop.sc .sc-side .big svg.sc-ring{position:absolute;left:-5px;top:-5px;width:calc(100% + 10px);height:calc(100% + 10px);overflow:visible}
+#shop.sc .sc-ring path{fill:none;stroke:#fff3dd30;stroke-width:4.5;stroke-linecap:round}#shop.sc .sc-ring path.on{stroke:#ffcf5a}
+#shop.sc .sc-tile:hover .sc-ring path.nx,#shop.sc .sc-tile.f .sc-ring path.nx,#shop.sc .sc-side .sc-ring path.nx{stroke:#9fe08a;animation:scp 1s ease-in-out infinite alternate}
+#shop.sc .sc-tile.max .sc-ring path{stroke:#9fe08a}
 </style>`);
   const shopEl = $('shop'); shopEl.classList.add('sc');
   shopEl.innerHTML = `<div class="sc-top"><h2>Upgrades</h2>${TABS.map(t => `<button class="sc-tab" data-tab="${t.id}">${ICONS[t.id === 'player' ? 'Hands' : t.id === 'pigs' ? 'Pigs' : 'Stall']}${t.name}</button>`).join('')}<span class="x">B / Esc to close</span></div><div class="sc-body"><div class="sc-list" id="shop-list"></div><div class="sc-side" id="sc-side"></div></div>`;
@@ -67,9 +76,8 @@ h1,h2,h3,#start h1,#shop b,#shop .sc-tab,#shop .sc-cost,#shop .sc-stat .v,.chip 
     const k = focus, u = S.UPGRADES[k], l = S.level(G, k), m = S.maxed(G, k), lk = S.locked?.(G, k), c = S.costOf(G, k);
     const vals = Array.from({ length: u.max + 1 }, (_, i) => good(k, u.value(i))), lo = Math.min(...vals), hi = Math.max(...vals);
     const bars = u.max > 1 ? `<div class="sc-chart">${vals.map((v, i) => `<i class="${i <= l ? 'on' : i === l + 1 ? 'nx' : ''}" style="height:${12 + 88 * (hi > lo ? (v - lo) / (hi - lo) : 1)}%"></i>`).join('')}</div>` : '';
-    el.innerHTML = `<div class="big">${ICONS[k] || ''}</div><h3>${u.name}</h3><p>${u.desc}</p>
+    el.innerHTML = `<div class="big">${ICONS[k] || ''}${ring(l, u.max, 122)}</div><h3>${u.name}</h3><p>${u.desc}</p>
       <div class="sc-stat"><small>${STAT[k] || 'Effect'}</small><div class="v">${fmt(u, u.value(l))}${m ? '' : `<span class="ar">→</span><span class="to">${fmt(u, u.value(l + 1))}</span>`}</div></div>
-      ${u.max > 1 ? `<div class="sc-stat"><small>Level ${l} / ${u.max}</small>${bars}</div>` : ''}
       <button class="sc-buy" data-k="${k}" ${m || lk || G.coins < c ? 'disabled' : ''}>${m ? 'Maxed' : lk ? 'Needs ' + S.UPGRADES[u.need].name : `Buy · ${c} ${coin}`}</button>`;
   };
   const renderShop = () => {
@@ -80,8 +88,7 @@ h1,h2,h3,#start h1,#shop b,#shop .sc-tab,#shop .sc-cost,#shop .sc-stat .v,.chip 
     else { const groups = {};
       for (const [k, u] of Object.entries(S.UPGRADES)) (groups[u.group] ||= []).push([k, u]);
       list.innerHTML = Object.entries(groups).map(([g, items]) => `<div class="sc-group">${ICONS[g] || ''}${g}</div><div class="sc-strip">` + items.map(([k, u]) => { const l = S.level(G, k), m = S.maxed(G, k), c = S.costOf(G, k), lk = S.locked?.(G, k);
-        const pips = u.max > 1 ? `<span class="sc-pips">${Array.from({ length: u.max }, (_, i) => `<i class="${i < l ? 'on' : ''}"></i>`).join('')}</span>` : '';
-        return `<button class="sc-tile ${k === focus ? 'f' : ''} ${m ? 'max' : lk ? 'locked' : G.coins < c ? 'poor' : ''}" data-k="${k}"><span class="ic">${ICONS[k] || ''}</span><b>${u.name}</b>${pips}<span class="sc-cost">${m ? 'Max' : lk ? 'Locked' : `${c} ${coin}`}</span></button>`; }).join('') + '</div>').join(''); }
+        return `<button class="sc-tile ${k === focus ? 'f' : ''} ${m ? 'max' : lk ? 'locked' : G.coins < c ? 'poor' : ''}" data-k="${k}"><span class="ic">${ICONS[k] || ''}${ring(l, u.max, 74)}</span><b>${u.name}</b><span class="sc-cost">${m ? 'Max' : lk ? 'Locked' : `${c} ${coin}`}</span></button>`; }).join('') + '</div>').join(''); }
     side();
   };
   const tryBuy = k => { if (S.buy(G, k)) { sfx.buy(); save(); renderShop(); hud(); } else sfx.nope?.(); };

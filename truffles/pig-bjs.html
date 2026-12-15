@@ -1,0 +1,98 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Truffle pigs (Babylon.js)</title>
+<style>
+html,body{margin:0;height:100%;background:#2b1d2e;overflow:hidden;font-family:system-ui,sans-serif}
+canvas{width:100%;height:100%;display:block;outline:none;touch-action:none}
+#ui{position:fixed;top:10px;left:10px;display:flex;gap:6px;z-index:2}
+button{padding:7px 14px;border:0;border-radius:8px;background:#fff3e0;color:#4a2b1a;font-weight:600;cursor:pointer}
+button.on{background:#ff9d5c}
+#fps{position:fixed;right:10px;top:10px;color:#fff3e0;font:600 14px monospace;z-index:2;text-shadow:0 1px 2px #000a}
+</style></head>
+<body>
+<canvas id="c"></canvas>
+<div id="ui"></div><div id="fps"></div>
+<script type="module">
+import * as B from '@babylonjs/core';
+import { makePig, animatePig, lc } from './pig-bjs.js';
+
+const params = new URLSearchParams(location.search);
+const N = +(params.get('n') || 2);
+const canvas = document.getElementById('c');
+const engine = new B.Engine(canvas, true, { stencil: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' }, false);
+engine.setHardwareScalingLevel(1 / Math.min(devicePixelRatio, 2));
+const scene = new B.Scene(engine);
+scene.useRightHandedSystem = true; // same coordinates as three.js
+const hex = (h) => new B.Color3(...lc(h)); // linear
+scene.clearColor = new B.Color4(...hex(0xf2a679).asArray(), 1);
+scene.fogMode = B.Scene.FOGMODE_LINEAR; scene.fogStart = 9; scene.fogEnd = 22 + N; scene.fogColor = hex(0xf2a679);
+
+const big = N > 4, spread = big ? 1.7 : 1;
+const cam = new B.ArcRotateCamera('cam', Math.PI / 2, 1.31, big ? 14 : 6.62, new B.Vector3(0, 0.5, 0), scene);
+cam.fov = 40 * Math.PI / 180; cam.minZ = 0.1; cam.maxZ = 100; cam.lowerRadiusLimit = 1.2; cam.wheelPrecision = 60;
+cam.attachControl(canvas, true);
+
+const hemi = new B.HemisphericLight('hemi', new B.Vector3(0, 1, 0), scene);
+hemi.diffuse = hex(0x9bb8ff); hemi.groundColor = hex(0x6a4a3a); hemi.specular = B.Color3.Black(); hemi.intensity = 0.9; // game: 0x9fb0e0 / 0x5a4a2a
+const sun = new B.DirectionalLight('sun', new B.Vector3(4, -3, -3).normalize(), scene);
+sun.position = sun.direction.scale(-12); sun.diffuse = hex(0xffb46a); sun.specular = B.Color3.Black(); sun.intensity = 3.2;
+const sg = new B.ShadowGenerator(1024, sun);
+sun.autoUpdateExtends = false; const SE = (N > 4 ? 8.5 : 4.5); Object.assign(sun, { orthoLeft: -SE, orthoRight: SE, orthoTop: SE, orthoBottom: -SE, shadowMinZ: 1, shadowMaxZ: 30 }); sg.usePercentageCloserFiltering = true; sg.bias = 0.002; sg.darkness = 0.3;
+
+// grass disc + black rim
+const discR = big ? 7.5 : 3.6;
+const grass = new B.PBRMaterial('grass', scene); grass.albedoColor = hex(0x7fae4a); grass.metallic = 0; grass.roughness = 1; grass.environmentIntensity = 0;
+const disc = B.MeshBuilder.CreateCylinder('disc', { diameter: discR * 2, height: 0.2, tessellation: 64 }, scene);
+disc.position.y = -0.1; disc.material = grass; disc.receiveShadows = true;
+const rimMat = new B.StandardMaterial('rim', scene); rimMat.disableLighting = true; rimMat.emissiveColor = hex(0x1a0f10); rimMat.diffuseColor = B.Color3.Black();
+const rim = B.MeshBuilder.CreateCylinder('rim', { diameter: (discR + 0.1) * 2, height: 0.18, tessellation: 64, sideOrientation: B.Mesh.BACKSIDE }, scene);
+rim.position.y = -0.1; rim.material = rimMat;
+
+// pigs
+const pigs = [];
+if (N <= 2) {
+  pigs.push(makePig(scene, 'pink'), makePig(scene, 'potbelly'));
+  pigs[0].position.set(-1.25, 0, 0); pigs[0].rotation.y = 0.3;
+  pigs[1].position.set(1.25, 0, 0); pigs[1].rotation.y = -0.3;
+} else {
+  const cols = Math.ceil(Math.sqrt(N * 1.4)), rows = Math.ceil(N / cols);
+  for (let i = 0; i < N; i++) {
+    const p = makePig(scene, i % 2 ? 'potbelly' : 'pink');
+    p.position.set((i % cols - (cols - 1) / 2) * 1.9 * spread / 1.2, 0, (Math.floor(i / cols) - (rows - 1) / 2) * 1.9 * spread / 1.2);
+    p.rotation.y = (i * 1.7) % 6.28; pigs.push(p);
+  }
+}
+pigs.forEach((p) => p.metadata.casters.forEach((m) => { sg.addShadowCaster(m); }));
+window.__pigs = pigs; window.__cam = cam; window.__scene = scene; window.__engine = engine;
+
+// same post as the game: ACES tone mapping + FXAA
+const pipe = new B.DefaultRenderingPipeline('pipe', true, scene, [cam]);
+pipe.fxaaEnabled = true; pipe.imageProcessingEnabled = true;
+const ip = pipe.imageProcessing; ip.toneMappingEnabled = true; ip.toneMappingType = B.ImageProcessingConfiguration.TONEMAPPING_ACES; ip.exposure = 1.0;
+
+let state = params.get('state') || 'idle', track = false;
+const target = new B.Vector3(), ui = document.getElementById('ui');
+const buttons = {};
+const setState = (s) => { state = s; window.__state = s; for (const n in buttons) buttons[n].classList.toggle('on', n === s); };
+for (const s of ['idle', 'walk', 'sniff', 'happy', 'surprised', 'sleep']) {
+  const b = document.createElement('button'); b.textContent = s; b.onclick = () => setState(s); buttons[s] = b; ui.appendChild(b);
+}
+window.__setState = setState; setState(state);
+const tb = document.createElement('button'); tb.textContent = 'look at cursor: off'; tb.style.marginLeft = '12px';
+const setTrack = (v) => { track = v; tb.textContent = 'look at cursor: ' + (track ? 'on' : 'off'); tb.classList.toggle('on', track); };
+tb.onclick = () => setTrack(!track); ui.appendChild(tb); window.__track = setTrack;
+if (params.has('track')) setTrack(true);
+
+const fpsEl = document.getElementById('fps');
+let t0 = performance.now(), fAcc = 0, fN = 0, fMin = 1e9;
+window.__time = params.has('time') ? +params.get('time') : null; // number = frozen time (screenshots)
+if (params.has('cam')) { const [x, y, z, r, b, a] = params.get('cam').split(',').map(Number); cam.target.set(x, y, z); cam.radius = r; cam.beta = b; if (a != null && !isNaN(a)) cam.alpha = a; }
+scene.onBeforeRenderObservable.add(() => {
+  const now = performance.now(), t = window.__time ?? (now - t0) / 1000;
+  if (track) { const ray = scene.createPickingRay(scene.pointerX, scene.pointerY, B.Matrix.Identity(), cam); const d = B.Vector3.Distance(cam.position, cam.target) * 0.8; ray.origin.addToRef(ray.direction.scale(d), target); }
+  pigs.forEach((p, i) => animatePig(p, t + i * 0.7, track ? { state, lookAt: target } : state));
+  fAcc += engine.getDeltaTime(); fN++;
+  if (fAcc > 1000) { const fps = fN * 1000 / fAcc; window.__fps = fps; fpsEl.textContent = engine.getFps().toFixed(0) + ' fps, ' + N + ' pigs, ' + scene.getActiveMeshes().length + ' meshes'; fAcc = 0; fN = 0; }
+});
+engine.runRenderLoop(() => scene.render());
+addEventListener('resize', () => engine.resize());
+</script></body></html>
