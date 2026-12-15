@@ -323,7 +323,7 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
 
 ## 28. Real 3D assets (owner, Dec 15)
 - (owner) Describing every object in code is a problem. The **map** can stay procedural. **Objects need to be real 3D models**: they're reusable, editable, and give clean collisions.
-- Proposed pipeline, pending the owner's confirmation:
+- Pipeline (owner approved). **Models: start with existing free CC0 packs.** Custom Blender work only if needed later (the owner would install Blender then).
   - **Format:** `.glb` (glTF) files in `truffles/assets/`, loaded with `@babylonjs/loaders`. One asset library module (`assets.js`) loads, caches and instances them.
   - **Collisions:** each model carries simple collider meshes named `COL_*` (boxes or capsules), hidden at runtime. Gameplay uses those instead of hand-written radii.
   - **Step 1 (no loss):** bake today's procedural models (pigs, truffle, trees, rocks, chests, cart, crate, panniers) into `.glb` with a one-off script. The game then loads files, never builds geometry inline.
