@@ -265,6 +265,7 @@ addEventListener('keydown', e => { keys[e.code] = true;
 addEventListener('keyup', e => keys[e.code] = false);
 renderer.domElement.addEventListener('mousedown', e => { audio(); if (document.pointerLockElement !== renderer.domElement) { renderer.domElement.requestPointerLock(); return; } if (e.button === 0) { mouseDown = true; tryPick(true); } });
 addEventListener('mouseup', () => mouseDown = false);
+$('start').addEventListener('click', () => { audio(); renderer.domElement.requestPointerLock(); });
 document.addEventListener('pointerlockchange', () => { $('start').style.display = document.pointerLockElement ? 'none' : ($('shop').style.display === 'block' ? 'none' : 'flex'); });
 addEventListener('mousemove', e => { if (document.pointerLockElement !== renderer.domElement) return; yaw -= e.movementX * 0.0024; pitch = THREE.MathUtils.clamp(pitch - e.movementY * 0.0024, -1.35, 1.35); });
 

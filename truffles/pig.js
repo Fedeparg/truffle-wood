@@ -206,14 +206,31 @@ export function makePig(kind = 'pink') {
     m.visible = false; m.userData = { life: 0, v: new THREE.Vector3() }; pig.add(m); puffs.push(m);
   }
 
+  const zs = [];
+  for (let i = 0; i < 3; i++) {
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: zTexture(), transparent: true, opacity: 0, depthWrite: false, fog: false }));
+    sp.visible = false; sp.name = 'zzz'; pig.add(sp); zs.push(sp);
+  }
   pig.userData = {
-    kind, root, body, head, snout, ears, tail, legs, eyes, brows, puffs, legH: c.legH,
+    zs, kind, root, body, head, snout, ears, tail, legs, eyes, brows, puffs, legH: c.legH,
     base: { headPos: head.position.clone(), bodyScale: body.scale.clone(), bodyY: body.position.y },
     open: 1, arcT: 0, nextBlink: 1 + Math.random() * 2, blinkT: -1, lastT: null, nextSnort: 0,
     browY: 0, browTilt: 0, earUp: 0, lx: 0, ly: 0, seed: Math.random() * 100,
   };
   pig.userData.parts = { body, head, snout, earL: ears[0], earR: ears[1], tail, ...legs };
   return pig;
+}
+
+let zTex = null;
+function zTexture() {
+  if (zTex) return zTex;
+  const cv = document.createElement('canvas'); cv.width = cv.height = 128;
+  const g = cv.getContext('2d');
+  g.font = 'bold 100px "Trebuchet MS", Arial Rounded MT Bold, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  g.lineJoin = 'round'; g.lineWidth = 16; g.strokeStyle = '#2a1a1c'; g.strokeText('Z', 64, 70);
+  g.fillStyle = '#fff6dc'; g.fillText('Z', 64, 70);
+  zTex = new THREE.CanvasTexture(cv); zTex.colorSpace = THREE.SRGBColorSpace;
+  return zTex;
 }
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -372,6 +389,18 @@ export function animatePig(pig, t, stateArg = 'idle') {
   const speed = state === 'happy' ? 18 : state === 'walk' ? 12 : asleep ? 1.5 : 6;
   u.tail.rotation.y = Math.sin(t * speed) * wig;
   u.tail.rotation.z = Math.sin(t * speed * 0.5) * wig * 0.3;
+
+  // --- floating Zs while asleep
+  u.zs.forEach((z, i) => {
+    const ph = (t * 0.4 + i / 3) % 1;
+    const on = asleep;
+    z.visible = on;
+    if (!on) return;
+    z.position.set(b.headPos.x + 0.1 + ph * 0.35 + Math.sin(ph * 6 + i) * 0.05, b.headPos.y - u.legH * 0.85 - 0.1 + 0.35 + ph * 0.8, b.headPos.z + 0.05);
+    z.scale.setScalar(0.12 + ph * 0.22);
+    z.material.opacity = Math.min(1, ph * 6) * (1 - ph) * 1.3;
+    z.material.rotation = -0.2 + Math.sin(ph * 5 + i) * 0.15;
+  });
 
   // --- puffs
   for (const p of u.puffs) {
