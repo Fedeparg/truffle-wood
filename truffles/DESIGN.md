@@ -318,3 +318,4 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
 - (owner, valley feedback) **Most of the map should be truffle ground you can play on.** The connectors between zones should be small. Right now there is too much empty field.
   - Fix: spread truffles across every zone, per biome, with roughly the same density as the grove. Keep only narrow paths between zones.
 - (owner, bugs) A tree spawns in the middle of the bridge. Grass and objects pop in late while moving; streaming needs to load ahead.
+- (owner) **No invisible walls.** Edges must be geometrically unclimbable and look it: sheer cliffs, impassable treelines with logs and boulders, deep water. The player can't climb slopes steeper than ~45°. Grass covers the whole map, streamed within a max draw distance.
