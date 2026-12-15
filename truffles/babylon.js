@@ -9,6 +9,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { makeTruffleGeometry } from './truffle.js';
 import * as S from './sim.js';
 import { audio, audioStarted, step, sfx, sfxOut, setVolumes } from './sound.js';
+import { CHESTS, chestPlace, chestRocks, chestLog, chestBushes, chestColliders, floorAt, pushOut, chestGeos, rockGeos, logGeos, chestOpenPose, OPEN_T } from './chests.js';
 import { toMeshIn, makePanniers, pannierSlot, diggerPose, haulerPose, crateSlot, crateParts, handleT, launch, stepBody } from './pig-anims.js';
 // music.js (being written by another agent): picked up automatically once the file exists; until then, no music
 const musicMod = Object.values(import.meta.glob('./music.js'))[0];
@@ -235,6 +236,7 @@ const BOUND = 33.5;
 const bush = (x, z, sz) => { const v = bushVariants[Math.floor(Math.random() * 3)]; v.mats.push(mat4(new THREE.Vector3(x, 0, z), new THREE.Euler(0, Math.random() * 6.28, 0), sz / v.h)); };
 for (let i = 0; i < 120; i++) { const a = (i / 120) * 6.28, r = BOUND + 1.2 + Math.random() * 1.5; bush(Math.cos(a) * r, Math.sin(a) * r, 1.6 + Math.random() * 0.9); }
 for (let i = 0; i < 18; i++) { const a = Math.random() * 6.28, r = 12 + Math.random() * 18; bush(Math.cos(a) * r, Math.sin(a) * r - 4, 0.9 + Math.random() * 0.7); }
+for (const c of CHESTS) for (const b of chestBushes(c)) bush(b.x, b.z, b.s); // cover for the log chest (chests.js)
 for (const v of [...treeVariants, ...farVariants, ...bushVariants]) { setInstances(v.leaves, v.mats); setInstances(v.branches, v.mats); }
 
 // dirt path from the clearing into the wood (also its own footstep sound)
@@ -512,12 +514,12 @@ addEventListener('keydown', e => { keys[e.code] = true;
     else if (sniffCD > 0) ui.toast(`Your nose needs ${Math.ceil(sniffCD)} s to recover`);
     else { doSniff(); sniffCD = S.sniff(G).cooldown; sfx.sniff(); } }
   if (e.code === 'Space' && !e.repeat) jump();
-  if (e.code === 'KeyE' && !postE() && !pigE()) trySell(); });
+  if (e.code === 'KeyE' && !chestE() && !postE() && !pigE()) trySell(); });
 addEventListener('keyup', e => keys[e.code] = false);
 // Boots upgrades (sim.js): jump height in metres -> launch speed for gravity 16; one extra hop in mid-air with doubleJump
-const GRAV = 16; let airHops = 0;
+const GRAV = 16; let airHops = 0, onGround = true;
 function jump() { const v = Math.sqrt(2 * GRAV * S.stat(G, 'jump'));
-  if (vy.y <= 0) { vy.v = v; airHops = 0; return; }
+  if (onGround) { vy.v = v; airHops = 0; return; }
   if (S.stat(G, 'doubleJump') && airHops < 1) { airHops++; vy.v = v * 0.85; dustPuff(player.x, vy.y + 0.05, player.z); if (audioStarted()) sfx.hop(); } }
 canvas.addEventListener('mousedown', e => { audio(); startMusic(); if (document.pointerLockElement !== canvas) { canvas.requestPointerLock(); return; } if (e.button === 0) { mouseDown = true; pressAim(); } });
 addEventListener('mouseup', () => { mouseDown = false; });
@@ -562,11 +564,12 @@ function tap(t) {
   G.digHP[t.n] = hp; save(); wobbling.set(t, 0.22); liftTruffle(t, 0.22); dirtFlick(t); if (audioStarted()) sfx.scratch(1 + digFrac(t) * 0.7);
 }
 T.forEach(t => { if (t.alive && G.digHP[t.n] != null) liftTruffle(t); }); // half-dug truffles stay half out after a reload
-function pressAim() { if (aimedLoose) pickUp(aimedLoose); else clickDig(); } // a fresh press: pick up a loose truffle, else dig
+function pressAim() { if (aimedChest) { if (tapCD <= 0) { tapCD = S.CLICK_INTERVAL; tapChest(aimedChest); } } else if (aimedLoose) pickUp(aimedLoose); else clickDig(); } // a fresh press: pick up a loose truffle, else dig
 function clickDig() { if (!aimed) return; if (tapCD > 0) return; tapCD = S.CLICK_INTERVAL; tap(aimed); }
 function updateDig(dt) {
   tapCD -= dt; chopKick = Math.max(0, chopKick - dt * 6);
-  if (mouseDown && S.stat(G, 'hold') && aimed && tapCD <= 0) { tapCD = S.stat(G, 'speed'); tap(aimed); }
+  if (mouseDown && S.stat(G, 'hold') && aimedChest && tapCD <= 0) { tapCD = S.stat(G, 'speed'); tapChest(aimedChest); }
+  else if (mouseDown && S.stat(G, 'hold') && aimed && tapCD <= 0) { tapCD = S.stat(G, 'speed'); tap(aimed); }
   for (const [t, w] of wobbling) { const nw = w - dt; if (nw <= 0 || !t.alive) { wobbling.delete(t); if (t.alive) liftTruffle(t, 0); } else { wobbling.set(t, nw); liftTruffle(t, nw); } }
 }
 // truffle machete in view (once owned): a narrow steel spade-blade on a wooden grip, low on the right; chops while digging
@@ -757,7 +760,7 @@ applyGfx();
 // nothing in this scene uses pointer picking: skip Babylon's per-mousemove scene pick (it ray-tests tree meshes on every move)
 scene.skipPointerMovePicking = true; scene.skipPointerDownPicking = true; scene.skipPointerUpPicking = true;
 // static meshes: freeze world matrices (thin-instance data stays dynamic)
-for (const m of scene.meshes) if (!/^(sky|sunDisc|marker|sniffRing|flying|truffleTpl|machete|dig|loose)/.test(m.name)) m.freezeWorldMatrix();
+for (const m of scene.meshes) if (!/^(sky|sunDisc|marker|sniffRing|flying|truffleTpl|machete|dig|loose|chest|coinFx)/.test(m.name)) m.freezeWorldMatrix();
 let fpsAcc = 0, fpsN = 0, fpsT = 0, stepT = 0;
 const camTarget = new B.Vector3(), touched = new Set(), fwd = new THREE.Vector3(), side = new THREE.Vector3(), mv = new THREE.Vector3(), down = new THREE.Vector3(0, -0.35, 0);
 // ---------- truffle pigs: found asleep at spots in the wood, hired with coins, then work on their own (DESIGN §12) ----------
@@ -847,12 +850,74 @@ G.crates.forEach(d => addCrate(d));
 // pig wages: crates sell in one batch at the stall rate (local helper for now; the coordinator will move it into sim.js)
 function sellTruffles(g, kinds) { const v = Math.round(kinds.reduce((a, k) => a + S.TRUFFLES[k].coins, 0) * S.sellMult(g));
   g.coins += v; g.stats.earned += v; g.stats.sold += kinds.length; return v; }
-function floatCoins(v, at) { // "+N" rising over a world point (or under the coin chip if that point is off screen)
+function floatCoins(v, at, icon = false) { // "+N" rising over a world point (or under the coin chip if that point is off screen); icon: the HUD's coin
   const el = document.createElement('div'); el.textContent = '+' + v; el.className = 'float-coins';
-  const w = engine.getRenderWidth(), h = engine.getRenderHeight(), p = B.Vector3.Project(new B.Vector3(at.x, 1.2, at.z), B.Matrix.IdentityReadOnly, scene.getTransformMatrix(), cam.viewport.toGlobal(w, h));
+  if (icon) { const svg = document.querySelector('#coins')?.parentElement?.querySelector('svg'); if (svg) { const c = svg.cloneNode(true); c.setAttribute('width', '1.1em'); c.setAttribute('height', '1em'); c.style.cssText = 'vertical-align:-0.15em;margin-left:0.15em'; el.appendChild(c); } }
+  const w = engine.getRenderWidth(), h = engine.getRenderHeight(), p = B.Vector3.Project(new B.Vector3(at.x, at.y ?? 1.2, at.z), B.Matrix.IdentityReadOnly, scene.getTransformMatrix(), cam.viewport.toGlobal(w, h));
   const on = p.z > 0 && p.z < 1 && p.x > 0 && p.x < w && p.y > 0 && p.y < h, sc = engine.getHardwareScalingLevel();
   el.style.left = (on ? p.x * sc : 80) + 'px'; el.style.top = (on ? p.y * sc : 70) + 'px'; document.body.appendChild(el);
   requestAnimationFrame(() => el.classList.add('go')); setTimeout(() => el.remove(), 1500); }
+
+// ---------- treasure chests (DESIGN §22; layout + collision + open pose in chests.js). Saved: G.chests = opened ids, G.chestHP = buried dig HP.
+G.chests ||= []; G.chestHP ||= {};
+const chestCols = chestColliders();
+const bakeGeos = (name, geos) => { const g = new THREE.Group(); for (const geo of geos) g.add(new THREE.Mesh(geo, lam(0xffffff))); return bakeGroup(g, name); };
+for (const c of CHESTS) { for (const r of chestRocks(c)) bakeGeos('rock', rockGeos(r.r, r.top, r.seed)).forEach(m => { m.position.set(r.x, 0, r.z); m.freezeWorldMatrix(); });
+  const lg = chestLog(c); if (lg) bakeGeos('log', logGeos(lg.len, lg.r)).forEach(m => { m.position.set(lg.x, lg.r * 0.9, lg.z); m.rotation.y = lg.ry; m.freezeWorldMatrix(); }); }
+const glowTex = (() => { const t = new B.DynamicTexture('chestGlowTex', 64, scene, false), x = t.getContext(), g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  g.addColorStop(0, 'rgba(255,230,140,1)'); g.addColorStop(0.4, 'rgba(255,190,60,0.5)'); g.addColorStop(1, 'rgba(255,160,40,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); t.update(); t.hasAlpha = true; return t; })();
+const glowMatC = new B.StandardMaterial('chestGlowM', scene); Object.assign(glowMatC, { disableLighting: true, emissiveTexture: glowTex, opacityTexture: glowTex, alphaMode: B.Engine.ALPHA_ADD, fogEnabled: false });
+glowMatC.diffuseColor = B.Color3.Black(); glowMatC.disableDepthWrite = true;
+const CG = chestGeos(), chestState = CHESTS.map(c => { const p = chestPlace(c), root = new B.TransformNode('chestRoot', scene), lid = new B.TransformNode('chestLid', scene);
+  root.position.set(p.x, p.y, p.z); root.rotation.y = p.ry; lid.parent = root; lid.position.set(0, 0.42, -0.25);
+  bakeGeos('chestBase', [...CG.base, ...CG.coins]).forEach(m => { m.parent = root; });
+  bakeGeos('chestLidM', CG.lid).forEach(m => { m.parent = lid; });
+  const glow = B.MeshBuilder.CreatePlane('chestGlow', { size: 1.7 }, scene); glow.parent = root; glow.position.y = 0.6; glow.billboardMode = B.Mesh.BILLBOARDMODE_ALL; glow.material = glowMatC; glow.isPickable = false; glow.visibility = 0;
+  let mound = null; if (c.kind === 'buried') { mound = B.MeshBuilder.CreateSphere('chestMound', { diameter: 1.5, segments: 10 }, scene); mound.scaling.y = 0.12; mound.position.set(p.x, 0, p.z);
+    mound.material = pbr('chestMoundM', { color: 0x5e4029 }); mound.receiveShadows = true; }
+  const s = { c, p, root, lid, glow, mound, open: G.chests.includes(c.id), anim: -1, wob: 0 }; return s; });
+const chestHP = s => s.c.kind === 'buried' ? (G.chestHP[s.c.id] ?? s.c.hp) : 0;
+function placeChest(s, wob = 0) { const f = s.c.kind === 'buried' ? chestHP(s) / s.c.hp : 0; // buried: sunk 0.62 m (out of sight) and rises as it is dug
+  s.root.position.y = s.p.y - 0.62 * f + (wob ? Math.abs(Math.sin(wob * 40)) * 0.03 : 0); s.root.rotation.z = Math.sin(wob * 40) * wob * 0.4;
+  const col = chestCols.find(k => k.chest === s.c.id); if (col) col.top = Math.max(0, s.root.position.y + 0.6);
+  if (s.mound) { s.mound.scaling.set(1 + (1 - f) * 0.25, 0.12 * (0.35 + 0.65 * f), 1 + (1 - f) * 0.25); } }
+chestState.forEach(s => { placeChest(s); if (s.open) { s.lid.rotation.x = chestOpenPose(1).lid; } });
+const nearChest = () => chestState.find(s => !s.open && chestHP(s) <= 0 && Math.hypot(player.x - s.p.x, player.z - s.p.z) < 1.7 && Math.abs(vy.y - s.p.y) < 0.7);
+const chestPrompt = () => nearChest() ? 'E: open the chest' : '';
+let aimedChest = null;
+function findChestAim(other) { // the buried chest's mound, if it is nearer along the view ray than the aimed truffle
+  let best = null, bestAlong = 1e9;
+  for (const s of chestState) { if (s.c.kind !== 'buried' || chestHP(s) <= 0) continue; tmp.set(s.p.x - camPos.x, 0.1 - camPos.y, s.p.z - camPos.z);
+    const along = tmp.dot(ray); if (along <= 0 || along > REACH + 0.5) continue; if (tmp.addScaledVector(ray, -along).length() < 0.75 && along < bestAlong) { best = s; bestAlong = along; } }
+  if (best && other) { const ox = (other.x ?? other.m.position.x) - camPos.x, oz = (other.z ?? other.m.position.z) - camPos.z; if (Math.hypot(ox, oz) < bestAlong - 0.3) return null; }
+  return best; }
+function tapChest(s) { const hp = Math.max(0, chestHP(s) - S.tapPower(G)); G.chestHP[s.c.id] = hp; chopKick = 1; s.wob = 0.22; placeChest(s, 0.22); refreshShadows();
+  dirtFlick(s.p); dirtFlick({ x: s.p.x + 0.3, z: s.p.z - 0.2 }); if (audioStarted()) sfx.scratch(1 + (1 - hp / s.c.hp) * 0.7);
+  if (hp <= 0) { burst(true, s.p.x, 0.6, s.p.z, 6); if (audioStarted()) sfx.pick(); ui.toast('A treasure chest! Press E to open it'); }
+  save(); }
+function chestE() { const s = nearChest(); if (!s) return false;
+  s.open = true; s.anim = 0; G.chests.push(s.c.id); G.coins += s.c.coins; save(); // coins once, right away (saved before the show)
+  if (audioStarted()) sfx.creak(); return true; }
+// coins bursting out in an arc toward you, then flying into your pocket
+const coinGeo = new THREE.CylinderGeometry(0.07, 0.07, 0.018, 12), coinProto = toMesh('coinFxTpl', coinGeo); coinProto.material = pbr('coinFxM', { color: 0xffc83a, rough: 0.35, emissive: lin(0x6a4a00) }); coinProto.setEnabled(false);
+const coinFx = [];
+function coinBurst(s, n) { const dx = player.x - s.p.x, dz = player.z - s.p.z, d = Math.hypot(dx, dz) || 1;
+  for (let i = 0; i < n; i++) { const m = coinProto.clone('coinFx'); m.setEnabled(true); m.position.set(s.p.x, s.root.position.y + 0.5, s.p.z); m.rotation.set(Math.random() * 3, Math.random() * 3, 0);
+    const a = (Math.random() - 0.5) * 1.4, sp = 1.2 + Math.random() * 1.2, ca = Math.cos(a), sa = Math.sin(a);
+    coinFx.push({ m, v: new B.Vector3((dx / d * ca - dz / d * sa) * sp, 3.4 + Math.random() * 1.6, (dz / d * ca + dx / d * sa) * sp), t: 0, delay: i * 0.035, spin: 8 + Math.random() * 10 }); } }
+function updateChests(dt, t) {
+  for (const s of chestState) { if (s.wob > 0) { s.wob = Math.max(0, s.wob - dt); placeChest(s, s.wob); }
+    if (s.anim >= 0) { s.anim += dt; const k = s.anim / OPEN_T, pose = chestOpenPose(k); s.lid.rotation.x = pose.lid; refreshShadows();
+      s.glow.visibility = pose.glow * (k < 1.5 ? 1 : Math.max(0.35, 1 - (k - 1.5) * 0.4)); s.glow.scaling.setAll(0.6 + pose.glow * 0.5 + Math.sin(t * 6) * 0.04);
+      if (k >= 0.3 && !s.burst) { s.burst = true; coinBurst(s, Math.min(18, 6 + Math.round(s.c.coins / 8))); burst(true, s.p.x, s.root.position.y + 0.7, s.p.z, 6);
+        floatCoins(s.c.coins, { x: s.p.x, y: s.root.position.y + 1.3, z: s.p.z }, true); if (audioStarted()) { sfx.chime(); sfx.coin(); } duckMusic(); ui.hud(); }
+      if (k > 4) { s.anim = -1; s.glow.visibility = 0.35; } }
+    if (s.mound && chestHP(s) > 0 && t - sniffAt < S.sniff(G).glow + 0.8 && Math.hypot(player.x - s.p.x, player.z - s.p.z) < S.sniff(G).radius && Math.random() < dt * 5)
+      burst(true, s.p.x + (Math.random() - 0.5) * 0.9, 0.15, s.p.z + (Math.random() - 0.5) * 0.9, 1); } // sparkles while you sniff
+  for (let i = coinFx.length - 1; i >= 0; i--) { const f = coinFx[i]; if (f.delay > 0) { f.delay -= dt; continue; } f.t += dt;
+    if (f.t < 0.7) { f.v.y -= 9.8 * dt; f.m.position.addInPlace(f.v.scale(dt)); if (f.m.position.y < 0.03 + (floorAt(chestCols, f.m.position.x, f.m.position.z, f.m.position.y) || 0)) f.v.y = Math.abs(f.v.y) * 0.4; }
+    else { const k = Math.min(1, (f.t - 0.7) * 3.5); f.m.position = B.Vector3.Lerp(f.m.position, new B.Vector3(camPos.x, camPos.y - 0.3, camPos.z), k * 0.4); f.m.scaling.setAll(1 - k * 0.6); }
+    f.m.rotation.x += f.spin * dt; if (f.t > 1.05) { f.m.dispose(); coinFx.splice(i, 1); } } }
 
 // ---- digger's panniers + the snout-to-pannier pose live in pig-anims.js (shared with the showcase page)
 const pannierSlots = lumpSlots(i => pannierSlot(i, o));
@@ -1125,11 +1190,13 @@ function frame() {
   const r = Math.hypot(player.x, player.z); if (r > BOUND) player.multiplyScalar(BOUND / r);
   for (const tr of trees) { const dx = player.x - tr.position.x, dz = player.z - tr.position.z, d = Math.hypot(dx, dz), rr = tr.s * tr.trunkR + 0.3;
     if (d < rr && d > 0) { player.x = tr.position.x + dx / d * rr; player.z = tr.position.z + dz / d * rr; } }
-  vy.v -= GRAV * dt; vy.y = Math.max(0, vy.y + vy.v * dt); if (vy.y === 0 && vy.v < 0) { if (vy.v < -3 && audioStarted()) step('grass'); vy.v = 0; }
+  pushOut(chestCols, player, vy.y); const floor = floorAt(chestCols, player.x, player.z, vy.y); // rocks, log, chests: stand on tops, blocked by sides
+  vy.y = Math.max(floor, vy.y + vy.v * dt - 0.5 * GRAV * dt * dt); vy.v -= GRAV * dt; // exact parabola: jump heights match the shop's metres at any frame rate if (vy.y === floor && vy.v < 0) { if (vy.v < -3 && audioStarted()) step(floor ? 'leaves' : 'grass'); vy.v = 0; }
+  onGround = vy.y <= floor + 1e-4;
   for (const q of posts) if (!q.cart) { const dx = player.x - q.x, dz = player.z - q.z, d = Math.hypot(dx, dz); if (d < 1.1 && d > 0) { player.x = q.x + dx / d * 1.1; player.z = q.z + dz / d * 1.1; } }
   if (player.distanceTo(cartCollide) < 1.6) player.add(tmp.copy(player).sub(cartCollide).setY(0).setLength(1.6 - player.distanceTo(cartCollide)));
   fovNow += ((sprinting ? 64 : 60) - fovNow) * Math.min(1, dt * 8); cam.fov = fovNow * Math.PI / 180; // sprint: FOV +4 deg
-  camPos.set(player.x, 1.6 + vy.y + (speed && !vy.y ? Math.sin(t * (sprinting ? 12 : 9)) * (sprinting ? 0.04 : 0.03) : 0), player.z);
+  camPos.set(player.x, 1.6 + vy.y + (speed && onGround ? Math.sin(t * (sprinting ? 12 : 9)) * (sprinting ? 0.04 : 0.03) : 0), player.z);
   ray.set(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
   cam.position.set(camPos.x, camPos.y, camPos.z); camTarget.set(camPos.x + ray.x, camPos.y + ray.y, camPos.z + ray.z); cam.setTarget(camTarget);
   sunDisc.position.copyFrom(cam.position).addInPlace(SUN_DIR.scale(180));
@@ -1138,10 +1205,11 @@ function frame() {
   // aim: buried vs loose, whichever is nearer; while the button is held only buried ones count (holding never picks up)
   aimed = findAim(); aimedLoose = null;
   if (!mouseDown) { const fl = findLooseAim(); if (fl) { let along = 1e9; if (aimed) { tmp.set(aimed.x - camPos.x, aimed.s * 0.45 - camPos.y, aimed.z - camPos.z); along = tmp.dot(ray); } if (fl.along < along) { aimedLoose = fl.l; aimed = null; } } }
-  marker.isVisible = !!(aimed || aimedLoose); if (aimed) marker.position.set(aimed.x, 0.02, aimed.z); else if (aimedLoose) marker.position.set(aimedLoose.m.position.x, 0.02, aimedLoose.m.position.z);
+  aimedChest = findChestAim(aimed || aimedLoose); if (aimedChest) { aimed = null; aimedLoose = null; }
+  marker.isVisible = !!(aimed || aimedLoose || aimedChest); if (aimedChest) marker.position.set(aimedChest.p.x, 0.02, aimedChest.p.z); if (aimed) marker.position.set(aimed.x, 0.02, aimed.z); else if (aimedLoose) marker.position.set(aimedLoose.m.position.x, 0.02, aimedLoose.m.position.z);
   updatePigs(dt, t);
-  ui.setPrompt(aimedLoose ? (S.room(G) > 0 ? 'Click to pick up' : 'Basket full') : aimed ? (S.stat(G, 'hold') ? 'Hold click to dig' : 'Click to dig') : (postPrompt() || pigPrompt() || (atCart() && (G.basket.length || heldCrate) ? 'E: sell ' + (G.basket.length + (heldCrate?.data.truffles.length || 0)) + ' truffles' + (heldCrate ? ' (basket + crate)' : ' (' + S.basketValue(G) + ' coins)') : '')));
-  updateDig(dt); updateMachete(dt, t);
+  ui.setPrompt(aimedChest ? (S.stat(G, 'hold') ? 'Hold click to dig' : 'Click to dig') : chestPrompt() || (aimedLoose ? (S.room(G) > 0 ? 'Click to pick up' : 'Basket full') : aimed ? (S.stat(G, 'hold') ? 'Hold click to dig' : 'Click to dig') : (postPrompt() || pigPrompt() || (atCart() && (G.basket.length || heldCrate) ? 'E: sell ' + (G.basket.length + (heldCrate?.data.truffles.length || 0)) + ' truffles' + (heldCrate ? ' (basket + crate)' : ' (' + S.basketValue(G) + ' coins)') : ''))));
+  updateDig(dt); updateMachete(dt, t); updateChests(dt, t);
   for (let i = flying.length - 1; i >= 0; i--) { const f = flying[i]; if (f.delay > 0) { f.delay -= dt; continue; }
     if (f.hop > 0) { f.hop -= dt; f.m.position.y += f.vy * dt; f.vy -= 9 * dt; f.m.rotation.x += dt * 9; continue; } // pops out of the ground first
     f.t += dt * 4; const k = Math.min(f.t, 1);
@@ -1185,5 +1253,5 @@ api.bench = (n = 30) => { const gl = engine._gl, px = new Uint8Array(4); engine.
   for (let i = 0; i < 3; i++) frame(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
   const t0 = performance.now(); for (let i = 0; i < n; i++) frame(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
   const ms = (performance.now() - t0) / n; engine.runRenderLoop(frame); return +ms.toFixed(2); };
-api.B = B; api.music = () => music; api.pigs = pigs; api.hire = () => pigE(); api.crates = crates; api.posts = posts; api.newCrate = newCrate; api.heldCrate = () => heldCrate; api.pet = () => petPig(); api.nearPig = () => nearPig; api.gfx = gfx; api.setGfx = setGfx; api.gfxMenu = gfxMenu; api.autoState = () => ({ autoLevel, autoLocked, autoLast });
+api.B = B; api.music = () => music; api.pigs = pigs; api.hire = () => pigE(); api.crates = crates; api.posts = posts; api.newCrate = newCrate; api.chests = chestState; api.chestCols = chestCols; api.openChest = () => chestE(); api.onGround = () => onGround; api.jump = () => jump(); api.tapChest = s => tapChest(s); api.aimedChest = () => aimedChest; api.heldCrate = () => heldCrate; api.pet = () => petPig(); api.nearPig = () => nearPig; api.gfx = gfx; api.setGfx = setGfx; api.gfxMenu = gfxMenu; api.autoState = () => ({ autoLevel, autoLocked, autoLast });
 window.__truffles = window.__babylon = api;

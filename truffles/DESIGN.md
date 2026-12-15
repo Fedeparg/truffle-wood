@@ -259,7 +259,7 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
 ## 23. Level design: one connected map ✅ (owner, Dec 15)
 - (owner) The world is **one big connected map**, not separate levels.
 - (owner) It must not look like an infinite world: **natural barriers** close it in and separate the zones.
-- (owner) **Size: 10–15× the current circle (radius 33.5 m), maybe more.** That's an area of roughly 35k–55k m², or about 200–250 m across. The final size depends on the performance we reach, so first comes a performance spike with world streaming.
+- (owner) **Size: about 1 km × 1 km.** 240 m was "absolutamente enano". Design the map first; we solve the tech (streaming, LOD) after. A perf spike is running in parallel. Each zone is ~300–400 m. Today's 67 m circle is a small corner of zone 1.
 - 💡 My proposal: a valley closed in by cliffs and mountains on the far sides. Zones run in a loop around a central hill, each opened by a natural barrier:
   1. **Truffle Wood (zone 1)**, the current beech/oak grove. The cart and the starting area are here.
   2. **Riverside (zone 2)**: across a stream. The bridge is broken; you pay coins to repair it. That's a permanent world change, not an item. The first pigs are here.
@@ -272,3 +272,12 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
 - **The current zone 1 map** stays the core of zone 1.
 - **Secrets** (ledges, buried chests) are spread across all zones.
 - Next steps: the perf spike sets the real size; then a top-down layout map (`truffles/map-plan.svg`) for the owner to review; then build.
+
+## 24. Zone progress, completion bonus, world map (owner, Dec 15)
+- ✅ **HUD zone chip:** truffles found / total in this zone, e.g. "Zone 1 120 / 406". Built.
+- (owner) **Zone completion bonus.** My default: finishing a zone gives a one-off coin chest at the zone's stand plus a permanent +10% sell price, with a little celebration (fanfare, confetti, toast).
+- (owner) **World map** with fog of war. My defaults:
+  - Press M to open a parchment-style map.
+  - Shows where the player is (an arrow).
+  - Unvisited areas stay hidden under fog; the fog clears in a ~40 m radius as you walk, and that is saved.
+  - Discovered landmarks and posts get icons.

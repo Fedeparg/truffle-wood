@@ -32,6 +32,8 @@ export const sfx = {
   special: () => [0, 0.08, 0.16].forEach((d, i) => blip(880 * (1 + i * 0.25), 1320 * (1 + i * 0.25), 0.18, 'sine', 0.08, d)),
   coin: () => { blip(988, 988, 0.08, 'square', 0.04); blip(1319, 1319, 0.2, 'square', 0.04, 0.08); },
   nope: () => blip(220, 160, 0.15, 'triangle', 0.08),
+  creak: () => { blip(140, 95, 0.22, 'sawtooth', 0.035); blip(180, 120, 0.18, 'sawtooth', 0.03, 0.16); blip(110, 150, 0.3, 'sawtooth', 0.03, 0.3); }, // chest lid
+  chime: () => [784, 988, 1175, 1568].forEach((f, i) => blip(f, f, 0.5, 'sine', 0.07, 0.25 + i * 0.09)), // treasure!
   hop: () => { blip(300, 520, 0.11, 'sine', 0.07); step('leaves'); }, // double jump: soft rising boing + a rustle
   scratch: (pitch = 1) => { const a = audio(), t = a.currentTime, src = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain(); // one dig tap; pitch rises as the truffle comes loose
     src.buffer = noise(a); src.playbackRate.value = (0.6 + Math.random() * 0.2) * pitch; f.type = 'bandpass'; f.frequency.value = (800 + Math.random() * 300) * pitch; f.Q.value = 0.9;
