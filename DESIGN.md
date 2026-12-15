@@ -37,6 +37,41 @@ The owner played v2. The top-down shear → knit → wrap loop has no spark, and
   - You wake a granny by covering something of hers, such as the bench she dozes on.
 - **Progress:** the village is split into zones (streets, the square, the church). Finishing a zone opens the next one and is a natural stopping point. Secrets are hidden around the world.
 
+### Tools and economy (proposal, Dec 15; the owner asked to define these before the grannies)
+**Economy**
+- **Biscuits** (main currency): the neighbours pay when an object reaches 100% covered. Bigger objects pay more. Spent at the shop on new tools and upgrades.
+  - Cost grows about 10% per level: `base × 1.10^level`.
+- **Lost buttons** (rare currency, like Carrot Souls): hidden around the village as secrets, about 25 in all. They buy the upgrades that add a new verb to a tool, so exploring pays off.
+- **Zones:** finishing a zone pays a biscuit bonus, opens the next zone and puts a new tool on sale.
+
+**Where you get tools:** at the village haberdashery (mercería) on the square, run by a shopkeeper character. A tool appears there when its zone opens. The first one, the needles, is in grandma's knitting basket at home.
+
+**Surfaces, so no tool makes another useless.** Every object is made of parts tagged by type. Each tool covers its own type about 3× faster and other types about 3× slower. Later objects mix several types, so you switch tools.
+
+| Surface | Examples | Best tool |
+|---|---|---|
+| Small and detailed | gnome, lamp-post top, bench legs, mailbox | Needles |
+| Long or high | fences, railings, power lines, tree tops, tower | Crochet hook |
+| Big and flat | walls, car bodies, roofs, the bus | Yarn gun |
+| Huge | whole buildings | Knitting-machine backpack |
+
+**The tools, in unlock order**
+1. **Knitting needles** (start, zone 1: grandma's garden and street)
+   - Use: hold to knit where you aim. Short range, small spot.
+   - Upgrades: faster knitting; longer reach; *(button)* **double needles**, which knit two spots at once.
+2. **Crochet hook** (zone 2: the square)
+   - Use: throws a line of yarn to a far point. The line runs along whatever long thing it hits.
+   - Upgrades: longer throw; the line runs further on its own; *(button)* **chain**, where the line jumps to the next nearby object.
+3. **Yarn gun** (zone 3: the high street with its cars and shops)
+   - Use: sprays a wide cone of knitting. Very fast on flat surfaces, wasteful on small things.
+   - Upgrades: wider cone; more range; *(button)* **pompom grenade**, a throwable burst that covers a patch.
+4. **Knitting-machine backpack** (zone 5, late: the whole village)
+   - Use: as you walk it knits a huge sheet behind you. Walk a loop round a building and the sheet drapes over it (this brings back v2's wrapping, in a bigger form).
+   - Upgrades: wider sheet; faster walking while it runs; *(button)* **airdrop**, which drops a sheet from above when you jump off something high.
+5. Zone 4 (the church and tower) adds no new tool. It is the first big **combo** object, where you need hook, gun and needles together.
+
+**Rough pacing (2–4 h):** zones of about 20–40 min each. Something new every 5–8 min: a tool, an upgrade with a new verb, a granny, a secret or a gag object.
+
 **Assumptions (decided by me per rule 3, change freely):**
 - Saving: autosave every 30–60 s and when the tab is hidden.
 - Offline progress: grannies do a little work while you're away, capped.
