@@ -159,3 +159,11 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
   - You can pick one up (one at a time, walking a bit slower) and sell it at the cart as a batch.
   - Crates are saved.
 - Replaces the earlier "crate at home, collect with E" flow and my truffle-pile proposal.
+
+## 18. Selling posts (owner, Dec 15)
+- ✅ (owner) You shouldn't always have to walk back to the one cart. Each zone has **specific selling spots that you unlock by paying coins**. Once one is unlocked, you can sell there.
+- Defaults (mine):
+  - Zone 1 has the starting cart plus one locked buyer's stand deeper in the grove, costing 150.
+  - Hauler pigs deliver to the nearest unlocked post.
+  - The stall tier bonus stays global, based on lifetime earnings.
+  - Posts are defined as data, one list per zone.
