@@ -107,7 +107,7 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
 - ✅ (Ana) A pig that digs up a **white truffle** gets excited: a happy hop, a squeal followed by a happy oink, a sparkle burst, and a toast. White truffles are worth more (12 vs 1). Pigs can be found **asleep** at their spots.
 - ✅ (owner) **Pigs are found, not bought from a menu.** You meet a pig in the forest (asleep under a tree, snuffling around) and **hire it by paying truffles from your basket**, not coins. Pigs are truffle pigs, so truffles are their wage. This keeps you in the manual-picking loop: to hire you must go pick.
 - Defaults (mine, to judge in play):
-  - ✅ (owner) **Pigs are rare: 5–8 in the whole game.** Zone 1 has 2: a pink pig asleep by the path (10 truffles) and a potbelly deeper in the grove (40). Later zones add 1–2 each.
+  - ✅ (owner) **Pigs are rare: 5–8 in the whole game.** (owner) **Zone 1 has no pigs**: you do it all by hand. The first pigs are in zone 2 (pink, 10 truffles; potbelly, 40), and later zones add 1–2 each. Dev flag `?pigs` spawns test pigs in zone 1.
   - ✅ (owner) **Pig upgrades are the heart of the mid-game**, and every pig gets its own. Planned: nose (action radius), digging speed, walking speed, carry amount, crate size, a white-truffle nose, and "Follow me" (herding).
   - ~~Carries to the cart and auto-sells~~. Replaced by the owner's rules below.
 - ✅ (owner) **Every animation has a reason.**
