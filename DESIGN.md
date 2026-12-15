@@ -51,8 +51,19 @@ Knitting creates metres, walking spends them, so the two branches need each othe
 ## Ending
 The scarf meets itself on the far side; the camera shows the planet in a cosy knot. "Done. It was a bit too long, honestly." Then: "Now she can only knit the matching hat." Credits in stitches, sheep cameo.
 
-## Aesthetic
-Simple 3D, low poly but reasonably detailed. Approach TBD (see research).
+## Scale model (architecture)
+Length spans 5 cm to 40,075 km, so one world space can't hold it literally.
+- **Zone-relative units**: each zone has its own metres-per-world-unit. The camera pull-out at a zone change *is* the rescale.
+- The sim keeps the true length in metres, separate from world positions (pure modules, no THREE).
+- The scarf is drawn as a bounded, resampled polyline of the current zone's stretch.
+- Cats spawn on the visible stretch, not the true tail.
+
+## Aesthetic and tech
+Simple 3D, low poly but reasonably detailed, all built in code from primitives.
+- Three.js + Vite (npm, project-local). Flat or toon shading, a fixed 8–12 colour palette, hemisphere + one shadowed directional light, fog, blob shadows.
+- Scarf: verlet rope for the live tail, rendered as a striped ribbon.
+- Planet view later: single scene, detail toggled by camera distance.
+- Checked in the app's Browser pane with screenshots; Playwright only if needed later.
 
 ## Open questions
 - How to do the 3D for free in the browser (engine, procedural models).

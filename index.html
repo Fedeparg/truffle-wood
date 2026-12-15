@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Grandma's Scarf</title>
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: #f6e7d8; font-family: ui-rounded, "SF Pro Rounded", system-ui, sans-serif; user-select: none; }
+      #app canvas { display: block; cursor: pointer; }
+      .hud { position: fixed; top: 16px; left: 16px; right: 16px; display: flex; flex-direction: column; gap: 6px; pointer-events: none; color: #4a3b52; }
+      .hud .row { display: flex; align-items: baseline; gap: 14px; }
+      #length { font-size: 34px; font-weight: 800; letter-spacing: -0.5px; }
+      .sub { font-size: 14px; opacity: 0.75; }
+      .track { height: 10px; max-width: 420px; background: #fff8; border-radius: 6px; overflow: hidden; border: 2px solid #4a3b5233; }
+      #bar { height: 100%; width: 0.4%; background: repeating-linear-gradient(90deg, #d94f4f 0 8px, #f7d26a 8px 16px, #4f9fd9 16px 24px); }
+      .help { position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); font-size: 14px; color: #4a3b52cc; background: #fff9; padding: 6px 14px; border-radius: 20px; pointer-events: none; }
+      #toast { position: fixed; top: 110px; left: 50%; transform: translate(-50%, -8px); background: #4a3b52; color: #fff; padding: 8px 16px; border-radius: 12px; font-size: 15px; opacity: 0; transition: all .25s; pointer-events: none; }
+      #toast.show { opacity: 1; transform: translate(-50%, 0); }
+      .pop { position: fixed; font-weight: 800; font-size: 18px; pointer-events: none; transform: translate(-50%, -100%); animation: pop .9s ease-out forwards; text-shadow: 0 1px 0 #fff; }
+      @keyframes pop { to { transform: translate(-50%, -260%); opacity: 0; } }
+    </style>
+  </head>
+  <body>
+    <div id="app"></div>
+    <div class="hud">
+      <div class="row"><span id="length">0 m</span><span class="sub">of 40,075 km · <span id="zone"></span> · <span id="stitches">0</span> stitches</span></div>
+      <div class="track"><div id="bar"></div></div>
+    </div>
+    <div id="toast"></div>
+    <div class="help">Click or Space to knit · WASD to walk · walk to a cat and click to shoo it</div>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
