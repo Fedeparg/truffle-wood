@@ -149,7 +149,7 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
 ## 17. Pig roles and crates as objects ✅ (owner, Dec 15)
 - **Pink pigs dig.**
   - When hired, they appear wearing a little wicker basket strapped to their back, and it fills visibly as they dig.
-  - When the basket is full, they go home and it becomes a crate next to their home.
+  - (owner) When the basket is full, it becomes a crate **right where the pig is standing**, with no trip home. The pig then keeps digging.
   - **Basket size = crate size**: one variable.
 - **Black pot-bellied pigs haul.**
   - They take full crates to the cart, where the crates sell automatically as one batch.
