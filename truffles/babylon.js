@@ -8,8 +8,19 @@ import { Tree } from '@dgreenheck/ez-tree';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { makeTruffleGeometry } from './truffle.js';
 import * as S from './sim.js';
-import { audio, audioStarted, step, sfx } from './sound.js';
+import { audio, audioStarted, step, sfx, sfxOut, setVolumes } from './sound.js';
+// music.js (being written by another agent): picked up automatically once the file exists; until then, no music
+const musicMod = Object.values(import.meta.glob('./music.js'))[0];
+let music = null, musicStarting = false;
+function startMusic() { if (music || musicStarting || !musicMod) return; musicStarting = true;
+  musicMod().then(m => { music = m.createMusic(audio()); applyMusicVol(); return music.start(); }).catch(e => console.warn('[music]', e)); }
+const duckMusic = () => music?.duck?.(0.5, 1.2);
+// music.js plays through its own Tone.js output (not our music gain), so the Music and Master sliders drive its setVolume
+const applyMusicVol = () => music?.setVolume?.(gfxVol.music * gfxVol.master);
+const gfxVol = { master: 1, music: 0.6 };
 import { createHud } from './hud.js';
+import { makePig, animatePig } from './pig-bjs.js';
+import { createPigSounds } from './pig-sound.js';
 
 // DEV: development-only UI (key help line at the bottom, FPS counter on by default). Set false for the final build.
 const DEV = true;
@@ -427,6 +438,17 @@ function showStall(tier, announce) { if (tier === shownTier) return;
 // ---------- game state, save (own key, so the three.js and Babylon versions don't clobber each other) ----------
 const SAVE_KEY = 'truffle-wood-bjs-v1';
 if (location.search.includes('reset')) { localStorage.removeItem(SAVE_KEY); history.replaceState(null, '', location.pathname); }
+// DEV: ?preset=mid writes a mid-game save (to test pigs without replaying) and reloads without the param.
+// Basket level 8 (holds 51) with 50 truffles: enough to hire both test pigs (10 + 40) right away. Implies ?pigs (the test pigs).
+if (params.get('preset') === 'mid') {
+  const g = S.createGame(); Object.assign(g.levels, { hold: 1, speed: 2, vision: 1, sniffRadius: 1, basket: 8 });
+  g.coins = 200; g.basket = [...Array(49).fill('black'), 'white']; g.stats.earned = 60; g.stats.picked = 160; g.stats.sold = 30; g.stats.specials = 1;
+  const trees3 = [8, 12, 13]; // three groves away from the pigs' homes: every truffle under them, then the nearest others, ~120 in all
+  const near = t => Math.min(...trees3.map(k => Math.hypot(t.x - spots[k][0], t.z - spots[k][1])));
+  const chosen = [...T].sort((a, b) => (trees3.includes(b.tree) - trees3.includes(a.tree)) || near(a) - near(b)).slice(0, 120);
+  g.picked = chosen.map(t => t.n); g.treeHarvest = spots.map((_, k) => chosen.filter(t => t.tree === k).length); g.pigs = [];
+  localStorage.setItem(SAVE_KEY, JSON.stringify(g)); location.replace(location.pathname + '?pigs'); await new Promise(() => {});
+}
 const G = Object.assign(S.createGame(), JSON.parse(localStorage.getItem(SAVE_KEY) || '{}'));
 G.levels = Object.assign(S.createGame().levels, G.levels);
 const save = () => localStorage.setItem(SAVE_KEY, JSON.stringify(G));
@@ -451,11 +473,11 @@ addEventListener('keydown', e => { keys[e.code] = true;
     else if (sniffCD > 0) ui.toast(`Your nose needs ${Math.ceil(sniffCD)} s to recover`);
     else { doSniff(); sniffCD = S.sniff(G).cooldown; sfx.sniff(); } }
   if (e.code === 'Space' && vy.y <= 0) vy.v = 5.2;
-  if (e.code === 'KeyE') trySell(); });
+  if (e.code === 'KeyE' && !tryHire()) trySell(); });
 addEventListener('keyup', e => keys[e.code] = false);
-canvas.addEventListener('mousedown', e => { audio(); if (document.pointerLockElement !== canvas) { canvas.requestPointerLock(); return; } if (e.button === 0) { mouseDown = true; tryPick(true); } });
+canvas.addEventListener('mousedown', e => { audio(); startMusic(); if (document.pointerLockElement !== canvas) { canvas.requestPointerLock(); return; } if (e.button === 0) { mouseDown = true; tryPick(true); } });
 addEventListener('mouseup', () => mouseDown = false);
-$('start').addEventListener('click', () => { audio(); canvas.requestPointerLock(); });
+$('start').addEventListener('click', () => { audio(); startMusic(); canvas.requestPointerLock(); });
 document.addEventListener('pointerlockchange', () => { $('start').style.display = document.pointerLockElement ? 'none' : (ui.shopOpen() || gfxOpen() ? 'none' : 'flex'); });
 addEventListener('mousemove', e => { if (document.pointerLockElement !== canvas) return; yaw -= e.movementX * 0.0024; pitch = Math.max(-1.35, Math.min(1.35, pitch - e.movementY * 0.0024)); });
 
@@ -481,24 +503,28 @@ function tryPick(click, target = aimed) {
     .sort((a, b) => Math.hypot(a.x - target.x, a.z - target.z) - Math.hypot(b.x - target.x, b.z - target.z));
   const take = [target, ...extra].slice(0, Math.max(1, Math.min(S.stat(G, 'multi'), S.room(G))));
   let white = false; for (const t of take) white = pickOne(t) || white;
-  if (white) { sfx.special(); ui.toast('A white truffle! Worth ' + S.TRUFFLES.white.coins + ' coins'); } else sfx.pick();
+  if (white) { sfx.special(); duckMusic(); ui.toast('A white truffle! Worth ' + S.TRUFFLES.white.coins + ' coins'); } else sfx.pick();
   if (take.length > 1) ui.toast(`Scooped ${take.length} truffles`);
   pickCD = S.stat(G, 'speed'); ui.hud(); refreshShadows();
 }
 // one truffle into the basket: kind rolls now (Keen nose applies at once); ones shown white at load stay white
 function pickOne(t) {
-  if (t.kind !== 'white') t.kind = S.rollKind(G);
-  S.pick(G, t.kind); t.alive = false; G.picked.push(t.n); drawTruffle(t); drawHole(t, true);
-  if (t.tree >= 0) { const n = ++G.treeHarvest[t.tree], lv = DECOR_AT.indexOf(n);
-    if (lv >= 0) { decorate(t.tree, lv + 1, true); sfx.cleared(); ui.toast(lv ? 'Wildflowers bloom where you harvested' : 'Mushrooms sprouted where you harvested'); } }
+  unearth(t); S.pick(G, t.kind);
   const f = tpl[t.v].clone('flying'); f.setEnabled(true); f.material = t.kind === 'white' ? tMatWhite : tMat;
   f.position.set(t.x, t.s * 0.45, t.z); f.scaling.setAll(t.s); f.rotation.set(t.rot.x, t.rot.y, t.rot.z); flying.push({ m: f, t: 0 });
   return t.kind === 'white';
 }
+// a truffle leaves the ground (player pick or pig dig): kind rolls now, hole, never respawns, counts toward the tree's harvest
+function unearth(t, extraLuck = 0) {
+  if (t.kind !== 'white') t.kind = S.rollKind(G, Math.random() - extraLuck);
+  t.alive = false; G.picked.push(t.n); drawTruffle(t); drawHole(t, true); refreshShadows();
+  if (t.tree >= 0) { const n = ++G.treeHarvest[t.tree], lv = DECOR_AT.indexOf(n);
+    if (lv >= 0) { decorate(t.tree, lv + 1, true); sfx.cleared(); ui.toast(lv ? 'Wildflowers bloom where you harvested' : 'Mushrooms sprouted where you harvested'); } }
+}
 function trySell() {
   if (player.distanceTo(CART) > 3.6) { if (G.basket.length) ui.toast('Walk to the cart to sell'); return; }
   if (!G.basket.length) { ui.toast('Your basket is empty'); return; }
-  const before = S.stallTier(G), n = G.basket.length, v = S.sell(G); sfx.coin(); setTimeout(() => showStall(S.stallTier(G), S.stallTier(G) > before), 900); ui.toast(`Sold ${n} truffle${n > 1 ? 's' : ''} for ${v} coin${v > 1 ? 's' : ''}`); ui.hud(); save();
+  const before = S.stallTier(G), n = G.basket.length, v = S.sell(G); sfx.coin(); duckMusic(); setTimeout(() => showStall(S.stallTier(G), S.stallTier(G) > before), 900); ui.toast(`Sold ${n} truffle${n > 1 ? 's' : ''} for ${v} coin${v > 1 ? 's' : ''}`); ui.hud(); save();
 }
 ui.hud(); showStall(S.stallTier(G), false);
 // Pre-warm: build a hidden copy of the biggest stall with its lanterns so the lantern-lit shader variants compile at load.
@@ -536,7 +562,7 @@ const PRESETS = {
   ultra: { scale: 1, grass: 1, shadows: 'high', rays: true, bloom: true, aa: 'msaa', leaves: 'high' },
 };
 const PRESET_NAMES = ['low', 'medium', 'high', 'ultra'];
-const gfx = Object.assign({ preset: 'auto', fps: DEV }, PRESETS.high, JSON.parse(localStorage.getItem(GFX_KEY) || '{}'));
+const gfx = Object.assign({ preset: 'auto', fps: DEV, volMaster: 1, volMusic: 0.6, volSfx: 1 }, PRESETS.high, JSON.parse(localStorage.getItem(GFX_KEY) || '{}'));
 let autoLevel = 2, autoLocked = false, autoGood = 0, autoWarm = 6, autoLast = 0;
 const bushLeaves = bushVariants.map(v => v.leaves);
 function applyGfx() {
@@ -556,14 +582,15 @@ function applyGfx() {
   const msaa = gfx.aa === 'msaa' ? 4 : 1;
   rays.samples = gfx.rays ? msaa : 1; pipe.samples = gfx.rays ? 1 : msaa;
   if (pipe.fxaaEnabled !== (gfx.aa === 'fxaa')) pipe.fxaaEnabled = gfx.aa === 'fxaa';
+  setVolumes({ master: gfx.volMaster, music: gfx.volMusic, sfx: gfx.volSfx }); gfxVol.master = gfx.volMaster; gfxVol.music = gfx.volMusic; applyMusicVol();
   fpsEl.style.display = gfx.fps ? 'block' : 'none'; refreshShadows();
 }
-function setGfx(change, fromAuto = false) {
+function setGfx(change, fromAuto = false, rerender = true) {
   Object.assign(gfx, change);
-  if (!fromAuto && !('preset' in change) && Object.keys(change).some(k => k !== 'fps')) gfx.preset = 'custom';
+  if (!fromAuto && !('preset' in change) && Object.keys(change).some(k => k !== 'fps' && !k.startsWith('vol'))) gfx.preset = 'custom';
   if (change.preset && PRESETS[change.preset]) Object.assign(gfx, PRESETS[change.preset]);
   if (change.preset === 'auto') { autoLocked = false; autoGood = 0; autoWarm = 4; Object.assign(gfx, PRESETS[PRESET_NAMES[autoLevel]]); }
-  applyGfx(); if (!fromAuto) localStorage.setItem(GFX_KEY, JSON.stringify(gfx)); if (gfxOpen()) renderGfx();
+  applyGfx(); if (!fromAuto) localStorage.setItem(GFX_KEY, JSON.stringify(gfx)); if (gfxOpen() && rerender) renderGfx();
 }
 // Auto: start at High; if the frame rate stays below 55 fps (target 60, also on 120 Hz screens), step down a preset.
 // After 20 s at full speed it probes one step up (never past High: Ultra is opt-in); if that drops, it goes back and stays.
@@ -596,12 +623,18 @@ function renderGfx() {
     ['Antialiasing', sel('aa', [['off', 'Off'], ['fxaa', 'FXAA'], ['msaa', 'MSAA 4x']])],
     ['Leaf particles', sel('leaves', [['low', 'Low'], ['high', 'High']])],
     ['FPS counter (P)', sel('fps', [[true, 'On'], [false, 'Off']])],
+    ['<b>Audio</b>', ''],
+    ...[['Master', 'volMaster'], ['Music', 'volMusic'], ['Sound effects', 'volSfx']].map(([l, k]) =>
+      [l, `<input type="range" data-k="${k}" min="0" max="1" step="0.05" value="${gfx[k]}"><small>${Math.round(gfx[k] * 100)}%</small>`]),
   ].map(([l, c]) => `<label><span>${l}</span><span>${c}</span></label>`).join('');
   $('gfx-note').textContent = gfx.preset === 'auto' ? `Auto is using ${PRESET_NAMES[autoLevel]} (${Math.round(engine.getRenderWidth())}×${Math.round(engine.getRenderHeight())} px)` : `${Math.round(engine.getRenderWidth())}×${Math.round(engine.getRenderHeight())} px`;
 }
 $('gfx').addEventListener('click', e => { const b = e.target.closest('button[data-p]'); if (b) setGfx({ preset: b.dataset.p }); });
 $('gfx').addEventListener('input', e => { const k = e.target.dataset.k; if (!k) return; let v = e.target.value;
-  v = e.target.type === 'range' ? +v : v === 'true' ? true : v === 'false' ? false : v; setGfx({ [k]: v }); });
+  if (e.target.type === 'range') { // don't rebuild the panel mid-drag: update the % label and the preset buttons only
+    setGfx({ [k]: +v }, false, false); e.target.nextElementSibling.textContent = Math.round(v * 100) + '%';
+    $('gfx').querySelectorAll('button[data-p]').forEach(b => b.classList.toggle('on', b.dataset.p === gfx.preset)); return; }
+  v = v === 'true' ? true : v === 'false' ? false : v; setGfx({ [k]: v }); });
 if (gfx.preset === 'auto') Object.assign(gfx, PRESETS[PRESET_NAMES[autoLevel]]);
 applyGfx();
 // nothing in this scene uses pointer picking: skip Babylon's per-mousemove scene pick (it ray-tests tree meshes on every move)
@@ -610,6 +643,193 @@ scene.skipPointerMovePicking = true; scene.skipPointerDownPicking = true; scene.
 for (const m of scene.meshes) if (!/^(sky|sunDisc|marker|sniffRing|flying|truffleTpl)/.test(m.name)) m.freezeWorldMatrix();
 let fpsAcc = 0, fpsN = 0, fpsT = 0, stepT = 0;
 const camTarget = new B.Vector3(), touched = new Set(), fwd = new THREE.Vector3(), side = new THREE.Vector3(), mv = new THREE.Vector3(), down = new THREE.Vector3(0, -0.35, 0);
+// ---------- truffle pigs: found asleep at spots in the wood, hired with basket truffles, then dig on their own (DESIGN §12) ----------
+// Rules (owner): every animation has a reason. Each pig works only inside pig.radius of its `home` and drops truffles in its own
+// crate there; the player collects them (E) into the basket. Everything keys off pig.home, so a later "Follow me" can move it.
+// Created after the static-mesh freeze above (pigs move). Pigs don't cast into the static shadow map: each has a soft blob decal.
+// Placement is data: pigs are rare (5-8 in the whole game), none in zone 1 (owner). Zone-2 entries go here when zone 2 exists.
+// { id, zone, x, z, ry (facing), kind, cost (truffles), asleep }
+const PIG_SPOTS = [];
+// DEV: ?pigs (implied by ?preset=mid) spawns two test pigs at the old zone-1 spots to try hiring, digging, petting and sounds
+const DEV_PIG_SPOTS = [
+  { id: 'test-pink', zone: 1, x: -3.6, z: -8.4, ry: 2.4, kind: 'pink', cost: 10, asleep: true }, // by the path, ~17 m from spawn
+  { id: 'test-potbelly', zone: 1, x: -13.6, z: -16.2, ry: 0.9, kind: 'potbelly', cost: 40, asleep: true }]; // deeper in the grove
+const zoneOpen = G.zone || 1; // zones beyond 1 aren't built yet
+const activeSpots = (params.has('pigs') ? DEV_PIG_SPOTS : PIG_SPOTS).filter(sp => sp.zone <= zoneOpen);
+// Per-pig stats live on each pig (pig upgrades will raise them); these are the starting values.
+const PIG_BASE = { radius: 10, digTime: 2, walkSpeed: 2.2, carry: 3, crateCap: 12, luck: 0 };
+const PIG_SCALE = 0.55, CRATE_MAX = 12; // CRATE_MAX: truffles the crate can show (a bigger crateCap still works, the pile just stops growing)
+const WAKE_DIST = 4, PIG_PITCH = { pink: 1.15, potbelly: 0.8 };
+const crateOf = h => ({ x: h.x + 1.1, z: h.z + 0.4 }); // the pig's crate stands beside its home spot
+
+// crate geometry baked once at the origin; each pig gets clones positioned at its crate spot
+const crateProto = (() => { const g = new THREE.Group(), wood = lam(0x8a5a32), dark = lam(0x5c3d24);
+  const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); g.add(m); };
+  add(new THREE.BoxGeometry(0.8, 0.05, 0.6), dark, 0, 0.03, 0);
+  for (const sz of [-1, 1]) for (const y of [0.1, 0.26]) add(new THREE.BoxGeometry(0.8, 0.1, 0.04), wood, 0, y, sz * 0.28);
+  for (const sx of [-1, 1]) for (const y of [0.1, 0.26]) add(new THREE.BoxGeometry(0.04, 0.1, 0.6), wood, sx * 0.38, y, 0);
+  for (const sx of [-1, 1]) for (const sz of [-1, 1]) add(new THREE.BoxGeometry(0.06, 0.34, 0.06), dark, sx * 0.38, 0.17, sz * 0.28);
+  const ms = bakeGroup(g, 'crate'); ms.forEach(m => m.setEnabled(false)); return ms; })();
+const crateSlots = new Float32Array((CRATE_MAX + 1) * 16); // slot 0: zero-size instance, so the shader compiles at load
+for (let i = 0; i < CRATE_MAX; i++) { o.position.set(((i % 4) - 1.5) * 0.16, 0.1 + Math.floor(i / 8) * 0.07, ((Math.floor(i / 4) % 2) - 0.5) * 0.2);
+  o.rotation.set(Math.random(), Math.random() * 6, Math.random()); o.scale.setScalar(0.075); o.updateMatrix(); crateSlots.set(o.matrix.elements, (i + 1) * 16); }
+function makeCrate(k) { const meshes = crateProto.map(m => { const c = m.clone('crate' + k); c.setEnabled(true); c.receiveShadows = true; csm.addShadowCaster(c); return c; });
+  const fill = toMesh('crateFill' + k, tGeos[0]); fill.material = tMat; fill.receiveShadows = true; fill.alwaysSelectAsActiveMesh = true;
+  fill.thinInstanceSetBuffer('matrix', crateSlots.slice(), 16, false); fill.thinInstanceCount = 1; meshes.push(fill); return meshes; }
+
+// blob shadows: soft dark disc under each pig (cheaper than re-rendering the shadow map every frame)
+const blobMat = new B.StandardMaterial('pigBlobM', scene);
+blobMat.diffuseTexture = new B.Texture((() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 2, 32, 32, 31);
+  gr.addColorStop(0, 'rgba(0,0,0,0.55)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = gr; x.fillRect(0, 0, 64, 64); return c.toDataURL(); })(), scene);
+blobMat.diffuseTexture.hasAlpha = true; blobMat.useAlphaFromDiffuseTexture = true; blobMat.disableLighting = true; blobMat.emissiveColor = B.Color3.Black(); blobMat.disableDepthWrite = true; blobMat.zOffset = -2;
+// heart (petting) and star (white-truffle joy) particles: small sprite pools, kept alive at alpha 0 so their shaders compile at load
+const spriteTex = draw => { const c = document.createElement('canvas'); c.width = c.height = 64; draw(c.getContext('2d')); return c.toDataURL(); };
+const heartMgr = new B.SpriteManager('heart', spriteTex(x => { x.fillStyle = '#ff5a7a'; x.strokeStyle = '#5a1020'; x.lineWidth = 5; x.beginPath(); x.moveTo(32, 54);
+  x.bezierCurveTo(4, 34, 8, 8, 32, 20); x.bezierCurveTo(56, 8, 60, 34, 32, 54); x.fill(); x.stroke(); }), 6, 64, scene);
+const starMgr = new B.SpriteManager('star', spriteTex(x => { x.fillStyle = '#fff3a0'; x.strokeStyle = '#8a6a10'; x.lineWidth = 4; x.beginPath();
+  for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5 - Math.PI / 2, r = i % 2 ? 11 : 28; x.lineTo(32 + Math.cos(a) * r, 32 + Math.sin(a) * r); } x.closePath(); x.fill(); x.stroke(); }), 16, 64, scene);
+for (const m of [heartMgr, starMgr]) { m.fogEnabled = false; m.disableDepthWrite = true; m.isPickable = false; }
+const fx = [...Array(6)].map(() => ({ sp: new B.Sprite('h', heartMgr), life: 0, star: false })).concat([...Array(16)].map(() => ({ sp: new B.Sprite('s', starMgr), life: 0, star: true })));
+fx.forEach(f => { f.sp.color = new B.Color4(1, 1, 1, 0); f.sp.size = 0.01; f.v = new B.Vector3(); });
+function burst(star, x, y, z, n) { for (const f of fx) { if (!n) break; if (f.star !== !!star || f.life > 0) continue; n--;
+  f.life = f.max = star ? 1.1 : 1.3; f.sp.position.set(x + (Math.random() - 0.5) * 0.2, y, z + (Math.random() - 0.5) * 0.2);
+  f.v.set((Math.random() - 0.5) * (star ? 1.6 : 0.3), star ? 1 + Math.random() : 0.5, (Math.random() - 0.5) * (star ? 1.6 : 0.3)); f.sp.angle = Math.random() - 0.5; } }
+const _fv = new B.Vector3();
+function updateFx(dt) { for (const f of fx) { if (f.life <= 0) continue; f.life -= dt; const a = Math.max(0, f.life / f.max);
+  f.sp.position.addInPlace(f.v.scaleToRef(dt, _fv)); if (f.star) f.v.y -= 2.2 * dt; f.sp.size = f.star ? 0.12 + 0.1 * a : 0.16 + (1 - a) * 0.12; f.sp.color.a = Math.min(1, a * 2.5); } }
+
+// voices (pig-sound.js), started lazily after the first user gesture; distance-attenuated and panned by angle to the listener
+let pigVoices = null;
+function pigSay(p, name) { if (!audioStarted()) return; pigVoices ||= createPigSounds(audio(), sfxOut());
+  const dx = p.x - player.x, dz = p.z - player.z, d = Math.hypot(dx, dz), gain = 1 / (1 + (d / 6) ** 2); if (gain < 0.04) return;
+  const pan = d > 0.01 ? (dx * side.x + dz * side.z) / d : 0; pigVoices[name]({ pitch: PIG_PITCH[p.kind] * (0.95 + Math.random() * 0.1), pan: pan * 0.8, gain }); }
+
+// ---- pig records. Saved: G.pigs = [{ kind, spot, hired, dug, crate: [kinds], home: {x, z} }]
+G.pigs ||= [];
+const pigs = activeSpots.map((spot, i) => {
+  const { x, z, ry, kind } = spot, node = makePig(scene, kind); node.scaling.setAll(PIG_SCALE);
+  const blob = B.MeshBuilder.CreateGround('pigBlob', { width: 1.2, height: 1.6 }, scene); blob.material = blobMat; blob.isPickable = false;
+  const rec = G.pigs.find(r => r.spot === spot.id && r.hired) || null;
+  const home = rec?.home || { x, z };
+  const p = { i, spot, kind, node, blob, home, ...PIG_BASE, ...rec?.stats, x: home.x, z: home.z, ry, anim: spot.asleep ? 'sleep' : 'idle', hired: !!rec, rec, task: spot.asleep ? 'sleep' : 'watch', target: null, bag: [],
+    awayT: 0, timer: 0, happyT: 0, voiceT: 2 + Math.random() * 4, phase: Math.random() * 9, crateMeshes: makeCrate(i) };
+  if (rec) { rec.crate ||= []; rec.dug ||= 0; p.task = 'seek'; p.anim = 'sniff'; p.timer = 0.6; }
+  placeCrate(p); return p;
+});
+function placeCrate(p) { const c = crateOf(p.home); p.crate = c; p.crateMeshes.forEach((m, k, a) => { m.position.set(c.x, 0, c.z); m.setEnabled(p.hired || k === a.length - 1); }); refreshShadows(); // (the empty fill stays on: zero-size, compiles at load)
+  p.crateMeshes.at(-1).thinInstanceCount = 1 + Math.min(CRATE_MAX, p.rec?.crate.length || 0); }
+const setHome = (p, x, z) => { p.home = { x, z }; if (p.rec) p.rec.home = p.home; placeCrate(p); }; // for the future "Follow me"
+const claimed = new Set();
+const inRadius = (p, t) => (t.x - p.home.x) ** 2 + (t.z - p.home.z) ** 2 < p.radius * p.radius;
+function pickTarget(p) { let best = null, bd = 1e9; // nearest alive, unclaimed truffle inside this pig's radius
+  for (const t of T) { if (!t.alive || claimed.has(t.n) || !inRadius(p, t)) continue;
+    const d = (t.x - p.x) ** 2 + (t.z - p.z) ** 2; if (d < bd) { bd = d; best = t; } }
+  return best; }
+// walk toward (tx, tz), steering around trunks; true once within `stop` metres
+function pigWalk(p, tx, tz, stop, dt) {
+  let dx = tx - p.x, dz = tz - p.z; const d = Math.hypot(dx, dz); if (d <= stop) return true; dx /= d; dz /= d;
+  let sx = dx, sz = dz;
+  for (const tr of trees) { const ox = tr.position.x - p.x, oz = tr.position.z - p.z, od = Math.hypot(ox, oz), rr = tr.s * tr.trunkR + 0.45;
+    if (od > rr + 1.6 || od < 1e-3 || od > d + rr) continue; const ahead = (ox * dx + oz * dz) / od; if (ahead <= 0.2) continue;
+    const q = ox * dz - oz * dx, w = (rr + 1.6 - od) / 1.6 * ahead * 2; sx += (q > 0 ? -dz : dz) * w; sz += (q > 0 ? dx : -dx) * w; }
+  let da = Math.atan2(sx, sz) - p.ry; da = Math.atan2(Math.sin(da), Math.cos(da)); p.ry += da * Math.min(1, dt * 8);
+  const v = p.walkSpeed * Math.max(0.3, Math.cos(da)) * dt; p.x += Math.sin(p.ry) * v; p.z += Math.cos(p.ry) * v;
+  for (const tr of trees) { const ox = p.x - tr.position.x, oz = p.z - tr.position.z, od = Math.hypot(ox, oz), rr = tr.s * tr.trunkR + 0.35;
+    if (od < rr && od > 0) { p.x = tr.position.x + ox / od * rr; p.z = tr.position.z + oz / od * rr; } }
+  const cx = p.x - cartCollide.x, cz = p.z - cartCollide.z, cd = Math.hypot(cx, cz); if (cd < 1.4 && cd > 0) { p.x = cartCollide.x + cx / cd * 1.4; p.z = cartCollide.z + cz / cd * 1.4; }
+  p.anim = 'walk'; return false; }
+const face = (p, x, z, dt) => { let da = Math.atan2(x - p.x, z - p.z) - p.ry; da = Math.atan2(Math.sin(da), Math.cos(da)); p.ry += da * Math.min(1, dt * 6); };
+
+// wild pig: asleep at its spot until you come within WAKE_DIST -> surprised, then stays awake idling and watching you until hired.
+function wildPig(p, dt, dPlayer) {
+  if (p.task === 'sleep') { p.anim = 'sleep'; if (dPlayer < WAKE_DIST) { p.task = 'wake'; p.timer = 0.9; pigSay(p, 'snort'); } return; }
+  if (p.task === 'wake') { p.anim = 'surprised'; if ((p.timer -= dt) <= 0) { p.task = 'watch'; p.awayT = 0; } return; }
+  p.anim = 'idle'; face(p, player.x, player.z, dt);
+}
+// hired pig: sniff (searching) -> walk to truffle -> sniff (digging) -> ... bag holds p.carry -> walk home -> drop in crate -> happy -> sniff ...
+// The only reason to sleep: no truffles left in its radius -> walk home, drop what it carries, sleep (wakes if truffles come in range).
+// Crate full -> waits by it, awake, for you to empty it.
+function workPig(p, dt) {
+  const rec = p.rec;
+  switch (p.task) {
+    case 'seek': p.anim = 'sniff'; if ((p.timer -= dt) > 0) return; { // a short sniff to "smell" for the next truffle
+      if (p.bag.length >= p.carry) { p.task = 'home'; return; }
+      p.target = rec.crate.length + p.bag.length < p.crateCap ? pickTarget(p) : null;
+      if (p.target) { claimed.add(p.target.n); p.task = 'go'; } else p.task = 'home'; return; }
+    case 'wait': p.anim = 'idle'; if ((p.timer -= dt) <= 0) { p.timer = 1; if (rec.crate.length < p.crateCap) { p.task = 'seek'; p.timer = 0.6; } } return;
+    case 'go': { const t = p.target;
+      if (!t.alive) { claimed.delete(t.n); p.task = 'seek'; p.timer = 0.5; return; } // the player got there first
+      if (pigWalk(p, t.x, t.z, 0.42, dt)) { p.task = 'dig'; p.timer = p.digTime; p.anim = 'sniff'; pigSay(p, 'snort'); } return; }
+    case 'dig': { const t = p.target; face(p, t.x, t.z, dt); p.anim = 'sniff';
+      if (!t.alive) { claimed.delete(t.n); p.task = 'seek'; p.timer = 0.5; return; }
+      if ((p.timer -= dt) > 0) return;
+      unearth(t, p.luck); claimed.delete(t.n); p.bag.push(t.kind); rec.dug++;
+      if (t.kind === 'white') { p.task = 'found'; p.timer = 0.6; p.anim = 'surprised'; pigSay(p, 'squeal'); burst(true, p.x, 0.9, p.z, 12); ui.toast('Your pig found a white truffle!'); duckMusic(); }
+      else { pigSay(p, 'squeal'); p.task = 'seek'; p.timer = 0.7; } return; }
+    case 'found': // white truffle: surprised, then a hop of joy with the second cheer
+      if ((p.timer -= dt) > 0) return;
+      if (p.anim === 'surprised') { p.anim = 'happy'; p.timer = 1.4; pigSay(p, 'happy'); burst(true, p.x, 0.9, p.z, 6); return; }
+      p.task = 'seek'; p.timer = 0.7; return;
+    case 'home': {
+      const c = p.crate, dx = p.home.x - c.x, dz = p.home.z - c.z, l = Math.hypot(dx, dz) || 1; // stand between home spot and crate
+      if (!pigWalk(p, c.x + dx / l * 0.75, c.z + dz / l * 0.75, 0.2, dt)) return;
+      if (p.bag.length) { rec.crate.push(...p.bag); p.bag = []; placeCrate(p); pigSay(p, 'grunt'); p.task = 'dropped'; p.timer = 1.3; p.anim = 'happy'; return; }
+      p.task = rec.crate.length >= p.crateCap && pickTarget(p) ? 'wait' : 'rest'; p.timer = 0; return; }
+    case 'dropped': p.anim = 'happy'; face(p, p.crate.x, p.crate.z, dt); if ((p.timer -= dt) <= 0) { p.task = 'seek'; p.timer = 0.6; } return;
+    case 'rest': // no truffles left in range: asleep at home; checks now and then whether some came in range (radius upgrade, new home)
+      p.anim = 'sleep'; if ((p.timer -= dt) <= 0) { p.timer = 3; if (pickTarget(p)) { p.task = 'seek'; p.timer = 0.8; } } return;
+  }
+}
+const pigLook = new B.Vector3();
+let nearPig = null, nearCrate = null, petHeld = false;
+function updatePigs(dt, t) {
+  nearPig = null; nearCrate = null; let nearD = 2.5, crateD = 2.2;
+  pigLook.set(camPos.x, camPos.y, camPos.z);
+  for (const p of pigs) {
+    const dPlayer = Math.hypot(p.x - player.x, p.z - player.z);
+    if (p.happyT > 0) { p.happyT -= dt; p.anim = 'happy'; } // petted
+    else if (p.hired) workPig(p, dt); else wildPig(p, dt, dPlayer);
+    if ((p.voiceT -= dt) <= 0) { p.voiceT = p.anim === 'sleep' ? 3.2 + Math.random() : 6 + Math.random() * 9;
+      pigSay(p, p.anim === 'sleep' ? 'snore' : Math.random() < 0.55 ? 'oink' : 'grunt'); }
+    const px = player.x - p.x, pz = player.z - p.z, pd = Math.hypot(px, pz); if (pd < 0.55 && pd > 0) { player.x = p.x + px / pd * 0.55; player.z = p.z + pz / pd * 0.55; }
+    p.node.position.set(p.x, 0, p.z); p.node.rotation.y = p.ry; p.blob.position.set(p.x, 0.012, p.z); p.blob.rotation.y = p.ry;
+    const watch = (p.anim === 'idle' && (!p.hired || p.task === 'wait')) || p.anim === 'happy' || p.anim === 'surprised';
+    if (dPlayer < 45) animatePig(p.node, t + p.phase, watch && dPlayer < 8 ? { state: p.anim, lookAt: pigLook } : p.anim);
+    if (dPlayer < nearD) { tmp.set(p.x - camPos.x, 0.35 - camPos.y, p.z - camPos.z); if (tmp.dot(ray) / tmp.length() > 0.8) { nearD = dPlayer; nearPig = p; } }
+    if (p.hired && p.rec.crate.length) { const dc = Math.hypot(p.crate.x - player.x, p.crate.z - player.z); if (dc < crateD) { crateD = dc; nearCrate = p; } }
+  }
+  updateFx(dt);
+  if (petHeld && nearPig && nearPig.happyT <= 0) petPig();
+}
+const hireCost = () => nearPig?.spot.cost ?? 0;
+function pigPrompt() {
+  const parts = [];
+  if (nearPig && !nearPig.hired) parts.push(`E: hire pig (${hireCost()} truffles)`);
+  else if (nearCrate) parts.push(S.room(G) > 0 ? `E: collect ${Math.min(S.room(G), nearCrate.rec.crate.length)} truffles` : `Crate: ${nearCrate.rec.crate.length} truffles (basket full)`);
+  if (nearPig) parts.push('R: pet');
+  return parts.join(' · '); }
+function tryHire() { // E: hire the pig you're looking at, else empty the nearest pig crate into the basket
+  const p = nearPig;
+  if (p && !p.hired) { const cost = hireCost();
+    if (G.basket.length < cost) { sfx.nope(); ui.toast(`This pig wants ${cost} truffles from your basket (you have ${G.basket.length})`); return true; }
+    for (let paid = 0; paid < cost; paid++) { const k = G.basket.indexOf('black'); G.basket.splice(k >= 0 ? k : 0, 1); } // black ones first
+    p.hired = true; p.rec = { kind: p.kind, spot: p.spot.id, hired: true, dug: 0, crate: [], home: p.home }; G.pigs.push(p.rec); placeCrate(p);
+    p.task = 'seek'; p.timer = 0.8; p.happyT = 1.2; pigSay(p, 'happy'); sfx.buy(); burst(false, p.x, 0.8, p.z, 3);
+    ui.toast(`You hired a ${p.kind === 'pink' ? 'pink' : 'pot-bellied'} pig! It digs truffles nearby and leaves them in its crate`); ui.hud(); save(); return true; }
+  const c = nearCrate;
+  if (c) { const n = Math.min(S.room(G), c.rec.crate.length);
+    if (!n) { sfx.nope(); ui.toast('Your basket is full: sell at the cart first'); return true; }
+    const got = c.rec.crate.splice(0, n); G.basket.push(...got); G.stats.picked += n; if (got.includes('white')) G.stats.specials += got.filter(k => k === 'white').length;
+    placeCrate(c); sfx.pick(); ui.toast(`Collected ${n} truffle${n > 1 ? 's' : ''} from the crate`); ui.hud(); save(); return true; }
+  return false; }
+function petPig() { const p = nearPig; if (!p) return; p.happyT = 1.4; pigSay(p, 'happy'); burst(false, p.x, 0.75, p.z, 2); }
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+canvas.addEventListener('mousedown', e => { if (e.button === 2 && document.pointerLockElement === canvas) { petHeld = true; petPig(); } });
+addEventListener('mouseup', e => { if (e.button === 2) petHeld = false; });
+addEventListener('keydown', e => { if (e.code === 'KeyR' && !e.repeat) petPig(); });
+{ const pm = scene.getMaterialByName('pigPuff'); if (pm) pm.emissiveColor = lin(0x7a5a3a); } // a digging pig kicks up dirt, not white dust
+window.__pigsState = () => pigs.filter(p => p.hired).map(p => ({ kind: p.kind, state: p.task === 'rest' ? 'sleep' : p.task, radius: p.radius, dug: p.rec.dug, crate: p.rec.crate.length }));
+
 function frame() {
   const dt = Math.min(engine.getDeltaTime() / 1000, 0.05); time += dt; const t = time;
   fwd.set(-Math.sin(yaw), 0, -Math.cos(yaw)); side.set(-fwd.z, 0, fwd.x);
@@ -626,7 +846,8 @@ function frame() {
   sunDisc.position.copyFrom(cam.position).addInPlace(SUN_DIR.scale(180));
   // picking
   aimed = findAim(); marker.isVisible = !!aimed; if (aimed) marker.position.set(aimed.x, 0.02, aimed.z);
-  ui.setPrompt(aimed ? (S.room(G) > 0 ? (S.stat(G, 'hold') ? 'Click or hold to pick' : 'Click to pick') : 'Basket full') : (player.distanceTo(CART) < 3.6 && G.basket.length ? 'E: sell ' + G.basket.length + ' truffles (' + S.basketValue(G) + ' coins)' : ''));
+  updatePigs(dt, t);
+  ui.setPrompt(aimed ? (S.room(G) > 0 ? (S.stat(G, 'hold') ? 'Click or hold to pick' : 'Click to pick') : 'Basket full') : (pigPrompt() || (player.distanceTo(CART) < 3.6 && G.basket.length ? 'E: sell ' + G.basket.length + ' truffles (' + S.basketValue(G) + ' coins)' : '')));
   pickCD -= dt; if (mouseDown && S.stat(G, 'hold') && pickCD <= 0) tryPick(false);
   for (let i = flying.length - 1; i >= 0; i--) { const f = flying[i]; f.t += dt * 4; const k = Math.min(f.t, 1);
     const p = tmp.copy(camPos).addScaledVector(ray, 0.4).add(down); f.m.position = B.Vector3.Lerp(f.m.position, new B.Vector3(p.x, p.y, p.z), k * 0.35); f.m.position.y += Math.sin(k * Math.PI) * 0.05; f.m.scaling.scaleInPlace(1 - dt * 3);
@@ -669,5 +890,5 @@ api.bench = (n = 30) => { const gl = engine._gl, px = new Uint8Array(4); engine.
   for (let i = 0; i < 3; i++) frame(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
   const t0 = performance.now(); for (let i = 0; i < n; i++) frame(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
   const ms = (performance.now() - t0) / n; engine.runRenderLoop(frame); return +ms.toFixed(2); };
-api.B = B; api.gfx = gfx; api.setGfx = setGfx; api.gfxMenu = gfxMenu; api.autoState = () => ({ autoLevel, autoLocked, autoLast });
+api.B = B; api.music = () => music; api.pigs = pigs; api.hire = () => tryHire(); api.pet = () => petPig(); api.nearPig = () => nearPig; api.gfx = gfx; api.setGfx = setGfx; api.gfxMenu = gfxMenu; api.autoState = () => ({ autoLevel, autoLocked, autoLast });
 window.__truffles = window.__babylon = api;
