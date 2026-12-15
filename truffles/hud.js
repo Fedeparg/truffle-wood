@@ -1,5 +1,6 @@
 // Truffle Wood HUD: coin/basket chips, toast, upgrade shop. Engine-agnostic; expects the DOM from index.html
 // (#coins, #basket, #toast, #shop, #shop-list, #start).
+import '@fontsource/fredoka/500.css'; import '@fontsource/fredoka/600.css'; import '@fontsource/nunito/600.css'; import '@fontsource/nunito/800.css';
 import { ICONS } from './shop-icons.js';
 export function createHud({ G, S, save, sfx, onOpenShop }) {
   const $ = id => document.getElementById(id);
@@ -15,6 +16,8 @@ export function createHud({ G, S, save, sfx, onOpenShop }) {
   let tab = 'player', focus = 'hold';
   const coin = '<span class="sc-coin"></span>';
   if (!$('sc-style')) document.head.insertAdjacentHTML('beforeend', `<style id="sc-style">
+body,button,#hud,#toast,#prompt,#help,#start,#shop{font-family:'Nunito',system-ui,sans-serif!important;font-weight:600}
+h1,h2,h3,#start h1,#shop b,#shop .sc-tab,#shop .sc-cost,#shop .sc-stat .v,.chip b,#coins,#basket{font-family:'Fredoka','Nunito',sans-serif!important;font-weight:600}
 #shop.sc{width:min(880px,94vw);height:min(580px,88vh);padding:0;display:none;grid-template-rows:auto 1fr;overflow:hidden;background:linear-gradient(#5a2f18f2,#46230ff2)}
 #shop.sc .sc-top{display:flex;align-items:center;gap:8px;padding:14px 18px 0;border-bottom:2px solid #e8b87855}
 #shop.sc .sc-top h2{margin:0 14px 10px 0;font-size:24px}#shop.sc .sc-top .x{margin-left:auto;margin-bottom:10px;font-size:13px;opacity:.65}
@@ -42,6 +45,14 @@ export function createHud({ G, S, save, sfx, onOpenShop }) {
 #shop.sc .sc-buy:disabled{background:#8a5a32;opacity:.6;cursor:default}
 #shop.sc .sc-soon{display:grid;place-items:center;text-align:center;height:100%;opacity:.85}#shop.sc .sc-soon svg{width:120px;height:120px}
 #shop.sc .sc-bar{height:14px;border-radius:7px;background:#fff3dd22;overflow:hidden}#shop.sc .sc-bar i{display:block;height:100%;background:linear-gradient(90deg,#ffcf5a,#e8823a)}
+#shop.sc .sc-strip{display:grid;grid-template-columns:repeat(auto-fill,minmax(118px,1fr));gap:8px}
+#shop.sc .sc-tile{display:flex;flex-direction:column;align-items:center;gap:5px;padding:12px 6px 9px;border-radius:16px;border:1px solid #e8b87844;background:#8a5a3255;color:#fff8ec;font:inherit;cursor:pointer;transition:background .12s,transform .12s;text-align:center}
+#shop.sc .sc-tile:hover,#shop.sc .sc-tile.f{background:#a46c3c99;transform:translateY(-2px)}
+#shop.sc .sc-tile .ic{width:56px;height:56px;border-radius:14px;background:#fff3dd1c;display:grid;place-items:center;color:#fff3dd}#shop.sc .sc-tile .ic svg{width:44px;height:44px}
+#shop.sc .sc-tile b{font-size:14px;line-height:1.15;min-height:2.3em;display:flex;align-items:center}
+#shop.sc .sc-tile .sc-pips{justify-content:center;flex-wrap:wrap;max-width:100px}#shop.sc .sc-tile .sc-pips i{width:7px;height:5px}
+#shop.sc .sc-tile.poor .sc-cost{color:#ff9d84}#shop.sc .sc-tile.max .sc-cost{color:#9fe08a}#shop.sc .sc-tile.locked{opacity:.45}
+#shop.sc .sc-side .big,#shop.sc .sc-group,#shop.sc .sc-tab{color:#fff3dd}
 </style>`);
   const shopEl = $('shop'); shopEl.classList.add('sc');
   shopEl.innerHTML = `<div class="sc-top"><h2>Upgrades</h2>${TABS.map(t => `<button class="sc-tab" data-tab="${t.id}">${ICONS[t.id === 'player' ? 'Hands' : t.id === 'pigs' ? 'Pigs' : 'Stall']}${t.name}</button>`).join('')}<span class="x">B / Esc to close</span></div><div class="sc-body"><div class="sc-list" id="shop-list"></div><div class="sc-side" id="sc-side"></div></div>`;
@@ -66,17 +77,17 @@ export function createHud({ G, S, save, sfx, onOpenShop }) {
     const list = $('shop-list');
     if (tab === 'pigs') list.innerHTML = `<div class="sc-soon"><div>${ICONS.Pigs}<h3>Coming soon</h3><p>Your first truffle pig is on its way.</p></div></div>`;
     else if (tab === 'stall') list.innerHTML = S.STALL.map((s, i) => `<div class="sc-row ${i <= S.stallTier(G) ? 'max' : 'locked'}"><span class="ic">${ICONS.Stall}</span><span><b>${s.name}</b><span style="font-size:13px;opacity:.8">+${Math.round((s.mult - 1) * 100)}% per truffle</span></span><span class="sc-cost">${i <= S.stallTier(G) ? '✓' : s.at + ' earned'}</span></div>`).join('');
-    else { let last = '';
-      list.innerHTML = Object.entries(S.UPGRADES).map(([k, u]) => { const l = S.level(G, k), m = S.maxed(G, k), c = S.costOf(G, k), lk = S.locked?.(G, k);
-        const head = u.group !== last ? `<div class="sc-group">${ICONS[(last = u.group)] || ''}${u.group}</div>` : '';
+    else { const groups = {};
+      for (const [k, u] of Object.entries(S.UPGRADES)) (groups[u.group] ||= []).push([k, u]);
+      list.innerHTML = Object.entries(groups).map(([g, items]) => `<div class="sc-group">${ICONS[g] || ''}${g}</div><div class="sc-strip">` + items.map(([k, u]) => { const l = S.level(G, k), m = S.maxed(G, k), c = S.costOf(G, k), lk = S.locked?.(G, k);
         const pips = u.max > 1 ? `<span class="sc-pips">${Array.from({ length: u.max }, (_, i) => `<i class="${i < l ? 'on' : ''}"></i>`).join('')}</span>` : '';
-        return head + `<button class="sc-row ${k === focus ? 'f' : ''} ${m ? 'max' : lk ? 'locked' : G.coins < c ? 'poor' : ''}" data-k="${k}"><span class="ic">${ICONS[k] || ''}</span><span><b>${u.name}</b>${pips}</span><span class="sc-cost">${m ? 'Max' : lk ? '🔒' : `${c} ${coin}`}</span></button>`; }).join(''); }
+        return `<button class="sc-tile ${k === focus ? 'f' : ''} ${m ? 'max' : lk ? 'locked' : G.coins < c ? 'poor' : ''}" data-k="${k}"><span class="ic">${ICONS[k] || ''}</span><b>${u.name}</b>${pips}<span class="sc-cost">${m ? 'Max' : lk ? 'Locked' : `${c} ${coin}`}</span></button>`; }).join('') + '</div>').join(''); }
     side();
   };
   const tryBuy = k => { if (S.buy(G, k)) { sfx.buy(); save(); renderShop(); hud(); } else sfx.nope?.(); };
   shopEl.addEventListener('click', e => { const t = e.target.closest('.sc-tab'); if (t) { tab = t.dataset.tab; renderShop(); return; }
-    const b = e.target.closest('.sc-row[data-k],.sc-buy'); if (b && !b.disabled) { focus = b.dataset.k; tryBuy(b.dataset.k); } });
-  shopEl.addEventListener('mouseover', e => { const b = e.target.closest('.sc-row[data-k]'); if (b && b.dataset.k !== focus) { focus = b.dataset.k; shopEl.querySelectorAll('.sc-row').forEach(r => r.classList.toggle('f', r === b)); side(); } });
+    const b = e.target.closest('.sc-tile[data-k],.sc-buy'); if (b && !b.disabled) { focus = b.dataset.k; tryBuy(b.dataset.k); } });
+  shopEl.addEventListener('mouseover', e => { const b = e.target.closest('.sc-tile[data-k]'); if (b && b.dataset.k !== focus) { focus = b.dataset.k; shopEl.querySelectorAll('.sc-tile').forEach(r => r.classList.toggle('f', r === b)); side(); } });
   const shopOpen = () => $('shop').style.display === 'grid';
   const openShop = on => { $('shop').style.display = on ? 'grid' : 'none'; if (on) { renderShop(); document.exitPointerLock(); onOpenShop?.(); } };
   const setPrompt = text => { if ($('prompt').textContent !== text) $('prompt').textContent = text; };
