@@ -4,12 +4,13 @@
 <body><h1>Pig sounds</h1>
 <div id="ui"></div>
 <label><input type="checkbox" id="amb"> random ambience</label>
-<div id="lv">peak: -</div>
+<div id="lv">peak: -</div><div id="ld">loading clips...</div>
 <script type="module">
 import { createPigSounds } from './pig-sound.js';
 const ctx = new AudioContext(), an = ctx.createAnalyser(); an.fftSize = 2048; an.connect(ctx.destination);
-const pigs = { pink: { pitch: 1.25, pan: -0.3 }, potbelly: { pitch: 0.8, pan: 0.3 } };
+const pigs = { pink: { pitch: 1.1, pan: -0.3 }, potbelly: { pitch: 0.85, pan: 0.3 } };
 const snd = createPigSounds(ctx, an), names = ['oink', 'snort', 'grunt', 'happy', 'squeal', 'snore'];
+snd.ready.then(a => { window.__loaded = a.loaded; document.getElementById('ld').textContent = 'clips decoded: ' + a.loaded + ' / 14'; });
 let peak = 0; const buf = new Float32Array(an.fftSize);
 const play = (n, k) => { ctx.resume(); snd[n](pigs[k]); };
 window.__play = play; window.__an = an; window.__peak = () => peak; window.__resetPeak = () => peak = 0;
