@@ -1,0 +1,24 @@
+# Grandma's Scarf: working rules
+
+Browser 3D incremental (Three.js + Vite). The living design doc is `DESIGN.md`: current state only, keep it updated as decisions are made. Research lives in `research/`.
+
+**Phase: prototype.** Fast and rough is fine; don't polish what may be thrown away.
+
+## Rules (from the owner, adapted from a game-dev stream they liked)
+1. **Restate long or dictated requests** into DESIGN.md and confirm before building big things.
+2. **References before visuals.** Whenever the owner gives visual feedback, look for real references first and show/cite them, then change.
+3. **Decide defaults yourself.** If research or a reasonable default answers a question, decide and note the assumption in DESIGN.md. Ask the owner only premise and taste decisions.
+4. **Prove it's done.** Never say something works without evidence: run `npm test`, play it in the Browser pane, and show a screenshot or the output.
+5. **Constrain the scope of every change.** Change only what was asked; say what must not change. An agent asked to tweak one model must not restyle everything.
+6. **Parallelise only what doesn't collide.** Agents on independent files or research; one owner per shared file (`src/main.js` is the main session's).
+7. **Honest critique, calibrated.** Reviews give a 1–10 and the single core thing to fix, without nitpicking.
+8. **Watch the spend.** No always-on agents or big swarms; the owner pays a flat subscription. A scripted bot (no AI) for regression playtests; an AI playtester only when asked.
+9. **Short summaries.** The owner often talks over voice: brief, plain updates, only when there is something real.
+10. **Iteration tools.** Prefer building tools that speed up the owner's loop: in-game debug panel for tuning constants, scripted test bots, one-command rebuilds.
+
+## Practical
+- Dev server: `npm run dev` (http://localhost:5173, hot-reloads on every edit).
+- **Owner's play copy:** a frozen build on http://localhost:5174 (`npx vite build --outDir <dir>` then `npx vite preview --outDir <dir> --port 5174`), so agents editing files don't reload or reset the owner's game. Rebuild it only when handing over a new version.
+- Save is in localStorage (`grandmas-scarf-v2`); `?reset` wipes it once.
+- Logic is pure in `src/sim/` with `node --test`; tests: `npm test`.
+- Everything free and in-house: no paid services or assets.

@@ -16,7 +16,11 @@ import {
 const params = new URLSearchParams(location.search);
 const SPEED = Number(params.get('speed') ?? 1);
 const SAVE_KEY = 'grandmas-scarf-v2';
-if (params.has('reset')) localStorage.removeItem(SAVE_KEY);
+if (params.has('reset')) {
+  localStorage.removeItem(SAVE_KEY);
+  params.delete('reset'); // one-shot: a later reload must not wipe the save again
+  history.replaceState(null, '', location.pathname + (params.size ? '?' + params : ''));
+}
 const HAND_SPINDLE = 0.5; // spinning anywhere works, at half the wheel's speed
 
 // ---------- renderer ----------
