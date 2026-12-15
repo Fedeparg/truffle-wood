@@ -17,7 +17,7 @@ const star = (x, y, s) => `<path d="M${x} ${y - 7 * s}Q${x + 2 * s} ${y - 2 * s}
 // Truffle blob (lumpy round), absolute coordinates.
 const blobD = (x, y, r, k = r / 10) => `M${x - 10 * k} ${y + 2 * k}C${x - 12 * k} ${y - 5 * k} ${x - 5 * k} ${y - 9.5 * k} ${x} ${y - 9.5 * k}S${x + 12 * k} ${y - 5 * k} ${x + 10 * k} ${y + 2 * k}C${x + 9 * k} ${y + 8 * k} ${x + 4 * k} ${y + 10 * k} ${x} ${y + 10 * k}S${x - 9 * k} ${y + 8 * k} ${x - 10 * k} ${y + 2 * k}Z`;
 const blob = (x, y, r) => `<path d="${blobD(x, y, r)}"/>`;
-const truffle = (x, y, r) => G(blob(x, y, r), r >= 7 ? `<ellipse cx="${x - 0.38 * r}" cy="${y - 0.4 * r}" rx="${0.26 * r}" ry="${0.12 * r}" transform="rotate(-35 ${x - 0.38 * r} ${y - 0.4 * r})"/><circle cx="${x + 0.32 * r}" cy="${y + 0.05 * r}" r="1.3"/><circle cx="${x - 0.05 * r}" cy="${y + 0.5 * r}" r="1.2"/>` : '');
+const truffle = (x, y, r) => G(blob(x, y, r), r >= 7 ? `<circle cx="${x - 0.35 * r}" cy="${y - 0.3 * r}" r="1.4"/><circle cx="${x + 0.35 * r}" cy="${y - 0.05 * r}" r="1.3"/><circle cx="${x - 0.05 * r}" cy="${y + 0.45 * r}" r="1.4"/><circle cx="${x + 0.4 * r}" cy="${y + 0.5 * r}" r="1"/>` : '');
 
 // Pig snout: oval with two nostril holes.
 const snout = (x, y, s = 1) => `<path fill-rule="evenodd" d="${ell(x, y, 12 * s, 9.5 * s)}${ell(x - 4.5 * s, y + 0.8 * s, 2.3 * s, 3.4 * s)}${ell(x + 4.5 * s, y + 0.8 * s, 2.3 * s, 3.4 * s)}"/>`;
@@ -27,7 +27,7 @@ const hand = (tf = '', s = 1, extraCut = '') => {
   const t = tf ? ` transform="${tf}"` : '';
   const fingers = [[12, 14], [19, 8], [26, 9], [33, 15]].map(([x, y]) => `<rect x="${x}" y="${y}" width="5.4" height="${30 - y}" rx="2.7"/>`).join('');
   const thumb = `<ellipse cx="9" cy="31" rx="4.6" ry="8.6" transform="rotate(-28 9 31)"/>`;
-  return G(`<g${t}>${fingers}<rect x="12" y="24" width="26.4" height="18" rx="8"/></g>`, `<g${t} stroke-width="${3 / s}">${thumb}</g>${extraCut}`) + G(`<g${t}>${thumb}</g>`, extraCut);
+  return G(`<g${t}>${fingers}<rect x="12" y="24" width="26.4" height="18" rx="8"/>${thumb}</g>`, extraCut);
 };
 const at = (x, y, s) => `translate(${x} ${y}) scale(${s}) translate(-24 -24)`;
 
@@ -44,10 +44,10 @@ const basket = () => {
   const body = 'M9 26H39L36.500 39.500C36 41.800 34.500 43 32 43H16C13.500 43 12 41.800 11.500 39.500Z';
   const rim = '<rect x="6" y="20" width="36" height="6.200" rx="3.100"/>';
   const hideBehind = sep(`<path d="${body}"/>${rim}`);
-  return line('M8 24C8 -2 40 -2 40 24', 3.4) === '' ? '' :
-    G(line('M8 24C8 -2 40 -2 40 24', 3.4) + blob(15.500, 19, 6.500) + blob(32.500, 19, 6.500), hideBehind + sep(blob(24, 15, 7))) +
-    G(blob(24, 15, 7), hideBehind) +
-    G(`<path d="${body}"/>${rim}`, cline('M5 26.200H43') + cline('M5 32H43') + cline('M5 38H43') + cline('M17.500 26.200V32M30.500 26.200V32M24 32V38M12 32V38M36 32V38'));
+  const wv = cline('M5 26.200H43') + cline('M5 32.500H43') + cline('M5 38.500H43');
+  return G(blob(12, 17, 7) + blob(36, 17, 7), hideBehind + sep(blob(24, 12, 7.500))) +
+    G(blob(24, 12, 7.500), hideBehind + '<circle cx="21" cy="10.500" r="1.4"/><circle cx="27" cy="12.500" r="1.3"/><circle cx="23.500" cy="15.500" r="1.3"/>') +
+    G(`<path d="${body}"/>${rim}`, wv);
 };
 
 const ICON_DEFS = {
@@ -70,9 +70,10 @@ const ICON_DEFS = {
   speed: () => speed([[2, 17, 10], [1, 24, 12], [2, 31, 10]]) + hand(at(30, 24, 0.9), 0.9),
   reach: () => G('<rect x="2" y="20.500" width="26" height="9" rx="4.500"/>', cline('M9.500 17V33', 2)) + hand('translate(31 25) rotate(90) scale(.62) translate(-24 -30)', 0.62),
   multi: () => {
-    const bowl = 'M3 27H41C41 36 34 43 22 43S3 36 3 27Z';
-    return line('M32 35L45 19', 4.600) + G(blob(12, 22, 6) + blob(34, 22, 6), sep(blob(23, 17, 7.500)) + sep(`<path d="${bowl}"/>`)) +
-      G(blob(23, 17, 7.500), sep(`<path d="${bowl}"/>`)) + `<path d="${bowl}"/>`;
+    const bowl = 'M3 29H41C41 37 34 43.500 22 43.500S3 37 3 29Z';
+    const cut = sep(`<path d="${bowl}"/>`);
+    return line('M33 37L45 21', 4.600) + G(blob(10.500, 23, 6.500) + blob(35.500, 23, 6.500), cut + sep(blob(23, 18, 8))) +
+      G(blob(23, 18, 8), cut + '<circle cx="20.500" cy="16.500" r="1.400"/><circle cx="26" cy="18.500" r="1.300"/><circle cx="23" cy="21.500" r="1.300"/>') + `<path d="${bowl}"/>`;
   },
   basket: () => G(`<g transform="translate(2 8) scale(.8)">${basket()}</g>`, sep('<circle cx="39.500" cy="9.500" r="8"/>')) +
     G('<circle cx="39.500" cy="9.500" r="8"/>', cline('M39.500 5V14M35 9.500H44', 3)),
@@ -84,7 +85,7 @@ const ICON_DEFS = {
   sniffRadius: () => `<path fill-rule="evenodd" d="${ell(24, 24, 21.500, 21.500)}${ell(24, 24, 19, 19)}${ell(24, 24, 15.500, 15.500)}${ell(24, 24, 13, 13)}"/>` + snout(24, 24.500, 0.62),
   sniffGlow: () => truffle(21, 29, 11) + star(38, 11, 1.2) + star(8, 14, 0.8) + star(41, 36, 0.65),
   sniffCooldown: () => line('M37.400 10.600A19 19 0 1 0 41.900 30.500', 3.600) + '<path d="M44.500 23.500L47.500 32.500L37 29.500Z" stroke="currentColor" stroke-width="1.600" stroke-linejoin="round"/>' + snout(24, 24.500, 0.7),
-  luck: () => `<path fill-rule="evenodd" d="${blobD(21, 29, 12)}${blobD(21, 29.500, 8.200)}"/>` + star(38, 11, 1.2) + star(8, 14, 0.8) + star(41, 37, 0.65),
+  luck: () => `<path fill-rule="evenodd" d="${blobD(21, 29, 12)}${blobD(21, 29.500, 8.200)}"/><circle cx="18" cy="26.500" r="1.700"/><circle cx="25" cy="29" r="1.600"/><circle cx="20" cy="33.500" r="1.600"/>` + star(38, 11, 1.2) + star(8, 14, 0.8) + star(41, 37, 0.65),
 };
 export const ICONS = {};
 for (const [k, fn] of Object.entries(ICON_DEFS)) Object.defineProperty(ICONS, k, { enumerable: true, get: () => svg(fn()) });
