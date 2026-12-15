@@ -20,11 +20,14 @@ export const EDGES = [
 export const RIVER = { width: 11, path: poly([[470, 60], [450, 190], [370, 270], [330, 360], [290, 450], [330, 560], [270, 660], [220, 740], [180, 790], [150, 830]]) };
 export const HILL = { centre: m([560, 500]), rx: 85, rz: 70, height: 22 };
 
+// Zone shapes follow the river (RIVER.path, px): the river is the border between zone 1 / 2 and zone 1-2 / 3, so the near (east) bank is Truffle Wood
+// and the bridge crosses INTO Riverside. Shared vertices below are river path points (centre line). Gaps between zones are the 0 "wilds" (hill, trails).
+// RIVER px points: A (470,60) B (450,190) C (370,270) D (330,360) E (290,450) F (330,560) G (270,660) H (220,740) I (180,790) J (150,830).
 export const ZONES = [
-  { id: 1, name: 'Truffle Wood', shape: poly([[560, 700], [760, 660], [880, 760], [900, 900], [720, 920], [560, 930], [520, 840]]), biome: 'beech-oak', open: true },
-  { id: 2, name: 'Riverside', shape: poly([[120, 560], [260, 480], [330, 560], [390, 700], [330, 860], [240, 900], [190, 800], [140, 700]]), biome: 'riverside',
+  { id: 1, name: 'Truffle Wood', shape: poly([[560, 700], [760, 660], [880, 760], [900, 900], [720, 920], [560, 930], [330, 925], [180, 790], [220, 740], [270, 660], [330, 560], [430, 610]]), biome: 'beech-oak', open: true }, // east bank: F-G-H-I are the river
+  { id: 2, name: 'Riverside', shape: poly([[120, 560], [260, 480], [330, 560], [270, 660], [220, 740], [180, 790], [150, 830], [140, 700]]), biome: 'riverside',                              // west bank: F-G-H-I-J are the river
     unlock: { kind: 'bridge', cost: 400, at: [-119, 87] } },                    // broken bridge: pay to repair (permanent world change)
-  { id: 3, name: 'Bramble Hollow', shape: poly([[110, 140], [300, 100], [380, 220], [390, 380], [260, 440], [130, 440], [100, 320]]), biome: 'hollow',
+  { id: 3, name: 'Bramble Hollow', shape: poly([[110, 140], [300, 100], [380, 220], [370, 270], [330, 360], [290, 450], [130, 440], [100, 320]]), biome: 'hollow',                        // east edge: C-D-E are the river
     unlock: { kind: 'tbd' } },                                                       // owner: no single-use items; TBD
   { id: 4, name: 'Misty Pines', shape: poly([[600, 120], [820, 90], [900, 200], [910, 380], [790, 420], [650, 420], [610, 300]]), biome: 'pines',
     unlock: { kind: 'cliffPath', from: m([700, 520]), needs: ['jump'] } },          // reached by jumping up the cliff path

@@ -12,15 +12,29 @@
 //   groveClear    true (default): no valley trees/grass inside the flat 36 m disc at ZONE1_GROVE; the game's own 67 m grove goes there
 //   bridgeRepaired false
 //   density       tree density multiplier (1)
+//   groveSun      true (default): valley trees/boulders whose shadow would fall on the grove (toward opts.sunDir) stay but do not cast, so the game's
+//                 own grove keeps its warm sunlit dapples (low sun = shadows 100 m+ long). false = old behaviour (viewer: ?shade=1)
 // returns {
-//   size, half, bounds (polygon [[x,z]..]), spawn {x,z}, grove {x,z,r}, waterY, landmarks {id:{x,z,y}},
+//   size, half, bounds (polygon [[x,z]..]: a LAST-RESORT safety net; the real edges are sheer walls inside it), spawn {x,z}, grove {x,z,r}, waterY, landmarks {id:{x,z,y}},
 //   heightAt(x,z)   ground height (includes the repaired bridge deck), terrainAt(x,z) terrain only
 //   zoneAt(x,z)     0 (wilds) | 1..4, biomeAt(x,z) 'beech-oak'|'riverside'|'hollow'|'pines'|'wilds'
-//   walkable(x,z)   false outside the boundary, in deep water (river/lake) unless on the repaired bridge
+//   walkable(x,z)   false outside the polygon, in deep water (river/lake) unless on the repaired bridge, and on ground steeper than SLOPE_MAX (48 deg, ignoring altitude)
+//   blocked(x,z,fromY?)  true if the player may NOT stand there: !walkable, or (with fromY = feet height, same frame as heightAt) ground > 1 m above the feet.
+//                 The game should call it per move (slide along x and z separately, like its slope rule). Altitude is ignored by the slope test ON PURPOSE: a wall
+//                 steeper than 48 deg cannot be hopped up by chaining jumps (the old "ground above my feet" exception lets you do exactly that).
+//   slopeAt(x,z) |gradient| of the terrain (tan of the angle), SLOPE_MAX 1.11, deepWater(x,z)
+//   colliders / collidersNear(x,z,r)  circles [{x,z,r}] in valley world XZ for tree trunks, boulders, fallen logs, the windmill and the hollow tree (~4500; r is the
+//                 trunk radius, 0.8+ in the edge tree rows). collidersNear returns the ones whose circle touches the circle (x,z,r), via an 8 m hash. The game
+//                 pushes the player out of them (player radius ~0.3 on top). No jumping onto them: they are lateral blockers only.
 //   mist            0..1 how far the camera is into the misty pines (apply to scene fog: shorter end, greyer colour)
 //   update(camera, dt), setQuality(name|obj), refreshShadows(), setBridgeRepaired(bool), occluders (meshes for god rays), casters,
 //   stats() -> {tiles, chunks, trees:{l0,l1,l2}, shown...}, dispose()
 // }
+// World edges (all real geometry, nothing hidden): N/NE = a 90 m sheer rock wall (>= 60 deg at the foot, scree at the foot; a heightfield cannot overhang, so no overhang geometry);
+// E/S/W = a 55 m wooded escarpment behind 4 dense trunk rows (colliders 0.8 m), fallen logs (<= 1 m) and boulder piles (<= 2 m) on flat ground in front of it;
+// SW = a lake that drops from the beach to -8 m within 5 m (dark deep water). Walls start 0-3 m inside the polygon, so no rock, log or ledge is within reach of a wall.
+// Streaming: near terrain tiles (2.5 ms/frame, nearest first), grass chunks and tree LODs are prepared around a point ahead of the player's motion; every tile always has its
+// 8 m far mesh (no holes) and all tree/rock/log shaders are compiled at build time (api.warmMs).
 // Needs: @babylonjs/core, @babylonjs/materials, three, @dgreenheck/ez-tree (same as babylon.js). Imports only pig-anims.js (toMeshIn) and world.js.
 // Placeholders: windmill, waterfall, giant hollow tree, bridge, cliff path are simple shapes; fine for layout and scale.
 import * as B from '@babylonjs/core';
@@ -63,6 +77,8 @@ export async function buildValley(scene, opts = {}) {
   const GROVE = { x: W.ZONE1_GROVE[0] * SC, z: W.ZONE1_GROVE[1] * SC, r: 36 };
   const CLIFFPATH = sp([W.ZONES[3].unlock.from, [98, -18], [108, -36], [100, -58]].map(p => p)); // from world.js 'from', then up the cliff to zone 4
   CLIFFPATH[0] = [W.ZONES[3].unlock.from[0] * SC, W.ZONES[3].unlock.from[1] * SC];
+  // the river channel carries on 40 m past its source, through the north cliff, so no strip of dry ground lets you walk round the river's head
+  const RIVER_T = (() => { const [a, b] = [RIVER[0], RIVER[1]], l = Math.hypot(a[0] - b[0], a[1] - b[1]); return [[a[0] + (a[0] - b[0]) / l * 40, a[1] + (a[1] - b[1]) / l * 40], ...RIVER]; })();
   const WATER_Y = -1.0, RIVER_W = W.RIVER.width, PLAT = 14;
   const CLIFF_SEG = new Set([0, 1, 2]); // boundary edges N / NE: rock cliffs; others dark forest + fog
   const zoneOf = (x, z) => { for (const zn of ZS) if (inPoly(x, z, zn.shape)) return zn.id; return 0; };
@@ -73,15 +89,20 @@ export async function buildValley(scene, opts = {}) {
     let h = ((vn(x * 0.012 + 3, z * 0.012) * 0.65 + vn(x * 0.03, z * 0.03 + 9) * 0.3 + vn(x * 0.09, z * 0.09) * 0.05) - 0.5) * 10 * (0.35 + 0.65 * sm01(5, 30, d0));
     h += (vn(x * 0.005 + 50, z * 0.005) - 0.5) * 16;
     const hr = Math.hypot((x - HILL.c[0]) / HILL.rx, (z - HILL.c[1]) / HILL.rz); if (hr < 1) h += HILL.h * 0.5 * (1 + Math.cos(Math.PI * hr));
-    const [dr] = polyDist(x, z, RIVER, false); lastDr = dr; h += (-2.2 - h) * (1 - sm01(RIVER_W / 2 - 1, RIVER_W / 2 + 16, dr)); // river channel
+    const [dr] = polyDist(x, z, RIVER_T, false); lastDr = dr; h += (-2.2 - h) * (1 - sm01(RIVER_W / 2 - 1, RIVER_W / 2 + 16, dr)); // river channel
     const z4 = ZS[3].shape, in4 = inPoly(x, z, z4); // zone 4 is a plateau; a stepped ledge path climbs it
-    if (in4 || Math.abs(x - 130 * SC) < 140 * SC) { let raise = in4 ? PLAT * sm01(0, 16, polyDist(x, z, z4, true)[0]) : 0;
-      const [dp, , t] = polyDist(x, z, CLIFFPATH, false); if (dp < 8) { const w = 1 - sm01(2.2, 6.5, dp), q = t * 5, ramp = PLAT * (Math.floor(q) + sm01(0.55, 1, q - Math.floor(q))) / 5; raise = raise * (1 - w) + ramp * w; }
+    if (in4 || Math.abs(x - 130 * SC) < 140 * SC) { let raise = in4 ? PLAT * sm01(0, 7, polyDist(x, z, z4, true)[0]) : 0; // sheer 14 m face (peak slope ~70 deg) except where the stepped cliff path crosses it
+     
+      const [dp, , t] = polyDist(x, z, CLIFFPATH, false); if (dp < 8) { const w = 1 - sm01(2.2, 6.5, dp), q = t * 5, ramp = PLAT * (Math.floor(q) + sm01(0.3, 1, q - Math.floor(q))) / 5; raise = raise * (1 - w) + ramp * w; }
       h += raise; }
+    // world edges are real geometry: a sheer wall (slope >= ~60 deg at the foot, >= 48 deg all the way up) starts 0-3 m inside the BOUNDARY polygon.
+    // Cliffs N/NE: 90 m of rock; forest E/S/W: a 55 m wooded escarpment; the lake drops off into deep water. valley.walkable()/blocked() read the slope.
     const inside = inPoly(x, z, BOUND), [db, seg] = polyDist(x, z, BOUND, true);
-    const lakeIn = inPoly(x, z, LAKE), dl = polyDist(x, z, LAKE, true)[0], lakeW = lakeIn ? 1 : 1 - sm01(0, 12, dl);
-    const out = inside ? 0 : db, cl = CLIFF_SEG.has(seg), rise = (cl ? 52 : 26) * sm01(0, cl ? 30 : 70, out) + out * (cl ? 0.35 : 0.15) + (inside ? 0 : (vn(x * 0.2, z * 0.2) - 0.5) * (cl ? 9 : 3) * sm01(0, 8, out));
-    h += rise * (1 - lakeW); if (inside || lakeW > 0) h += (-3.8 - h) * lakeW * (lakeIn ? 1 : 0.8);
+    const lakeIn = inPoly(x, z, LAKE), dl = polyDist(x, z, LAKE, true)[0], lakeW = lakeIn ? 1 : 1 - sm01(0, 6, dl);
+    const cl = CLIFF_SEG.has(seg), o = inside ? Math.max(0, 3 * vn(x * 0.05 + 17, z * 0.05) - db) : db + 3 * vn(x * 0.05 + 17, z * 0.05);
+    if (o > 0) { const Hc = cl ? 90 : 55, s0 = cl ? 3 : 2.6; let w = Hc * Math.tanh(o * s0 / Hc);
+      w = w * (0.92 + 0.16 * vn(x * 0.05 + 3, z * 0.05 + 8)) + (vn(x * 0.3, z * 0.3) - 0.5) * (cl ? 2.2 : 1.4) * sm01(0.5, 4, o); h += w * (1 - lakeW); }
+    if (lakeIn) h = -0.7 - 7.8 * sm01(0, 5, dl); else if (dl < 6 && h > -0.7) h += (-0.7 - h) * (1 - sm01(0, 6, dl)); // (never raises the river bed where the river runs into the lake) // beach at the water line, then a steep drop (-8.5 m within 5 m)
     return h;
   }
   const GROVE_Y = hRaw(GROVE.x, GROVE.z);
@@ -171,13 +192,20 @@ vec3 groundTint(vec2 xz, float detail) {
     const x0 = -EXT + i0 * 2, z0 = -EXT + j0 * 2; m.setBoundingInfo(new B.BoundingInfo(new B.Vector3(x0, lo, z0), new B.Vector3(x0 + 64, hi, z0 + 64))); m.doNotSyncBoundingInfo = true; m.freezeWorldMatrix(); m.isPickable = false; m.setEnabled(false); return track(m);
   }
   const tiles = []; for (let tz = 0; tz < nT; tz++) for (let tx = 0; tx < nT; tx++) tiles.push({ tx, tz, cx: -EXT + tx * 64 + 32, cz: -EXT + tz * 64 + 32, far: tileMesh(tx, tz, 4), near: null });
-  const TILE_NEAR = 150;
-  function updateTiles(budget) {
-    const cull = (scene.fogEnd + 60) ** 2, nr = TILE_NEAR ** 2;
-    for (const t of tiles) { const d2 = (t.cx - camPos.x) ** 2 + (t.cz - camPos.z) ** 2;
-      if (d2 > cull) { t.far.setEnabled(false); t.near?.setEnabled(false); continue; }
-      if (d2 < nr && !t.near && budget-- > 0) t.near = tileMesh(t.tx, t.tz, 1);
-      const useNear = d2 < nr && t.near; t.far.setEnabled(!useNear); t.near?.setEnabled(!!useNear); }
+  const TILE_NEAR = 150, aheadPos = { x: 0, z: 0 }, lastCam = { x: 1e9, z: 1e9 };
+  // streaming focus: a point ahead of the player (up to ~1.2 s of motion, max 14 m); grass chunks, near terrain tiles and tree LODs are prepared around it
+  function trackAhead(dt) { const px0 = camPos.x, pz0 = camPos.z; if (lastCam.x < 1e8 && dt > 0) { const vx = (px0 - lastCam.x) / dt, vz = (pz0 - lastCam.z) / dt, sp = Math.hypot(vx, vz), k = sp > 0.5 ? Math.min(14, sp * 1.2) / sp : 0; aheadPos.x += (px0 + vx * k - aheadPos.x) * Math.min(1, dt * 4); aheadPos.z += (pz0 + vz * k - aheadPos.z) * Math.min(1, dt * 4); } else { aheadPos.x = px0; aheadPos.z = pz0; }
+    lastCam.x = px0; lastCam.z = pz0; }
+  // near (2 m) tiles: the 8 m far tile of every tile always exists, so there is never a hole; the near mesh is built (nearest first, ~2.5 ms/frame) as soon as the
+  // tile is within range of the camera OR of the point ahead, and swapped in when ready (with hysteresis so it does not flicker at the threshold)
+  function updateTiles(ms) {
+    const cull = (scene.fogEnd + 60) ** 2, nr = TILE_NEAR ** 2, deadline = ms > 1e8 ? Infinity : performance.now() + ms, want = [];
+    for (const t of tiles) { const dc = (t.cx - camPos.x) ** 2 + (t.cz - camPos.z) ** 2, da = (t.cx - aheadPos.x) ** 2 + (t.cz - aheadPos.z) ** 2;
+      if (dc > cull && da > cull) { t.far.setEnabled(false); t.near?.setEnabled(false); continue; }
+      if (!t.near && Math.min(dc, da) < nr) want.push([dc, t]);
+      const useNear = t.near && dc < nr * 1.2; t.far.setEnabled(!useNear); t.near?.setEnabled(!!useNear); }
+    want.sort((a, b) => a[0] - b[0]);
+    for (let i = 0; i < want.length; i++) { if (i > 0 && performance.now() > deadline) break; const t = want[i][1]; t.near = tileMesh(t.tx, t.tz, 1); const dc = want[i][0]; if (dc < nr * 1.2) { t.far.setEnabled(false); t.near.setEnabled(true); } }
   }
 
   // ---------- water: river ribbon + lake fan, waterfall strip down the north cliff ----------
@@ -188,7 +216,12 @@ vec3 groundTint(vec2 xz, float detail) {
     for (let i = 0; i < LAKE.length; i++) idx.push(o, o + 1 + i, o + 1 + (i + 1) % LAKE.length);
     // waterfall: a strip following the terrain north from the river's source, a little above it
     const wf = RIVER[0], wo = pos.length / 3; for (let k = 0; k <= 30; k++) { const z = wf[1] - k * 1.6, y = H(wf[0], z) + 0.35; pos.push(wf[0] - 3.8, y, z, wf[0] + 3.8, y, z); if (k) { const a = wo + 2 * (k - 1); idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); } }
-    const vd = new B.VertexData(); vd.positions = pos; vd.indices = idx; vd.normals = pos.map((_, i) => i % 3 === 1 ? 1 : 0); const m = new B.Mesh('water', scene); vd.applyToMesh(m); m.material = waterMat; m.isPickable = false; m.alwaysSelectAsActiveMesh = true; m.freezeWorldMatrix(); track(m); }
+    const vd = new B.VertexData(); vd.positions = pos; vd.indices = idx; vd.normals = pos.map((_, i) => i % 3 === 1 ? 1 : 0); const m = new B.Mesh('water', scene); vd.applyToMesh(m); m.material = waterMat; m.isPickable = false; m.alwaysSelectAsActiveMesh = true; m.freezeWorldMatrix(); track(m);
+    // deep lake: a dark disc under the water surface (inside the lake, shrunk 6 m from the shore) so the drop-off reads as deep, not wadeable
+    { const dm = track(new B.StandardMaterial('lakeDeepM', scene)); dm.disableLighting = true; dm.emissiveColor = new B.Color3(0.02, 0.07, 0.1); dm.backFaceCulling = false;
+      const k = 1 - 6 / Math.max(20, LAKE.reduce((a, p) => Math.max(a, Math.hypot(p[0] - cx, p[1] - cz)), 0)), dp = [cx, WATER_Y - 0.6, cz], di = [];
+      LAKE.forEach(p => dp.push(cx + (p[0] - cx) * k, WATER_Y - 0.6, cz + (p[1] - cz) * k)); for (let i = 0; i < LAKE.length; i++) di.push(0, 1 + i, 1 + (i + 1) % LAKE.length);
+      const dv = new B.VertexData(); dv.positions = dp; dv.indices = di; dv.normals = dp.map((_, i) => i % 3 === 1 ? 1 : 0); const dmesh = new B.Mesh('lakeDeep', scene); dv.applyToMesh(dmesh); dmesh.material = dm; dmesh.isPickable = false; dmesh.alwaysSelectAsActiveMesh = true; dmesh.freezeWorldMatrix(); track(dmesh); } }
 
   // ---------- tree / shrub / rock variants (thin instances, 3 LODs, per-instance culling) ----------
   const imgSrc = t => t?.image?.src || t?.source?.data?.src;
@@ -213,6 +246,7 @@ vec3 groundTint(vec2 xz, float detail) {
     return { h: new THREE.Box3().setFromObject(t).max.y, trunkR: +(t.options.branch.radius[0] ?? t.options.branch.radius['0'] ?? 1), meshes: [leaves, branches] };
   }
   const impMat = pbr('impM', { wrap: WRAP * 0.6 });
+  const colorGeo = (g, col, k) => { g = g.toNonIndexed(); g.deleteAttribute('uv'); const n = g.attributes.position.count, c = new Float32Array(n * 3); for (let i = 0; i < n; i++) c.set([col.r * k, col.g * k, col.b * k], i * 3); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); return g; };
   function impostor(k, h, kind, tintHex) {
     const tint = new THREE.Color(tintHex), bark = new THREE.Color(0x4a3320), parts = [];
     const add = (g, col, dark) => { g = g.toNonIndexed(); const p = g.attributes.position, c = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) { const f = dark ? 1 : 0.55 + 0.6 * Math.min(1, Math.max(0, (p.getY(i) - 0.3 * h) / (0.9 * h))); c.set([col.r * f * 1.3, col.g * f * 1.3, col.b * f * 1.3], i * 3); }
@@ -238,9 +272,21 @@ vec3 groundTint(vec2 xz, float detail) {
   V.push({ kind: 'rock', h: 1, rm: 1, cast: true, lod: [[rockMesh('rkA0', 1.3, 3, 0.7, rockMat[0], true)], [rockMesh('rkA1', 1.3, 1, 0.7, rockMat[0], true)], [rockMesh('rkA2', 1.3, 1, 0.7, rockMat[0], false)]] });
   V.push({ kind: 'rock', h: 1, rm: 1, cast: true, lod: [[rockMesh('rkB0', 7.1, 3, 0.55, rockMat[1], true)], [rockMesh('rkB1', 7.1, 1, 0.55, rockMat[1], true)], [rockMesh('rkB2', 7.1, 1, 0.55, rockMat[1], false)]] });
   V.push({ kind: 'pebble', h: 1, rm: 0.35, cast: false, lod: [[rockMesh('pbl', 3.3, 2, 0.6, rockMat[0], false)], [], []] });
+  const logMesh = (name, seg) => { const g = new THREE.CylinderGeometry(1, 0.88, 1, seg, 1); g.rotateZ(Math.PI / 2); const q = g.attributes.position; for (let i = 0; i < q.count; i++) { const t = (q.getX(i) + 0.5), n = vn(q.getY(i) * 2 + t * 6, q.getZ(i) * 2 + 3) * 0.25; q.setY(i, q.getY(i) * (1 + n)); q.setZ(i, q.getZ(i) * (1 + n)); }
+    const stub = new THREE.CylinderGeometry(0.22, 0.3, 0.7, 5); stub.rotateZ(0.5); stub.translate(-0.1, 0.9, 0.2); g.computeVertexNormals();
+    const bark = new THREE.Color(0x4a3524), lg = colorGeo(g, bark, 1.2), sg = colorGeo(stub, bark, 1.0), o = new THREE.BufferGeometry(); // fallen log: a bark cylinder along X with a branch stub
+    for (const a of ['position', 'normal', 'color']) { const arr = new Float32Array(lg.attributes[a].array.length + sg.attributes[a].array.length); arr.set(lg.attributes[a].array); arr.set(sg.attributes[a].array, lg.attributes[a].array.length); o.setAttribute(a, new THREE.BufferAttribute(arr, 3)); }
+    const m = toMesh(name, o); m.material = impMat; m.alwaysSelectAsActiveMesh = true; m.isPickable = false; m.receiveShadows = true; return track(m); };
+  V.push({ kind: 'log', h: 1, rm: 0.55, cast: false, lod: [[logMesh('logA', 8)], [logMesh('logB', 5)], []] });
 
   // ---------- placement ----------
-  const TX = [], TY = [], TZ = [], TR = [], TCY = [], TV = [], TM = []; let NTREE = 0; const inner = [];
+  const TX = [], TY = [], TZ = [], TR = [], TCY = [], TV = [], TM = [], NC = []; let NTREE = 0; const inner = [];
+  // colliders (circles in the XZ plane) for trees, boulders, logs and the windmill; 8 m spatial hash
+  const colList = [], colGrid = new Map(), CELLC = 8, ck = (i, j) => i * 4099 + j;
+  function addCol(x, z, r) { const c = { x, z, r }, id = colList.length; colList.push(c); const k = ck(Math.floor(x / CELLC), Math.floor(z / CELLC)); (colGrid.get(k) || colGrid.set(k, []).get(k)).push(c); return id; }
+  // trees (and boulders) toward the sun from the grove would shade it (low sun = very long shadows): they stay but do not cast
+  const SUNHN = Math.hypot(SUN_DIR.x, SUN_DIR.z) || 1, SUNHX = SUN_DIR.x / SUNHN, SUNHZ = SUN_DIR.z / SUNHN, TANEL = Math.max(0.02, SUN_DIR.y / SUNHN);
+  const shadesGrove = (x, z, h) => { if (!groveClear || opts.groveSun === false) return false; const rx = x - GROVE.x, rz = z - GROVE.z, u = rx * SUNHX + rz * SUNHZ, v = rx * SUNHZ - rz * SUNHX, R = GROVE.r + 6; return u > -R && u - h / TANEL < R && Math.abs(v) < R + 4; };
   const near = (x, z, pts, d, closed = false) => polyDist(x, z, pts, closed)[0] < d;
   const LM = { windmill: W.LANDMARKS.find(l => l.id === 'windmill').at, hollowTree: W.LANDMARKS.find(l => l.id === 'hollowTree').at, waterfall: W.LANDMARKS.find(l => l.id === 'waterfall').at };
   const lmPos = Object.fromEntries(Object.entries(LM).map(([k, p]) => [k, { x: p[0] * SC, z: p[1] * SC }]));
@@ -249,10 +295,13 @@ vec3 groundTint(vec2 xz, float detail) {
   const BDECK = (() => { const at = [W.ZONES[1].unlock.at[0] * SC, W.ZONES[1].unlock.at[1] * SC], cv = new THREE.CatmullRomCurve3(RIVER.map(([x, z]) => new THREE.Vector3(x, 0, z))); let bu = 0, bd = 1e9;
     for (let i = 0; i <= 400; i++) { const p = cv.getPoint(i / 400), d = Math.hypot(p.x - at[0], p.z - at[1]); if (d < bd) { bd = d; bu = i / 400; } } const c = cv.getPoint(bu), tg = cv.getTangent(bu); return { x: c.x, z: c.z, ax: -tg.z, az: tg.x, L: 36 }; })();
   const onBridgeDeck = (x, z, m = 0) => { const dx = x - BDECK.x, dz = z - BDECK.z, u = dx * BDECK.ax + dz * BDECK.az, v = -dx * BDECK.az + dz * BDECK.ax; return Math.abs(u) < BDECK.L / 2 + 3 + m && Math.abs(v) < 1.3 + 2.5 + m; };
-  function put(vi, x, z, sx, sy, sz, yOff = -0.15) { if (vi !== 6 && (onBridgeDeck(x, z, Math.max(sx, sz) * 0.15) || trailAt(x, z) > 0.3)) return; // nothing on the bridge deck or the trails (cliff path included)
- const a = rng() * 6.28, c = Math.cos(a), s = Math.sin(a), y = hm(x, z) + yOff * (vi >= RK ? sy * 1.2 : 1), v = V[vi];
+  // o: yaw (default random), y (absolute), nocast, col (collider radius, 0 = none), force (ignore trails/bridge)
+  function put(vi, x, z, sx, sy, sz, yOff = -0.15, o = {}) { if (vi !== 6 && !o.force && (onBridgeDeck(x, z, Math.max(sx, sz) * 0.15) || trailAt(x, z) > 0.3)) return; // nothing on the bridge deck or the trails (cliff path included)
+    const ar = rng() * 6.28, a = o.yaw ?? ar, c = Math.cos(a), s = Math.sin(a), v = V[vi], y = o.y ?? hm(x, z) + yOff * (vi >= RK ? sy * 1.2 : 1);
     TX.push(x); TY.push(y); TZ.push(z); TV.push(vi); const e = vi >= RK ? 1.15 * Math.max(sx, sz, sy) : 0.6 * v.h * sy; TR.push(e); TCY.push(vi >= RK ? sy * 0.4 : v.h * sy * 0.5);
-    TM.push(c * sx, 0, -s * sx, 0, 0, sy, 0, 0, s * sz, 0, c * sz, 0, x, y, z, 1); NTREE++; if (vi < RK && v.kind !== 'fern' && v.kind !== 'reed') inner.push([x, z, v.h * sy * (v.kind === 'pine' ? 0.18 : 0.3)]); }
+    TM.push(c * sx, 0, -s * sx, 0, 0, sy, 0, 0, s * sz, 0, c * sz, 0, x, y, z, 1); NC.push(o.nocast || (v.cast && shadesGrove(x, z, vi >= RK ? sy * 1.2 : v.h * sy)) ? 1 : 0); NTREE++;
+    const shrub = v.kind === 'fern' || v.kind === 'reed'; if (vi < RK && !shrub) inner.push([x, z, v.h * sy * (v.kind === 'pine' ? 0.18 : 0.3)]);
+    const cr = o.col ?? (vi < RK ? (shrub ? 0 : Math.max(0.25, v.trunkR * sx)) : vi === RK || vi === RK + 1 ? (0.85 * Math.max(sx, sz) >= 0.45 ? 0.85 * Math.max(sx, sz) : 0) : 0); if (cr > 0) addCol(x, z, cr); }
   const tree = (vi, x, z, targetH) => { const s = targetH / V[vi].h; put(vi, x, z, s, s, s); };
   const OAK = [0, 1, 2, 3], WILLOW = [4, 5], DARK = [6, 7], PINE = [8, 9], pick = a => a[Math.floor(rng() * a.length)];
   const groveClear = opts.groveClear !== false, bridgeAt = [W.ZONES[1].unlock.at[0] * SC, W.ZONES[1].unlock.at[1] * SC];
@@ -260,7 +309,7 @@ vec3 groundTint(vec2 xz, float detail) {
   { const cell = 5, ZD = [0.6, 0.75, 0.5, 0.95, 0.7];
     for (let z = -HALF - 60; z < HALF + 60; z += cell) for (let x = -HALF - 60; x < HALF + 60; x += cell) { const px = x + rng() * cell, pz = z + rng() * cell; if (Math.abs(px) > EXT - 8 || Math.abs(pz) > EXT - 8) continue;
       const ins = inPoly(px, pz, BOUND), [dd, seg] = polyDist(px, pz, BOUND, true), db = ins ? dd : -dd;
-      if (db < 22 && db > -60) { if (rng() < 0.7 * DENS && rockAt(px, pz) < 0.55 && !inPoly(px, pz, LAKE) && hm(px, pz) > WATER_Y + 0.4) { // dark treeline ring: pines on the cliff side, dark oaks and pines in the forest/fog edges
+      if (db < 22 && db > -60) { if (rng() < 0.7 * DENS && !(CLIFF_SEG.has(seg) && db < 5) && rockAt(px, pz) < 0.55 && !inPoly(px, pz, LAKE) && hm(px, pz) > WATER_Y + 0.4) { // dark treeline ring: pines on the cliff side, dark oaks and pines in the forest/fog edges
           const vi = CLIFF_SEG.has(seg) ? (rng() < 0.7 ? pick(PINE) : pick(DARK)) : (rng() < 0.55 ? pick(DARK) : pick(PINE)); tree(vi, px, pz, (8 + rng() * 3) * 1.35); } continue; }
       if (!ins || !free(px, pz) || near(px, pz, RIVER, RIVER_W / 2 + 3) || inPoly(px, pz, LAKE) || rockAt(px, pz) > 0.3) continue;
       const zn = zoneOf(px, pz), n = vn(px * 0.03 + 5, pz * 0.03); let p = (0.08 + 0.92 * sm01(0.3, 0.62, n)) * ZD[zn] * DENS; if (zn === 2 && riverDist(px, pz) < 30) p *= 1.5; if (rng() > p) continue;
@@ -273,9 +322,23 @@ vec3 groundTint(vec2 xz, float detail) {
     for (let z = -HALF; z < HALF; z += 2.6) for (let x = -HALF; x < HALF; x += 2.6) { const px = x + rng() * 2.6, pz = z + rng() * 2.6; if (!inPoly(px, pz, BOUND)) continue; const rd = riverDist(px, pz); if (rd < RIVER_W / 2 + 0.5 || rd > RIVER_W / 2 + 7 || rng() > 0.55 * (zoneOf(px, pz) === 2 ? 1 : 0.35) || hm(px, pz) < WATER_Y + 0.3) continue; tree(11, px, pz, 1.3 + rng() * 0.9); }
     // rocks: boulders on the cliff slopes, scattered in the pines, along the river; pebbles on the riverside + lake shore
     for (let z = -HALF - 60; z < HALF + 60; z += 13) for (let x = -HALF - 60; x < HALF + 60; x += 13) { const px = x + rng() * 13, pz = z + rng() * 13, ins = inPoly(px, pz, BOUND), [dd, seg] = polyDist(px, pz, BOUND, true), db = ins ? dd : -dd; if (Math.abs(px) > EXT - 8 || Math.abs(pz) > EXT - 8 || inPoly(px, pz, LAKE)) continue;
-      if (CLIFF_SEG.has(seg) && db < 14 && db > -55 && rng() < 0.5) { const s = 3 + rng() * 8; put(RK + (rng() < 0.5 ? 0 : 1), px, pz, s * (0.8 + rng() * 0.5), s * (0.7 + rng() * 0.6), s * (0.8 + rng() * 0.5), -0.25); }
+      if (CLIFF_SEG.has(seg) && db > 6 && db < 16 && rng() < 0.3) { const s = 1.2 + rng() * 1.4; put(RK + (rng() < 0.5 ? 0 : 1), px, pz, s * (0.8 + rng() * 0.5), s * (0.6 + rng() * 0.4), s * (0.8 + rng() * 0.5), -0.25); } // scree at the cliff foot (<= 2.4 m)
+      else if (CLIFF_SEG.has(seg) && db < 6) continue;
       else if (ins && zoneOf(px, pz) === 4 && rng() < 0.45 && free(px, pz)) { const s = 0.8 + rng() * 2.2; put(RK + (rng() < 0.5 ? 0 : 1), px, pz, s * 1.2, s, s, -0.2); }
       else if (ins && rng() < 0.08 && free(px, pz) && rockAt(px, pz) < 0.5 && hm(px, pz) > WATER_Y) { const s = 0.5 + rng() * 1.1; put(RK + (rng() < 0.5 ? 0 : 1), px, pz, s * 1.2, s, s, -0.2); } }
+    // ---- world edges: furniture that makes every boundary read as a wall (all of it on flat ground in front of the wall foot, nothing climbable) ----
+    const nB = BOUND.length;
+    for (let ei = 0; ei < nB; ei++) { const A = BOUND[ei], Bp = BOUND[(ei + 1) % nB], len = Math.hypot(Bp[0] - A[0], Bp[1] - A[1]), tx = (Bp[0] - A[0]) / len, tz = (Bp[1] - A[1]) / len;
+      let nx = -tz, nz = tx; if (!inPoly((A[0] + Bp[0]) / 2 + nx * 6, (A[1] + Bp[1]) / 2 + nz * 6, BOUND)) { nx = -nx; nz = -nz; } // nx,nz: into the valley
+      const at = (s, d) => [A[0] + tx * s + nx * d, A[1] + tz * s + nz * d], okSpot = (x, z) => !inPoly(x, z, LAKE) && polyDist(x, z, LAKE, true)[0] > 5 && hm(x, z) > WATER_Y + 0.5 && polyDist(x, z, RIVER, false)[0] > RIVER_W / 2 + 6;
+      if (CLIFF_SEG.has(ei)) { // sheer N/NE rock: the face itself is the wall (terrain, >= 60 deg); the foot already gets scree from the rock pass above
+      } else { // forest edge: dense trunk rows, fallen logs, boulder piles
+        for (const [off, step, jit] of [[1.2, 2.6, 0.5], [5.5, 2.3, 0.6], [8, 2.6, 0.6], [10.5, 3, 0.8]]) for (let s0 = rng() * step; s0 < len; s0 += step) { const [x, z] = at(s0 + (rng() - 0.5) * jit, off + (rng() - 0.5) * jit * 2); if (!okSpot(x, z) || (off > 3 && rockAt(x, z) > 0.55)) continue;
+          const vi = rng() < 0.55 ? pick(DARK) : pick(PINE), ts = (8 + rng() * 3) * 1.35 / V[vi].h; put(vi, x, z, ts, ts, ts, -0.15, { col: Math.max(0.8, V[vi].trunkR * ts), force: true }); }
+        for (let s0 = 5 + rng() * 8; s0 < len - 4; s0 += 9 + rng() * 9) { const [x, z] = at(s0, 5 + rng() * 2); if (!okSpot(x, z)) continue; const L = 3.5 + rng() * 2.5, r = 0.32 + rng() * 0.15, yaw = Math.atan2(-tz, tx) + (rng() - 0.5) * 0.7; // fallen log, <= 1 m tall, lying along the tree line
+          put(RK + 3, x, z, L, r, r, 0.4, { yaw, col: 0, force: true }); for (let q = -L / 2 + 0.4; q <= L / 2 - 0.3; q += 1.1) addCol(x + Math.cos(yaw) * q, z - Math.sin(yaw) * q, r + 0.15); }
+        for (let s0 = 8 + rng() * 10; s0 < len - 6; s0 += 16 + rng() * 12) { const [cx0, cz0] = at(s0, 6 + rng() * 2); if (!okSpot(cx0, cz0)) continue; for (let k = 0, n = 4 + Math.floor(rng() * 3); k < n; k++) { const a = rng() * 6.28, rr = rng() * 2.6, x = cx0 + Math.cos(a) * rr, z = cz0 + Math.sin(a) * rr, sc = 0.9 + rng() * 1.3; // boulder pile (<= 2 m high)
+            put(RK + (rng() < 0.5 ? 0 : 1), x, z, sc * 1.2, sc * 0.9, sc, -0.2, { force: true }); } } } }
     const cvR = new THREE.CatmullRomCurve3(RIVER.map(([x, z]) => new THREE.Vector3(x, 0, z))), RL = cvR.getLength();
     for (let d = 0; d < RL; d += 5) { const u = d / RL, p = cvR.getPoint(u), tg = cvR.getTangent(u); for (const side of [-1, 1]) { if (rng() > 0.5) continue; const o = RIVER_W / 2 + 0.5 + rng() * 3, px = p.x - tg.z * o * side, pz = p.z + tg.x * o * side; if (hm(px, pz) < WATER_Y - 0.2 || !free(px, pz)) continue; const s = 0.35 + rng() * 0.9; put(RK + (rng() < 0.5 ? 0 : 1), px, pz, s * 1.3, s, s, -0.15); } }
     for (let z = -HALF; z < HALF; z += 1.9) for (let x = -HALF; x < HALF; x += 1.9) { const px = x + rng() * 1.9, pz = z + rng() * 1.9, rd = riverDist(px, pz), zn = zoneOf(px, pz); const dl = polyDist(px, pz, LAKE, true)[0];
@@ -285,7 +348,7 @@ vec3 groundTint(vec2 xz, float detail) {
   { const x = canopyTex.getContext(); x.fillStyle = '#000'; x.fillRect(0, 0, CANTEX, CANTEX);
     for (const [tx, tz, cr] of inner) { const cx = (tx + CANW / 2) / CANW * CANTEX, cy = (CANW / 2 - tz) / CANW * CANTEX, r = Math.max(2, cr * 1.15 / CANW * CANTEX); const g = x.createRadialGradient(cx, cy, 0, cx, cy, r); g.addColorStop(0, 'rgba(255,255,255,0.85)'); g.addColorStop(0.6, 'rgba(255,255,255,0.5)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(cx - r, cy - r, 2 * r, 2 * r); }
     canopyTex.update(false); }
-  const TMf = new Float32Array(TM);
+  const TMf = new Float32Array(TM), NCf = Uint8Array.from(NC);
   const CAPL = [320, 700, 2200], bufs = V.map(() => CAPL.map(c => new Float32Array(c * 16))), lodCount = new Int32Array(V.length * 3);
   V.forEach((v, k) => v.lod.forEach((ms, l) => ms.forEach(m => m.thinInstanceSetBuffer('matrix', bufs[k][l], 16, false))));
   const pushBucket = (k, l, n) => { for (const m of V[k].lod[l]) { m.setEnabled(n > 0); if (n > 0) { m.thinInstanceCount = n; const vb = m._userThinInstanceBuffersStorage?.vertexBuffers?.matrix; if (vb?.updateDirectly) vb.updateDirectly(bufs[k][l].subarray(0, n * 16), 0); else m.thinInstanceBufferUpdated('matrix'); } } };
@@ -295,11 +358,12 @@ vec3 groundTint(vec2 xz, float detail) {
     lodCount.fill(0); const px = camPos.x, pz = camPos.z, S = gfx.shS, fogC = scene.fogEnd + 12, N2 = [], M2 = [], C2 = [];
     V.forEach((v, k) => { N2[k] = (gfx.near * v.rm) ** 2; M2[k] = (gfx.mid * v.rm) ** 2; C2[k] = v.lod[2].length ? fogC ** 2 : (gfx.mid * v.rm * (v.kind === 'pebble' ? 0.6 : 1.15)) ** 2; });
     outer: for (let i = 0; i < NTREE; i++) { const k = TV[i], dx = TX[i] - px, dz = TZ[i] - pz, d2 = dx * dx + dz * dz; let l;
-      if (shadowMode) { if (!V[k].cast) continue; const ox = TX[i] - shadow.cx, oz = TZ[i] - shadow.cz, u = ox * SUNH.x + oz * SUNH.z, v = ox * PERP.x + oz * PERP.z; if (Math.abs(v) > S + 4 || u < -S - 4 || u > S + 75) continue; l = d2 < N2[k] ? 0 : 1; }
+      if (shadowMode) { if (!V[k].cast || NCf[i]) continue; const ox = TX[i] - shadow.cx, oz = TZ[i] - shadow.cz, u = ox * SUNH.x + oz * SUNH.z, v = ox * PERP.x + oz * PERP.z; if (Math.abs(v) > S + 4 || u < -S - 4 || u > S + 75) continue; l = d2 < N2[k] ? 0 : 1; }
       else { if (d2 > C2[k]) continue; const r = TR[i], cy = TY[i] + TCY[i]; for (let p = 0; p < 6; p++) { const pl = frustum[p]; if (pl.normal.x * TX[i] + pl.normal.y * cy + pl.normal.z * TZ[i] + pl.d < -r) continue outer; }
-        l = d2 < N2[k] ? 0 : d2 < M2[k] ? 1 : 2; if (l === 2 && !V[k].lod[2].length) { if (V[k].lod[1].length && d2 < C2[k]) l = 1; else continue; } }
+        const ex = TX[i] - aheadPos.x, ez = TZ[i] - aheadPos.z, da = Math.min(d2, ex * ex + ez * ez); // LOD by the nearer of the camera and the point ahead of it: detail is in before you arrive
+        l = da < N2[k] ? 0 : da < M2[k] ? 1 : 2; if (l === 2 && !V[k].lod[2].length) { if (V[k].lod[1].length && d2 < C2[k]) l = 1; else continue; } }
       const idx = k * 3 + l, n = lodCount[idx]; if (n >= CAPL[l] || !V[k].lod[l].length) continue; const o = n * 16, s = i * 16, b = bufs[k][l]; for (let q = 0; q < 16; q++) b[o + q] = TMf[s + q]; lodCount[idx] = n + 1; }
-    treeStats = { l0: 0, l1: 0, l2: 0 }; for (let k = 0; k < V.length; k++) for (let l = 0; l < 3; l++) { if (V[k].lod[l].length) pushBucket(k, l, lodCount[k * 3 + l]); if (V[k].kind !== 'rock' && V[k].kind !== 'pebble' && V[k].kind !== 'fern' && V[k].kind !== 'reed') treeStats['l' + l] += lodCount[k * 3 + l]; }
+    treeStats = { l0: 0, l1: 0, l2: 0 }; for (let k = 0; k < V.length; k++) for (let l = 0; l < 3; l++) { if (V[k].lod[l].length) pushBucket(k, l, lodCount[k * 3 + l]); if (V[k].kind !== 'rock' && V[k].kind !== 'pebble' && V[k].kind !== 'log' && V[k].kind !== 'fern' && V[k].kind !== 'reed') treeStats['l' + l] += lodCount[k * 3 + l]; }
   }
 
   // ---------- grass chunks, biome-aware: the game grove's grass everywhere (babylon.js): curved tapered blades in Voronoi clumps that share
@@ -324,7 +388,7 @@ vec3 groundTint(vec2 xz, float detail) {
   const grassMat = pbr('valleyGrassM', { twoSided: true, translucent: 0.3, glow: GLOW * 0.9, sway: 0.15, wrap: WRAP, ground: 'surfaceAlbedo *= groundTint(vPositionW.xz, uDetail * 0.75);' });
   const hsh = (i, j, k) => { const v = Math.sin(i * 127.1 + j * 311.7 + k * 74.7) * 43758.5453; return v - Math.floor(v); }, CL = 0.55;
   const _o = new THREE.Object3D(), _ct = new THREE.Color(), _t = new THREE.Color(); _o.rotation.order = 'YXZ';
-  let CAP = 0, warm = null, building = []; const live = new Map(), aheadPos = { x: 0, z: 0 }, lastCam = { x: 1e9, z: 1e9 };
+  let CAP = 0, warm = null, building = []; const live = new Map();
   function newPool() { for (const c of live.values()) dropChunk(c); live.clear(); building = []; CAP = Math.round(CAP_FULL * gfx.grass); }
   function dropChunk(c) { for (const m of c.meshes) m.dispose(false, false); c.meshes = []; }
   // resumable: a chunk is built over several frames within a time budget (a full chunk is ~20 ms of JS), then its meshes are made
@@ -360,9 +424,7 @@ vec3 groundTint(vec2 xz, float detail) {
   function lodMesh(c, l) { if (c.lods[l]) return c.lods[l]; const m = new B.Mesh('gchunk', scene); lodVD[l].applyToMesh(m); m.material = grassMat; m.receiveShadows = true; m.isPickable = false;
     m.thinInstanceSetBuffer('matrix', c.mb, 16, true); m.thinInstanceSetBuffer('color', c.cb, 4, true); m.setBoundingInfo(c.bb); m.doNotSyncBoundingInfo = true; m.freezeWorldMatrix(); c.lods[l] = m; c.meshes.push(m); return m; }
   function updateGrass(budget, dt) {
-    // stream around a point ahead of the player (up to ~1.2 s of motion, max 14 m), so chunks are ready before you reach them
-    const px0 = camPos.x, pz0 = camPos.z; if (lastCam.x < 1e8 && dt > 0) { const vx = (px0 - lastCam.x) / dt, vz = (pz0 - lastCam.z) / dt, sp = Math.hypot(vx, vz), k = sp > 0.5 ? Math.min(14, sp * 1.2) / sp : 0; aheadPos.x += (px0 + vx * k - aheadPos.x) * Math.min(1, dt * 4); aheadPos.z += (pz0 + vz * k - aheadPos.z) * Math.min(1, dt * 4); } else { aheadPos.x = px0; aheadPos.z = pz0; }
-    lastCam.x = px0; lastCam.z = pz0;
+    const px0 = camPos.x, pz0 = camPos.z; // streams around aheadPos (trackAhead)
     const R = gfx.grassR, want = (R + CH * 0.72) ** 2, keep = (R + CH * 0.72 + 12) ** 2, ax = aheadPos.x, az = aheadPos.z;
     const cdA = c => ((c.cx + 0.5) * CH - ax) ** 2 + ((c.cz + 0.5) * CH - az) ** 2, cdP = c => Math.hypot((c.cx + 0.5) * CH - px0, (c.cz + 0.5) * CH - pz0);
     for (const [key, c] of live) if (cdA(c) > keep && cdP(c) ** 2 > keep) { dropChunk(c); live.delete(key); }
@@ -387,7 +449,7 @@ vec3 groundTint(vec2 xz, float detail) {
   const propMesh = (name, parts) => { const m = toMesh(name, merge(parts)); m.material = propMat; m.receiveShadows = true; m.isPickable = false; m.alwaysSelectAsActiveMesh = true; track(m); if (csm) { csm.addShadowCaster(m); casters.push(m); } return m; };
   const TR_ = (x, y, z, ry = 0, rx = 0, rz = 0) => new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(1, 1, 1));
   const landmarks = {};
-  { const p = lmPos.windmill, y = hm(p.x, p.z); landmarks.windmill = { x: p.x, z: p.z, y };
+  { const p = lmPos.windmill, y = hm(p.x, p.z); landmarks.windmill = { x: p.x, z: p.z, y }; addCol(p.x, p.z, 3.4);
     const parts = [colored(new THREE.CylinderGeometry(2.4, 3.6, 12, 12), 0xd8c4a0, TR_(0, 6, 0)), colored(new THREE.ConeGeometry(3.4, 4, 12), 0x8a3a2a, TR_(0, 14, 0)), colored(new THREE.BoxGeometry(1.4, 2.4, 0.3), 0x4a3320, TR_(0, 1.2, 3.55)), colored(new THREE.CylinderGeometry(0.35, 0.35, 1.6, 8), 0x4a3320, TR_(0, 11, 2.3, 0, Math.PI / 2))];
     for (let k = 0; k < 4; k++) { const a = k * Math.PI / 2 + 0.4, m4 = new THREE.Matrix4().makeTranslation(0, 11, 3.2).multiply(new THREE.Matrix4().makeRotationZ(a)); parts.push(colored(new THREE.BoxGeometry(1.3, 9, 0.18), 0xe8d8b0, m4.clone().multiply(new THREE.Matrix4().makeTranslation(0, 5.3, 0))), colored(new THREE.BoxGeometry(0.25, 9.5, 0.25), 0x6a4a2a, m4.clone().multiply(new THREE.Matrix4().makeTranslation(0, 4.8, 0)))); }
     const m = propMesh('windmill', parts); m.position.set(p.x, y - 0.3, p.z); m.rotation.y = 0.5; m.freezeWorldMatrix(); }
@@ -418,12 +480,26 @@ vec3 groundTint(vec2 xz, float detail) {
     sun.orthoLeft = -mx; sun.orthoRight = mx; sun.orthoBottom = -my; sun.orthoTop = my; bucket(true); shadowFrame = true; shadowCount++; csm.getShadowMap().refreshRate = B.RenderTargetTexture.REFRESHRATE_RENDER_ONCE; }
   function applyQuality() { groundDetail = gfx.detail; if (csm) { const sm = csm.getShadowMap(); if (sm.getSize().width !== gfx.shSize) sm.resize(gfx.shSize); }
     if (CAP !== Math.round(CAP_FULL * gfx.grass)) newPool(); shadow.cx = 1e9; lastView.x = 1e9; }
+  // deep water = ground below the water line AND near the river / in or beside the lake (the grove and the low land east of it sit at y -2.5 with no water)
+  const deepWater = (x, z) => hm(x, z) < WATER_Y - 0.35 && (riverDist(x, z) < RIVER_W / 2 + 14 || inPoly(x, z, LAKE) || polyDist(x, z, LAKE, true)[0] < 8);
+  const SLOPE_MAX = 1.11; // tan 48 deg, the same limit the game applies
+  const slopeAt = (x, z) => Math.hypot((hm(x + 1, z) - hm(x - 1, z)) / 2, (hm(x, z + 1) - hm(x, z - 1)) / 2);
   const cam0 = { v: new B.Matrix() };
   let mist = 0, streamBudget = 1;
   const api = {
     size: SIZE, half: HALF, bounds: BOUND, spawn: { x: GROVE.x, z: GROVE.z + 28 }, grove: GROVE, waterY: WATER_Y, landmarks, occluders: V.flatMap(v => v.lod.flat()).filter((m, i) => true), casters,
     terrainAt: hm, heightAt: (x, z) => (onBridge(x, z) ? bridge.y : hm(x, z)), zoneAt: zoneOf, biomeAt: (x, z) => BIOMES[zoneOf(x, z)],
-    walkable: (x, z) => inPoly(x, z, BOUND) && (onBridge(x, z) || hm(x, z) > WATER_Y - 0.35),
+    // walkable: inside the safety-net polygon AND (on the repaired bridge OR (not deep water AND not steeper than ~48 deg))
+    walkable: (x, z) => inPoly(x, z, BOUND) && (onBridge(x, z) || (!deepWater(x, z) && slopeAt(x, z) <= SLOPE_MAX)),
+    deepWater,
+    slopeAt, SLOPE_MAX,
+    // blocked(x, z, fromY?): true if a player may NOT stand at (x, z). Not walkable (outside, deep water, too steep) or, with fromY (feet height, same frame as heightAt),
+    // ground more than 1 m above the feet (a step the player is not jumping over). The slope test ignores altitude on purpose: a sheer wall cannot be hopped up.
+    blocked: (x, z, fromY) => !api.walkable(x, z) || (fromY != null && !onBridge(x, z) && hm(x, z) > fromY + 1),
+    // colliders: circles {x, z, r} for valley trees (trunks), boulders, fallen logs and the windmill (hollow tree included). Push the player out of them.
+    colliders: colList,
+    collidersNear(x, z, r = 0) { const out = [], m = Math.ceil((r + 4) / CELLC), cx = Math.floor(x / CELLC), cz = Math.floor(z / CELLC);
+      for (let i = cx - m; i <= cx + m; i++) for (let j = cz - m; j <= cz + m; j++) { const l = colGrid.get(ck(i, j)); if (l) for (const c of l) if ((c.x - x) ** 2 + (c.z - z) ** 2 < (c.r + r) ** 2) out.push(c); } return out; },
     get mist() { return mist; },
     setQuality(q) { Object.assign(gfx, typeof q === 'string' ? { preset: q, ...QUALITY[q] } : q); applyQuality(); },
     refreshShadows() { shadow.cx = 1e9; },
@@ -432,14 +508,19 @@ vec3 groundTint(vec2 xz, float detail) {
     update(camera, dt, o = {}) {
       time += dt; camPos.copyFrom(camera.globalPosition || camera.position);
       mist += ((biomeW(camPos.x, camPos.z, 2)) - mist) * Math.min(1, dt * 0.8);
-      updateTiles(o.instant ? 1e9 : 2); updateGrass(o.instant ? 1e9 : streamBudget, dt);
+      trackAhead(o.instant ? 0 : dt); updateTiles(o.instant ? 1e9 : 2.5); updateGrass(o.instant ? 1e9 : streamBudget, dt);
       const vm = camera.getViewMatrix(true), moved = Math.hypot(camPos.x - lastView.x, camPos.z - lastView.z);
-      if (csm && sun && Math.hypot(camPos.x - shadow.cx, camPos.z - shadow.cz) > gfx.shS * 0.3) refreshShadow();
+      if (csm && sun && Math.hypot(camPos.x - shadow.cx, camPos.z - shadow.cz) > gfx.shS * 0.3) { frustum = B.Frustum.GetPlanes(vm.multiply(camera.getProjectionMatrix())); lastView = { x: camPos.x, z: camPos.z, f: vm.m.slice(0, 16).map(v => Math.round(v * 400)).join() }; refreshShadow(); }
       else { const f = vm.m.slice(0, 16).map(v => Math.round(v * 400)).join(); if (shadowFrame || moved > 0.15 || f !== lastView.f || treeStats.l0 + treeStats.l1 + treeStats.l2 === 0) { frustum = B.Frustum.GetPlanes(vm.multiply(camera.getProjectionMatrix())); bucket(false); shadowFrame = false; lastView = { x: camPos.x, z: camPos.z, f }; } }
     },
     stats: () => ({ tiles: tiles.filter(t => t.far.isEnabled() || t.near?.isEnabled()).length, chunks: live.size, trees: { ...treeStats }, placed: NTREE, shadowRefreshes: shadowCount, grassCap: CAP }),
     dispose() { for (const m of all) m.dispose?.(); for (const v of V) for (const ms of v.lod) for (const m of ms) m.dispose(); for (const c of live.values()) dropChunk(c); },
   };
   api.occluders = V.flatMap(v => v.lod.flat());
+  if (csm) csm.getShadowMap().onAfterRenderObservable.add(() => { if (shadowFrame && frustum) { shadowFrame = false; bucket(false); } }); // the shadow pass used the caster-only buffers: put the camera's back before the main pass
+  // compile every tree / rock / log material (instanced) now, so a variant first seen mid-game (new biome, new LOD) never stalls a frame
+  { const t0 = performance.now(), ms = []; for (const v of V) for (const l of v.lod) for (const m of l) if (m.material) ms.push([m.material, m]);
+    await Promise.all(ms.map(([mat, m]) => new Promise(res => { const to = setTimeout(res, 6000); try { mat.forceCompilation(m, () => { clearTimeout(to); res(); }, { useInstances: true }); } catch (e) { clearTimeout(to); res(); } })));
+    api.warmMs = Math.round(performance.now() - t0); }
   newPool(); applyQuality(); return api;
 }

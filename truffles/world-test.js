@@ -34,7 +34,7 @@ const csm = new B.ShadowGenerator(2048, sun); csm.usePercentageCloserFiltering =
 csm.bias = 0.0015; csm.normalBias = 0.02; csm.darkness = 0.15; csm.transparencyShadow = false; csm.getShadowMap().refreshRate = B.RenderTargetTexture.REFRESHRATE_RENDER_ONCE;
 
 const SIZE = +(params.get('size') || 500);
-const valley = await buildValley(scene, { sun, shadow: csm, sunDir: SUN_DIR, quality, groveClear: params.get('grove') !== '1', size: SIZE });
+const valley = await buildValley(scene, { sun, shadow: csm, sunDir: SUN_DIR, quality, groveClear: params.get('grove') !== '1', groveSun: params.get('shade') !== '1', size: SIZE }); // ?shade=1: old behaviour (valley trees shade the grove)
 window.valley = valley;
 
 // post: god rays + bloom + ACES + vignette + FXAA (as in the game)
@@ -82,3 +82,30 @@ window.__top = on => setTop(on);
 window.__shot = async name => { window.__shotDone = null; await sleep(1200); shotName = name; for (let i = 0; i < 100 && !window.__shotDone; i++) await sleep(50); return window.__shotDone; };
 window.__perf = async ms => { await sleep(ms); const a = [...ftimes].sort((x, y) => x - y); return { fps: +(1000 / a[Math.floor(a.length / 2)]).toFixed(0), low1: +(1000 / a[Math.floor(a.length * 0.99)]).toFixed(0), draws: si.drawCallsCounter.current, gpuMs: +(ei.gpuFrameTimeCounter.current / 1e6).toFixed(1), stats: valley.stats() }; };
 engine.runRenderLoop(() => scene.render()); addEventListener('resize', () => engine.resize());
+
+// ---- scripted escape attempts (no AI): a bot sprints at a wall at max speed and hops with max jump (+1.6 m) and double jump (+1.6 m) = 3.2 m of height.
+// rule 'game' = the game's current movement rule (polygon + water, and slopes > 48 deg block only while the ground is above your feet); 'blocked' = that PLUS valley.blocked().
+// __escape(x, z, dx, dz, rule, secs) -> { maxGround: highest ground (m above the start) the bot stood on, reach: metres travelled along (dx,dz), maxFeet, outside }
+const inP = (x, z, P) => { let c = false; for (let i = 0, j = P.length - 1; i < P.length; j = i++) { const [xi, zi] = P[i], [xj, zj] = P[j]; if ((zi > z) !== (zj > z) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) c = !c; } return c; };
+window.__escape = (x0, z0, dx, dz, rule = 'blocked', secs = 25) => {
+  const l = Math.hypot(dx, dz); dx /= l; dz /= l; const G = 16, V0 = Math.sqrt(2 * G * 1.6), SP = 12.3, dt = 1 / 60, h = (x, z) => valley.heightAt(x, z);
+  let x = x0, z = z0, y = h(x, z), v = 0, hops = 0, maxGround = 0, maxFeet = 0; const base = y;
+  const ok = (nx, nz) => { if (!inP(nx, nz, valley.bounds)) return false; if (valley.deepWater(nx, nz)) return false;
+    const hh = h(nx, nz), d = Math.hypot(nx - x, nz - z); if (d > 1e-6 && hh > y + 0.05 && (hh - h(x, z)) / d > 1.1) return false; return rule === 'game' || !valley.blocked(nx, nz, y); };
+  for (let t = 0; t < secs; t += dt) {
+    const on = y <= h(x, z) + 1e-4; if (on) hops = 0;
+    if (on && v <= 0) v = V0; else if (!on && v < 0 && hops < 1) { hops++; v = V0; } // hop whenever possible (second jump at the top of the first)
+    const nx = x + dx * SP * dt, nz = z + dz * SP * dt; if (ok(nx, nz)) { x = nx; z = nz; } else if (ok(nx, z)) x = nx; else if (ok(x, nz)) z = nz;
+    y = Math.max(h(x, z), y + v * dt - 0.5 * G * dt * dt); v -= G * dt; maxGround = Math.max(maxGround, h(x, z) - base); maxFeet = Math.max(maxFeet, y - base); }
+  return { reach: +((x - x0) * dx + (z - z0) * dz).toFixed(1), maxGround: +maxGround.toFixed(2), maxFeet: +maxFeet.toFixed(2), inside: inP(x, z, valley.bounds), end: [+x.toFixed(1), +z.toFixed(1)] };
+};
+// attempt at every boundary edge: from 20 m inside, every `step` m along the polygon, run outward. Returns the worst case per rule.
+window.__escapeAll = (rule = 'blocked', step = 12) => { const B_ = valley.bounds, res = []; let worst = { maxGround: -1 }, n = 0, escapes = 0;
+  for (let i = 0; i < B_.length; i++) { const A = B_[i], C = B_[(i + 1) % B_.length], len = Math.hypot(C[0] - A[0], C[1] - A[1]), tx = (C[0] - A[0]) / len, tz = (C[1] - A[1]) / len; let nx = -tz, nz = tx; if (!inP((A[0] + C[0]) / 2 + nx * 6, (A[1] + C[1]) / 2 + nz * 6, B_)) { nx = -nx; nz = -nz; }
+    for (let s = 8; s < len - 8; s += step) { const px = A[0] + tx * s, pz = A[1] + tz * s, sx = px + nx * 20, sz = pz + nz * 20; if (!valley.walkable(sx, sz)) continue; const r = window.__escape(sx, sz, -nx, -nz, rule, 12); n++; if (!r.inside) escapes++; if (r.maxGround > worst.maxGround) worst = { ...r, edge: i, from: [+sx.toFixed(0), +sz.toFixed(0)] }; } }
+  return { rule, attempts: n, escapes, worst }; };
+// walk-reachability (1 m grid flood fill from the spawn under valley.blocked): which zones / how far up
+window.__reach = () => { const N = 520, o = -260, seen = new Uint8Array(N * N), q = [[Math.round(valley.spawn.x - o), Math.round(valley.spawn.z - o)]]; seen[q[0][1] * N + q[0][0]] = 1; let maxH = -1e9, maxOut = 0; const zones = {};
+  while (q.length) { const [i, j] = q.pop(), x = i + o, z = j + o; const hh = valley.terrainAt(x, z); maxH = Math.max(maxH, hh); const zn = valley.zoneAt(x, z); zones[zn] = (zones[zn] || 0) + 1;
+    for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const ni = i + a, nj = j + b; if (ni < 0 || nj < 0 || ni >= N || nj >= N || seen[nj * N + ni]) continue; if (valley.blocked(ni + o, nj + o, valley.terrainAt(x, z))) continue; seen[nj * N + ni] = 1; q.push([ni, nj]); } }
+  return { cells: Object.values(zones).reduce((a, b) => a + b, 0), zones, maxGroundH: +maxH.toFixed(1) }; };
