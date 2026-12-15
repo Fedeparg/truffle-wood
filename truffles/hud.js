@@ -15,6 +15,7 @@ export function createHud({ G, S, save, sfx, onOpenShop }) {
   const TABS = [{ id: 'player', name: 'You' }, { id: 'pigs', name: 'Pigs' }, { id: 'stall', name: 'Stall' }];
   let tab = 'player', focus = 'hold', pigFocus = null;
   const PIG_ICON = { radius: 'sniffRadius', digTime: 'speed', basketCap: 'basket', crates: 'Stall', walkSpeed: 'boots', fetchRadius: 'reach' };
+  const PIG_STAT = { radius: 'Smell range', digTime: 'Time per truffle', basketCap: 'Basket & crate size', crates: 'Crates at once', walkSpeed: 'Walk speed', fetchRadius: 'Fetch range' };
   const hiredPigs = () => (window.__pigsState?.() || []).filter(p => p.id);
   const coin = '<span class="sc-coin"></span>';
   // segmented ring around an icon: one segment per level, filled as you buy
@@ -83,7 +84,7 @@ h2,h3,#shop b,#shop .sc-tab,#shop .sc-cost,#shop .sc-stat .v,.chip b,#coins,#bas
       if (!pf) { el.innerHTML = `<div class="big">${ICONS.Pigs}</div><h3>Truffle pigs</h3><p>Pink pigs dig truffles into the basket on their back; when it is full it becomes a crate. Black pigs carry crates to the cart and sell them.</p><div class="sc-stat"><small>Pigs hired</small><div class="v">${hiredPigs().length}</div></div>`; return; }
       const u = S.PIG_UPGRADES[pf.role][pf.k], l = S.pigLevel(G, pf.id, pf.k), m = l >= u.max, c = S.pigCost(G, pf.id, pf.role, pf.k);
       el.innerHTML = `<div class="big">${ICONS[PIG_ICON[pf.k]] || ''}${ring(l, u.max, 122)}</div><h3>${u.name}</h3><p>${u.desc}</p>
-        <div class="sc-stat"><small>${pf.label}</small><div class="v">${u.show(u.value(l))}${m ? '' : `<span class="ar">→</span><span class="to">${u.show(u.value(l + 1))}</span>`}</div></div>
+        <div class="sc-stat"><small>${PIG_STAT[pf.k]}</small><div class="v">${u.show(u.value(l))}${m ? '' : `<span class="ar">→</span><span class="to">${u.show(u.value(l + 1))}</span>`}</div></div>
         <button class="sc-buy" data-pk="${pf.id}|${pf.role}|${pf.k}" ${m || G.coins < c ? 'disabled' : ''}>${m ? 'Maxed' : `Buy · ${c} ${coin}`}</button>`; return; }
     const k = focus, u = S.UPGRADES[k], l = S.level(G, k), m = S.maxed(G, k), lk = S.locked?.(G, k), c = S.costOf(G, k);
     const vals = Array.from({ length: u.max + 1 }, (_, i) => good(k, u.value(i))), lo = Math.min(...vals), hi = Math.max(...vals);
