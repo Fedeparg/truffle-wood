@@ -256,7 +256,7 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
     - The Stall tab shows the collection.
     - Each one adds +2% to the sell price, so the full set gives +16%.
 
-## 23. Level design: one connected map ✅ (owner, Dec 15)
+## 23. Level design: one connected map ✅ (owner, Dec 15; green light to build, change later if needed)
 - (owner) The world is **one big connected map**, not separate levels.
 - (owner) It must not look like an infinite world: **natural barriers** close it in and separate the zones.
 - (owner) **Size: 500 m × 500 m.** 240 m was "enano" and 1 km too much. Design the map first; the tech (streaming, LOD) comes after, and a perf spike is running in parallel. Each zone is ~150–200 m. Today's 67 m circle is a corner of zone 1.
@@ -275,9 +275,10 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
 
 ## 24. Zone progress, completion bonus, world map (owner, Dec 15)
 - ✅ **HUD zone chip:** truffles found / total in this zone, e.g. "Zone 1 120 / 406". Built.
-- (owner) **Zone completion bonus.** My default: finishing a zone gives a one-off coin chest at the zone's stand plus a permanent +10% sell price, with a little celebration (fanfare, confetti, toast).
+- ✅ (owner) **Zone completion bonus.** Approved: finishing a zone gives a one-off coin chest at the zone's stand plus a permanent +10% sell price, with a little celebration (fanfare, confetti, toast).
 - (owner) **World map** with fog of war. My defaults:
   - Press M to open a parchment-style map.
   - Shows where the player is (an arrow).
   - Unvisited areas stay hidden under fog; the fog clears in a ~40 m radius as you walk, and that is saved.
   - Discovered landmarks and posts get icons.
+- Layout data lives in `truffles/world.js` (zones, edges, river, hill, landmarks, trails, secret spots, `zoneAt`).

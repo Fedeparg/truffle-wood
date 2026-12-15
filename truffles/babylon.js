@@ -865,14 +865,14 @@ const bakeGeos = (name, geos) => { const g = new THREE.Group(); for (const geo o
 for (const c of CHESTS) { for (const r of chestRocks(c)) bakeGeos('rock', rockGeos(r.r, r.top, r.seed)).forEach(m => { m.position.set(r.x, 0, r.z); m.freezeWorldMatrix(); });
   const lg = chestLog(c); if (lg) bakeGeos('log', logGeos(lg.len, lg.r)).forEach(m => { m.position.set(lg.x, lg.r * 0.9, lg.z); m.rotation.y = lg.ry; m.freezeWorldMatrix(); }); }
 const glowTex = (() => { const t = new B.DynamicTexture('chestGlowTex', 64, scene, false), x = t.getContext(), g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
-  g.addColorStop(0, 'rgba(255,230,140,1)'); g.addColorStop(0.4, 'rgba(255,190,60,0.5)'); g.addColorStop(1, 'rgba(255,160,40,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); t.update(); t.hasAlpha = true; return t; })();
+  g.addColorStop(0, 'rgba(255,225,130,0.8)'); g.addColorStop(0.35, 'rgba(255,185,60,0.35)'); g.addColorStop(1, 'rgba(255,160,40,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); t.update(); t.hasAlpha = true; return t; })();
 const glowMatC = new B.StandardMaterial('chestGlowM', scene); Object.assign(glowMatC, { disableLighting: true, emissiveTexture: glowTex, opacityTexture: glowTex, alphaMode: B.Engine.ALPHA_ADD, fogEnabled: false });
 glowMatC.diffuseColor = B.Color3.Black(); glowMatC.disableDepthWrite = true;
 const CG = chestGeos(), chestState = CHESTS.map(c => { const p = chestPlace(c), root = new B.TransformNode('chestRoot', scene), lid = new B.TransformNode('chestLid', scene);
   root.position.set(p.x, p.y, p.z); root.rotation.y = p.ry; lid.parent = root; lid.position.set(0, 0.42, -0.25);
   bakeGeos('chestBase', [...CG.base, ...CG.coins]).forEach(m => { m.parent = root; });
   bakeGeos('chestLidM', CG.lid).forEach(m => { m.parent = lid; });
-  const glow = B.MeshBuilder.CreatePlane('chestGlow', { size: 1.7 }, scene); glow.parent = root; glow.position.y = 0.6; glow.billboardMode = B.Mesh.BILLBOARDMODE_ALL; glow.material = glowMatC; glow.isPickable = false; glow.visibility = 0;
+  const glow = B.MeshBuilder.CreatePlane('chestGlow', { size: 1.2 }, scene); glow.parent = root; glow.position.y = 0.6; glow.billboardMode = B.Mesh.BILLBOARDMODE_ALL; glow.material = glowMatC; glow.isPickable = false; glow.visibility = 0;
   let mound = null; if (c.kind === 'buried') { mound = B.MeshBuilder.CreateSphere('chestMound', { diameter: 1.5, segments: 10 }, scene); mound.scaling.y = 0.12; mound.position.set(p.x, 0, p.z);
     mound.material = pbr('chestMoundM', { color: 0x5e4029 }); mound.receiveShadows = true; }
   const s = { c, p, root, lid, glow, mound, open: G.chests.includes(c.id), anim: -1, wob: 0 }; return s; });
