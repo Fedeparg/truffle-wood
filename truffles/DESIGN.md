@@ -282,3 +282,16 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
   - Unvisited areas stay hidden under fog; the fog clears in a ~40 m radius as you walk, and that is saved.
   - Discovered landmarks and posts get icons.
 - Layout data lives in `truffles/world.js` (zones, edges, river, hill, landmarks, trails, secret spots, `zoneAt`).
+
+## 25. Subzones and visual fidelity (owner, Dec 15)
+- (owner) **Subzones.** Each of the 4 zones has smaller subzones, each with its own little upgrades and unlocks, so that every corner is fun.
+  - My default: 3–4 subzones per zone. Each one has a single thing that opens it up: a buyer's stand to unlock, a shortcut to repair, a pig's spot, a secret ledge or chest.
+  - Example for zone 1:
+    - **The Grove:** today's map, with the cart and the grove stand.
+    - **Mushroom Ring:** a fairy ring of big mushrooms; the truffles here are worth ×1.5.
+    - **Old Orchard:** apple trees; you unlock a cider stand that sells for +20% there.
+    - **Fern Dell:** a ferny dip with the ledge chest.
+  - Each subzone shows its name as you enter. The map and the HUD count truffles per subzone too.
+- (owner) **Less polygonal, still stylized:** "no quiero un estilo sencillo, pero a lo mejor no tan sencillo".
+  - Rocks should look like real stones: rounded and noise-displaced, with moss on top.
+  - Grass: curved, tapered blades in clumps, not flat triangles.
