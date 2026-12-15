@@ -340,6 +340,14 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
 - **Grass:** the valley uses the grove's clumped blades, streamed ahead of the player.
 - **Fog:** 110 / 140 / 170 m by preset.
 - **Truffles in every zone:** use the same save fields, keyed by zone (decided; saves can be wiped).
+- **World edges are real geometry (owner: "it looks like you can climb a mountain but you can't").** Assumption: maxed movement is ~3.2 m (jump 1.6 + double jump 1.6) at ~12 m/s.
+  - N/NE: 90 m sheer rock wall; E/S/W: 55 m wooded escarpment behind 4 dense trunk rows, fallen logs and boulder piles; SW: lake that drops to -8 m within 5 m. All walls are >= 48 deg from the foot up, so slope alone seals the map (flood fill, no polygon: 16 cells escape, 1.7 m high). A heightfield cannot overhang, so no overhang geometry.
+  - `valley.blocked(x, z, fromY)` / `walkable` ignore altitude for the slope test on purpose: the game's old "ground above my feet" exception lets a bot hop up any slope (+9 m in the test). The polygon `valley.bounds` stays as a last safety net.
+  - The zone 4 plateau face is 14 m sheer; the stepped cliff path (max slope 0.48) is the only way up. The river is a closed barrier (its channel runs on 40 m through the north cliff); the bridge is the only crossing.
+  - `valley.colliders` / `collidersNear(x, z, r)`: circles for trunks, boulders, logs, windmill (valley world XZ).
+  - Valley trees and boulders whose shadow would fall on the grove do not cast (`groveSun`), so the grove keeps its sunlit look.
+  - Zones follow the river: it is the border of zones 1/2 and 1/3. The near bank is Truffle Wood, the bridge enters Riverside. Gaps between zones stay the wilds (0). Tested in `truffles/world.test.js`.
+  - Streaming: near terrain tiles and tree LODs are prepared ahead of the player's motion in ~2.5 ms/frame slices; tree/rock shaders are compiled at load. Viewer helpers: `__escapeAll(rule)`, `__reach()`.
 - (owner, after seeing the pack pig) **Style: cute, round, cartoon low-poly.** The Quaternius pig is rejected; keep our own round pig. No high-detail remodelling (too slow).
   - Pack models are used only where they fit the cute look (trees, rocks, props).
   - Our own code-built models (pigs, truffles) get baked to `.glb` instead of being replaced.
@@ -349,3 +357,5 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
   - The Wilds (the land between zones) has truffles too (~8.5k).
   - Unlocks: Riverside after the bridge, Misty Pines once Jump is owned, Bramble Hollow closed (TBD).
   - Clearing a zone takes thousands of digs: balance pass pending.
+- (owner) Large truffle counts are fine: digging gets much faster through pigs and tools, and the count may even fall short.
+- (owner) **Selling posts look ugly and aren't interesting.** Use something more abstract, like a hole or chute (the reference was a carrot game whose sell point is pipe-like). Redesign pending; don't build cart or stall models for now.
