@@ -40,7 +40,21 @@ Marks: ✅ decided by the owner · 💡 my default (rule 3), change freely.
 - **Carrier**: takes full jars to the nearest oven.
 
 ## World
-💡 Fields of cookies. Clearing a field opens the next one, which has a new cookie type.
+- ✅ A **closed map with a clear edge**: a ring of chocolate mountains.
+- ✅ Zones open one by one. **Finishing a zone gives you an item**, and that item is what lets you into the next zone.
+- 💡 Each key item is also useful in play, not just a key.
+
+💡 Proposed zones:
+
+| # | Zone | Cookies | Barrier into it | Item that opens it (won in the previous zone) |
+|---|---|---|---|---|
+| 1 | Butter Meadow (start, with the first oven) | butter, chocolate chip | – | – |
+| 2 | Chip Hills | double chocolate | a river of milk | **Wafer plank**: a bridge you can also lay over other gaps |
+| 3 | Caramel Canyon | sandwich | a wall of hard caramel | **Kitchen blowtorch**: melts caramel, and in zone 3 frees cookies stuck in caramel |
+| 4 | Frosting Peaks | golden | high cliffs | **Marshmallow boots**: big bouncy jumps, which also reach hidden cookies everywhere |
+
+- 💡 Finishing a zone means pulling a set number of cookies there, shown on a counter at the zone gate.
+- 💡 The ending is open. A gag at the top of the peaks.
 
 ## Look
 ✅ The cel shading we agreed for grandma: Breath of the Wild style, thin outlines. First person.
