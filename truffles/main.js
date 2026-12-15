@@ -49,7 +49,7 @@ function toon(opts = {}, { translucent = 0, sway = 0 } = {}) {
         vec3 ip = vec3(0.);
       #endif
       float hh = clamp(position.y / ${sway.toFixed(2)}, 0., 1.);
-      transformed.x += sin(uTime*1.6 + ip.x*0.35 + ip.z*0.25) * 0.09 * hh * hh;
+      transformed.x += sin(uTime*1.6 + ip.x*0.35 + ip.z*0.25) * 0.05 * hh * hh;
       transformed.z += cos(uTime*1.3 + ip.x*0.2) * 0.05 * hh * hh;` : ''}`);
     if (translucent) sh.fragmentShader = 'uniform vec3 uSunView; uniform vec3 uSunCol;\n' + sh.fragmentShader.replace('#include <dithering_fragment>', `
       float back = pow(max(dot(-normalize(vViewPosition), uSunView), 0.), 6.);
@@ -77,14 +77,14 @@ const R = 40;
 const groundGeo = new THREE.CircleGeometry(R + 60, 96); groundGeo.rotateX(-Math.PI / 2);
 const ground = new THREE.Mesh(groundGeo, toon({ color: 0x7c8a3a })); ground.receiveShadow = true; scene.add(ground);
 
-const bladeGeo = (() => { const g = new THREE.BufferGeometry(), w = 0.05, h = 0.3;
+const bladeGeo = (() => { const g = new THREE.BufferGeometry(), w = 0.045, h = 0.15;
   g.setAttribute('position', new THREE.Float32BufferAttribute([-w, 0, 0, w, 0, 0, -w * 0.6, h * 0.5, 0, w * 0.6, h * 0.5, 0, 0, h, 0], 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(Array(15).fill(0).map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
   const dark = new THREE.Color(0x56622a), mid = new THREE.Color(0x8f9a3e), tip = new THREE.Color(0xd8c86a);
   g.setAttribute('color', new THREE.Float32BufferAttribute([...dark.toArray(), ...dark.toArray(), ...mid.toArray(), ...mid.toArray(), ...tip.toArray()], 3));
   g.setIndex([0, 1, 2, 1, 3, 2, 2, 3, 4]); return g; })();
 const GRASS = 170000;
-const grass = new THREE.InstancedMesh(bladeGeo, toon({ vertexColors: true, side: THREE.DoubleSide }, { translucent: 0.9, sway: 0.32 }), GRASS);
+const grass = new THREE.InstancedMesh(bladeGeo, toon({ vertexColors: true, side: THREE.DoubleSide }, { translucent: 0.9, sway: 0.15 }), GRASS);
 const o = new THREE.Object3D(), tint = new THREE.Color();
 for (let i = 0; i < GRASS; i++) {
   const a = Math.random() * 6.28, r = Math.pow(Math.random(), 0.7) * R;
@@ -108,7 +108,7 @@ const treeVariants = TREE_TINTS.map((tint, k) => {
       #include <dithering_fragment>`); };
   lm.shininess = 0; lm.emissive = new THREE.Color(tint).multiplyScalar(0.22); t.branchesMesh.material.shininess = 0; t.branchesMesh.material.emissive = new THREE.Color(0x2a1d14);
   t.leavesMesh.castShadow = true; t.leavesMesh.receiveShadow = true;
-  const box = new THREE.Box3().setFromObject(t); t.userData.h = box.max.y; return t; });
+  const box = new THREE.Box3().setFromObject(t); t.userData.h = box.max.y; t.userData.trunkR = +(t.options.branch.radius[0] ?? t.options.branch.radius['0'] ?? 1); return t; });
 const trees = [];
 function tree(x, z, k) {
   const v = treeVariants[k % treeVariants.length], t = v.clone();
@@ -124,8 +124,21 @@ spots.forEach(([x, z], i) => tree(x, z, i));
 for (let i = 0; i < 40; i++) { const a = (i / 40) * 6.28 + Math.random() * 0.12, r = 31 + Math.random() * 9; tree(Math.cos(a) * r, Math.sin(a) * r, i + 3); }
 const bushVariants = ['Bush 1', 'Bush 2', 'Bush 3'].map((name, k) => { const t = new Tree(); t.loadPreset(name); t.options.seed = 300 + k; t.options.leaves.tint = [0xc8a040, 0xd87a35, 0x9aa040][k]; t.generate();
   t.leavesMesh.castShadow = true; t.leavesMesh.material.shininess = 0; t.leavesMesh.material.emissive = new THREE.Color([0xc8a040, 0xd87a35, 0x9aa040][k]).multiplyScalar(0.3); t.userData.h = new THREE.Box3().setFromObject(t).max.y; return t; });
-for (let i = 0; i < 46; i++) { const a = Math.random() * 6.28, r = 9 + Math.random() * 28; const x = Math.cos(a) * r, z = Math.sin(a) * r + (r < 14 ? -8 : 0);
-  const b = bushVariants[i % 3].clone(); b.scale.setScalar((0.9 + Math.random() * 0.8) / bushVariants[i % 3].userData.h); b.position.set(x, 0, z); b.rotation.y = Math.random() * 6.28; scene.add(b); }
+const BOUND = 33.5; // walkable radius: a dense hedge of bushes and the tree ring close it
+const bush = (x, z, sz) => { const k = Math.floor(Math.random() * 3), b = bushVariants[k].clone(); b.scale.setScalar(sz / bushVariants[k].userData.h); b.position.set(x, 0, z); b.rotation.y = Math.random() * 6.28; scene.add(b); };
+for (let i = 0; i < 120; i++) { const a = (i / 120) * 6.28, r = BOUND + 1.2 + Math.random() * 1.5; bush(Math.cos(a) * r, Math.sin(a) * r, 1.6 + Math.random() * 0.9); }
+for (let i = 0; i < 18; i++) { const a = Math.random() * 6.28, r = 12 + Math.random() * 18; bush(Math.cos(a) * r, Math.sin(a) * r - 4, 0.9 + Math.random() * 0.7); }
+// dirt path from the clearing into the wood (also its own footstep sound)
+const PATH = [[3, 15], [1, 9], [-1, 3], [-2, -4], [0, -12], [5, -20], [6, -30]];
+{ const pts = PATH.map(([x, z]) => new THREE.Vector3(x, 0.006, z)), curve = new THREE.CatmullRomCurve3(pts), N = 120, pos = [], idx = [];
+  for (let i = 0; i <= N; i++) { const p = curve.getPoint(i / N), tg = curve.getTangent(i / N), sd = new THREE.Vector3(-tg.z, 0, tg.x).normalize(), w = 0.9 + Math.sin(i * 0.7) * 0.15;
+    pos.push(p.x + sd.x * w, 0.006, p.z + sd.z * w, p.x - sd.x * w, 0.006, p.z - sd.z * w); if (i) idx.push(2 * i - 2, 2 * i - 1, 2 * i, 2 * i - 1, 2 * i + 1, 2 * i); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+  const m = new THREE.Mesh(g, toon({ color: 0x8a6a48, side: THREE.DoubleSide })); m.receiveShadow = true; scene.add(m);
+  // sample points for "is the player on the path" and grass clearing
+  window.__pathPts = Array.from({ length: 200 }, (_, i) => curve.getPoint(i / 199)); }
+const onPath = (x, z) => window.__pathPts.some(p => (p.x - x) ** 2 + (p.z - z) ** 2 < 0.9);
+const underTree = (x, z) => trees.some(t => (t.position.x - x) ** 2 + (t.position.z - z) ** 2 < 16);
 
 // ---------- truffles: data + instanced meshes (normal, ink outline, "truffle sense" glow) ----------
 const VARIANTS = 6, tMat = new THREE.MeshToonMaterial({ gradientMap: ramp, vertexColors: true });
@@ -161,7 +174,8 @@ scene.add(dirt);
   const m = new THREE.Matrix4(), p = new THREE.Vector3(), zero = new THREE.Matrix4().makeScale(0, 0, 0);
   for (let i = 0; i < GRASS; i++) { grass.getMatrixAt(i, m); p.setFromMatrixPosition(m);
     for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) for (const [x, z] of cell.get(key(p.x + dx, p.z + dz)) || [])
-      if ((p.x - x) ** 2 + (p.z - z) ** 2 < 0.09) grass.setMatrixAt(i, zero); }
+      if ((p.x - x) ** 2 + (p.z - z) ** 2 < 0.09) grass.setMatrixAt(i, zero);
+    if (onPath(p.x, p.z)) grass.setMatrixAt(i, zero); }
   grass.instanceMatrix.needsUpdate = true; }
 
 // ---------- the buyer's cart in the clearing ----------
@@ -186,11 +200,12 @@ const curled = (() => { const g = new THREE.PlaneGeometry(0.16, 0.16, 4, 4); con
   for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i); p.setZ(i, (x * x + y * y * 0.4) * 2.2); } g.computeVertexNormals(); g.rotateX(-Math.PI / 2); return g; })();
 const leafMat = toon({ map: leafTex, alphaTest: 0.5, side: THREE.DoubleSide }, { translucent: 1.6 });
 const leafCols = [0xd9622b, 0xeaa43a, 0xc0441f, 0xd99a3c, 0x9a3a1e].map(c => new THREE.Color(c));
-const NL = 2600, NF = 260, leaves = new THREE.InstancedMesh(curled, leafMat, NL + NF);
+const spotsXZ = spots; const NL = 3400, NF = 260, leaves = new THREE.InstancedMesh(curled, leafMat, NL + NF);
 const L = Array.from({ length: NL + NF }, (_, i) => {
-  const falling = i >= NL, a = Math.random() * 6.28, r = Math.sqrt(Math.random()) * (falling ? 14 : 22);
+  const falling = i >= NL, a = Math.random() * 6.28, r = Math.sqrt(Math.random()) * (falling ? 14 : 22), tr = !falling && i % 3 ? spotsXZ[i % spotsXZ.length] : null;
   leaves.setColorAt(i, leafCols[i % 5].clone().offsetHSL((Math.random() - 0.5) * 0.04, (Math.random() - 0.5) * 0.2, (Math.random() - 0.5) * 0.12));
-  return { falling, p: new THREE.Vector3(Math.cos(a) * r, falling ? Math.random() * 8 : 0.01, Math.sin(a) * r - (falling ? 6 : 4)), v: new THREE.Vector3(),
+  const lr = Math.sqrt(Math.random()) * 3.8;
+  return { falling, p: tr ? new THREE.Vector3(tr[0] + Math.cos(a) * lr, 0.01, tr[1] + Math.sin(a) * lr) : new THREE.Vector3(Math.cos(a) * r, falling ? Math.random() * 8 : 0.01, Math.sin(a) * r - (falling ? 6 : 4)), v: new THREE.Vector3(),
     rot: new THREE.Euler((Math.random() - 0.5) * 0.4, Math.random() * 6.28, (Math.random() - 0.5) * 0.4), spin: new THREE.Vector3(), ph: Math.random() * 6.28, s: 0.45 + Math.random() * 1.0 };
 });
 leaves.castShadow = true; leaves.receiveShadow = true; scene.add(leaves);
@@ -236,10 +251,17 @@ function blip(f0, f1, dur, type = 'sine', vol = 0.12, delay = 0) { const a = aud
   o2.type = type; o2.frequency.setValueAtTime(f0, t); o2.frequency.exponentialRampToValueAtTime(f1, t + dur); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
   o2.connect(g).connect(a.destination); o2.start(t); o2.stop(t + dur); }
 let noiseBuf = null;
-function step() { const a = audio(); noiseBuf ||= (() => { const b = a.createBuffer(1, a.sampleRate * 0.12, a.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length) ** 2; return b; })();
-  const src = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain(); src.buffer = noiseBuf; f.type = 'lowpass'; f.frequency.value = 700 + Math.random() * 500; g.gain.value = 0.05;
-  src.playbackRate.value = 0.8 + Math.random() * 0.4; src.connect(f).connect(g).connect(a.destination); src.start(); }
-const sfx = { pick: () => { blip(380, 720, 0.09, 'sine', 0.13); blip(120, 60, 0.12, 'triangle', 0.08); },
+function noise(a) { return noiseBuf ||= (() => { const b = a.createBuffer(1, a.sampleRate * 0.35, a.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; return b; })(); }
+// footsteps by ground type: grass = soft swish, leaves = crunchy crackle, path = muffled earthy thud
+function step(kind) { const a = audio(), t = a.currentTime, src = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain();
+  src.buffer = noise(a); src.playbackRate.value = 0.8 + Math.random() * 0.4;
+  if (kind === 'leaves') { f.type = 'bandpass'; f.frequency.value = 2600 + Math.random() * 1500; f.Q.value = 0.7;
+    g.gain.setValueAtTime(0, t); for (let k = 0; k < 5; k++) { const tk = t + k * 0.025 + Math.random() * 0.015; g.gain.setValueAtTime(0.06 * Math.random() + 0.02, tk); g.gain.exponentialRampToValueAtTime(0.002, tk + 0.03); } }
+  else if (kind === 'path') { f.type = 'lowpass'; f.frequency.value = 380 + Math.random() * 120; g.gain.setValueAtTime(0.0, t); g.gain.linearRampToValueAtTime(0.11, t + 0.015); g.gain.exponentialRampToValueAtTime(0.001, t + 0.16); }
+  else { f.type = 'bandpass'; f.frequency.value = 1700 + Math.random() * 900; f.Q.value = 0.5; g.gain.setValueAtTime(0.0, t); g.gain.linearRampToValueAtTime(0.035, t + 0.07); g.gain.exponentialRampToValueAtTime(0.001, t + 0.28); }
+  src.connect(f).connect(g).connect(a.destination); src.start(t); src.stop(t + 0.35); }
+const sfx = { sniff: () => { for (let k = 0; k < 3; k++) { const a = audio(), t = a.currentTime + k * 0.12, src = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain(); src.buffer = noise(a); f.type = 'bandpass'; f.frequency.value = 1200; f.Q.value = 2; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.07, t + 0.04); g.gain.exponentialRampToValueAtTime(0.001, t + 0.1); src.connect(f).connect(g).connect(a.destination); src.start(t); src.stop(t + 0.12); } },
+  pick: () => { blip(380, 720, 0.09, 'sine', 0.13); blip(120, 60, 0.12, 'triangle', 0.08); },
   special: () => [0, 0.08, 0.16].forEach((d, i) => blip(880 * (1 + i * 0.25), 1320 * (1 + i * 0.25), 0.18, 'sine', 0.08, d)),
   coin: () => { blip(988, 988, 0.08, 'square', 0.04); blip(1319, 1319, 0.2, 'square', 0.04, 0.08); },
   nope: () => blip(220, 160, 0.15, 'triangle', 0.08), buy: () => [523, 659, 784].forEach((f, i) => blip(f, f, 0.12, 'triangle', 0.08, i * 0.07)) };
@@ -256,11 +278,14 @@ $('shop-list').addEventListener('click', e => { const b = e.target.closest('butt
 const openShop = on => { $('shop').style.display = on ? 'block' : 'none'; if (on) { renderShop(); document.exitPointerLock(); } };
 
 // ---------- controls: pointer lock look, WASD, click to pick, E sell, B shop, F truffle sense ----------
-const player = new THREE.Vector3(0, 0, 8); let yaw = 0, pitch = 0.05; const keys = {}; let vision = false, mouseDown = false, pickCD = 0;
+const player = new THREE.Vector3(0, 0, 8); let yaw = 0, pitch = 0.05; const keys = {}; let mouseDown = false, pickCD = 0, sniffAt = -99, sniffCD = 0; const vy = { y: 0, v: 0 };
 addEventListener('keydown', e => { keys[e.code] = true;
   if (e.code === 'KeyB') openShop($('shop').style.display !== 'block');
   if (e.code === 'Escape') openShop(false);
-  if (e.code === 'KeyF') { if (S.stat(G, 'vision')) vision = !vision; else toast('Buy "Truffle sense" in the shop (B) to see truffles glow'); }
+  if (e.code === 'KeyF') { if (!S.stat(G, 'vision')) toast('Buy "Truffle sense" in the shop (B) to sniff out truffles');
+    else if (sniffCD > 0) toast(`Your nose needs ${Math.ceil(sniffCD)} s to recover`);
+    else { sniffAt = clock.elapsedTime; sniffCD = S.sniff(S.level(G, 'vision')).cooldown; sfx.sniff(); } }
+  if (e.code === 'Space' && vy.y <= 0) vy.v = 5.2;
   if (e.code === 'KeyE') trySell(); });
 addEventListener('keyup', e => keys[e.code] = false);
 renderer.domElement.addEventListener('mousedown', e => { audio(); if (document.pointerLockElement !== renderer.domElement) { renderer.domElement.requestPointerLock(); return; } if (e.button === 0) { mouseDown = true; tryPick(true); } });
@@ -279,6 +304,8 @@ function findAim() {
     if (perp < 0.16 + along * 0.025 && along < bestAlong) { best = t; bestAlong = along; } }
   return best;
 }
+const sniffRing = new THREE.Mesh(new THREE.RingGeometry(0.96, 1, 96), new THREE.MeshBasicMaterial({ color: 0xffd21f, transparent: true, opacity: 0, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
+sniffRing.rotation.x = -Math.PI / 2; scene.add(sniffRing);
 const flying = [];
 function tryPick(click) {
   if (!aimed) return; if (S.room(G) <= 0) { if (click) { sfx.nope(); toast('Basket full: sell at the cart (E)'); } return; }
@@ -309,10 +336,13 @@ renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
   fwd.set(-Math.sin(yaw), 0, -Math.cos(yaw)); side.set(-fwd.z, 0, fwd.x);
   const mv = new THREE.Vector3().addScaledVector(fwd, (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0)).addScaledVector(side, (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0));
-  const speed = mv.lengthSq() ? 4.5 : 0; if (speed) { player.addScaledVector(mv.normalize(), speed * dt); if ((stepT -= dt) <= 0 && ac) { step(); stepT = 0.42; } }
-  const r = Math.hypot(player.x, player.z); if (r > 36) player.multiplyScalar(36 / r);
+  const speed = mv.lengthSq() ? 4.5 : 0; if (speed) { player.addScaledVector(mv.normalize(), speed * dt); if ((stepT -= dt) <= 0 && ac && vy.y <= 0) { step(onPath(player.x, player.z) ? 'path' : underTree(player.x, player.z) ? 'leaves' : 'grass'); stepT = 0.42; } }
+  const r = Math.hypot(player.x, player.z); if (r > BOUND) player.multiplyScalar(BOUND / r);
+  for (const tr of trees) { const dx = player.x - tr.position.x, dz = player.z - tr.position.z, d = Math.hypot(dx, dz), rr = tr.scale.x * tr.userData.trunkR + 0.3;
+    if (d < rr && d > 0) { player.x = tr.position.x + dx / d * rr; player.z = tr.position.z + dz / d * rr; } }
+  vy.v -= 16 * dt; vy.y = Math.max(0, vy.y + vy.v * dt); if (vy.y === 0 && vy.v < 0) { if (vy.v < -3 && ac) step('grass'); vy.v = 0; }
   if (player.distanceTo(CART) < 1.6) player.add(tmp.copy(player).sub(CART).setY(0).setLength(1.6 - player.distanceTo(CART)));
-  cam.position.set(player.x, 1.6 + (speed ? Math.sin(t * 9) * 0.03 : 0), player.z); cam.rotation.set(pitch, yaw, 0, 'YXZ');
+  cam.position.set(player.x, 1.6 + vy.y + (speed && !vy.y ? Math.sin(t * 9) * 0.03 : 0), player.z); cam.rotation.set(pitch, yaw, 0, 'YXZ');
   sun.position.copy(player).addScaledVector(SUN_DIR, 60); sun.target.position.copy(player);
   sky.position.copy(cam.position); sunDisc.position.copy(cam.position).addScaledVector(SUN_DIR, 180);
   cam.updateMatrixWorld(); shared.uTime.value = t; for (const v of treeVariants) v.update(t); for (const v of bushVariants) v.update(t); shared.uSunView.value.copy(SUN_DIR).transformDirection(cam.matrixWorldInverse);
@@ -325,9 +355,17 @@ renderer.setAnimationLoop(() => {
     if (f.t >= 1) { scene.remove(f.m); flying.splice(i, 1); } }
   // regrow: truffles come back (and may roll special)
   for (const tr of T) if (!tr.alive && t > tr.regrow) { tr.alive = true; tr.kind = S.rollKind(G); drawTruffle(tr); }
-  for (const g of tGlow) g.visible = vision;
+  // sniff pulse: ring expands from you, truffles inside light up, then fade
+  sniffCD = Math.max(0, sniffCD - dt);
+  { const sp = S.sniff(S.level(G, 'vision')), age = t - sniffAt, R = sp.radius * Math.min(1, age / 0.8), on = age < sp.glow + 0.8;
+    sniffRing.visible = age < 1.2; sniffRing.position.set(player.x, 0.05, player.z); sniffRing.scale.setScalar(Math.max(R, 0.01)); sniffRing.material.opacity = 0.7 * (1 - age / 1.2);
+    glowMat.opacity = 0.9 * Math.min(1, Math.max(0, (sp.glow + 0.8 - age) / 0.8));
+    for (const g of tGlow) g.visible = on;
+    if (on) { for (const tr of T) { const inside = tr.alive && (tr.x - player.x) ** 2 + (tr.z - player.z) ** 2 < R * R;
+        o.position.set(tr.x, tr.s * 0.45, tr.z); o.rotation.copy(tr.rot); o.scale.setScalar(inside ? tr.s * 1.12 : 0); o.updateMatrix(); tGlow[tr.v].setMatrixAt(tr.i, o.matrix); }
+      for (const g of tGlow) g.instanceMatrix.needsUpdate = true; } }
   if (toastT > 0 && (toastT -= dt) <= 0) $('toast').style.opacity = 0;
   updateLeaves(dt, t, player, speed);
   composer.render(dt);
 });
-window.__truffles = { scene, cam, player, look: (y, p) => { yaw = y; pitch = p; }, keys, G, S, T, pick: () => tryPick(true), sell: trySell, setVision: v => vision = v, save };
+window.__truffles = { scene, cam, player, look: (y, p) => { yaw = y; pitch = p; }, keys, G, S, T, pick: () => tryPick(true), sell: trySell, sniff: () => { sniffAt = clock.elapsedTime; }, save };

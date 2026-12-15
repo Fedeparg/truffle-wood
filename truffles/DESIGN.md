@@ -73,3 +73,9 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
 - Grass: 170k instanced blades with wind sway and translucency; cleared around each truffle so they stay visible.
 - Truffles: clustered under trees on dirt patches (owner: they were hidden and too spread out).
 - Pigs: procedural, `truffles/pig.js`, preview at `/truffles/pig.html`.
+
+## 8. Playtest feedback round 2 (owner + external tester, Dec 15)
+- ✅ Truffle sense is no longer unlimited: F = a **sniff pulse** (ring spreads from you, truffles inside glow a few seconds, then cooldown). Levels: radius 9→21 m, glow 3→5 s, cooldown 19→7 s.
+- ✅ Grass much shorter (same density) so truffles show.
+- ✅ Footsteps sound by ground: grass swish, crunchy leaf litter under trees, muffled dirt on the new path. More ground types later.
+- ✅ Boundary is a visible bush hedge (was an invisible wall). Tree trunks block you. Jump with Space.
