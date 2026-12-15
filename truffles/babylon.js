@@ -439,10 +439,10 @@ function showStall(tier, announce) { if (tier === shownTier) return;
 const SAVE_KEY = 'truffle-wood-bjs-v1';
 if (location.search.includes('reset')) { localStorage.removeItem(SAVE_KEY); history.replaceState(null, '', location.pathname); }
 // DEV: ?preset=mid writes a mid-game save (to test pigs without replaying) and reloads without the param.
-// Basket level 8 (holds 51) with 50 truffles: enough to hire both test pigs (10 + 40) right away. Implies ?pigs (the test pigs).
+// 200 coins: enough to hire both test pigs (40 + 120 coins) right away. Basket level 3, full. Implies ?pigs (the test pigs).
 if (params.get('preset') === 'mid') {
-  const g = S.createGame(); Object.assign(g.levels, { hold: 1, speed: 2, vision: 1, sniffRadius: 1, basket: 8 });
-  g.coins = 200; g.basket = [...Array(49).fill('black'), 'white']; g.stats.earned = 60; g.stats.picked = 160; g.stats.sold = 30; g.stats.specials = 1;
+  const g = S.createGame(); Object.assign(g.levels, { hold: 1, speed: 2, vision: 1, sniffRadius: 1, basket: 3 });
+  g.coins = 200; g.basket = [...Array(15).fill('black'), 'white']; g.stats.earned = 60; g.stats.picked = 160; g.stats.sold = 30; g.stats.specials = 1;
   const trees3 = [8, 12, 13]; // three groves away from the pigs' homes: every truffle under them, then the nearest others, ~120 in all
   const near = t => Math.min(...trees3.map(k => Math.hypot(t.x - spots[k][0], t.z - spots[k][1])));
   const chosen = [...T].sort((a, b) => (trees3.includes(b.tree) - trees3.includes(a.tree)) || near(a) - near(b)).slice(0, 120);
@@ -473,7 +473,7 @@ addEventListener('keydown', e => { keys[e.code] = true;
     else if (sniffCD > 0) ui.toast(`Your nose needs ${Math.ceil(sniffCD)} s to recover`);
     else { doSniff(); sniffCD = S.sniff(G).cooldown; sfx.sniff(); } }
   if (e.code === 'Space' && vy.y <= 0) vy.v = 5.2;
-  if (e.code === 'KeyE' && !tryHire()) trySell(); });
+  if (e.code === 'KeyE' && !pigE()) trySell(); });
 addEventListener('keyup', e => keys[e.code] = false);
 canvas.addEventListener('mousedown', e => { audio(); startMusic(); if (document.pointerLockElement !== canvas) { canvas.requestPointerLock(); return; } if (e.button === 0) { mouseDown = true; tryPick(true); } });
 addEventListener('mouseup', () => mouseDown = false);
@@ -523,8 +523,8 @@ function unearth(t, extraLuck = 0) {
 }
 function trySell() {
   if (player.distanceTo(CART) > 3.6) { if (G.basket.length) ui.toast('Walk to the cart to sell'); return; }
-  if (!G.basket.length) { ui.toast('Your basket is empty'); return; }
-  const before = S.stallTier(G), n = G.basket.length, v = S.sell(G); sfx.coin(); duckMusic(); setTimeout(() => showStall(S.stallTier(G), S.stallTier(G) > before), 900); ui.toast(`Sold ${n} truffle${n > 1 ? 's' : ''} for ${v} coin${v > 1 ? 's' : ''}`); ui.hud(); save();
+  if (!G.basket.length && !heldCrate) { ui.toast('Your basket is empty'); return; }
+  const before = S.stallTier(G), c = sellHeldCrate(), n = G.basket.length + (c.n || 0), v = (G.basket.length ? S.sell(G) : 0) + (c.v || 0); sfx.coin(); duckMusic(); setTimeout(() => showStall(S.stallTier(G), S.stallTier(G) > before), 900); ui.toast(`Sold ${n} truffle${n > 1 ? 's' : ''} for ${v} coin${v > 1 ? 's' : ''}`); ui.hud(); save();
 }
 ui.hud(); showStall(S.stallTier(G), false);
 // Pre-warm: build a hidden copy of the biggest stall with its lanterns so the lantern-lit shader variants compile at load.
@@ -643,39 +643,89 @@ scene.skipPointerMovePicking = true; scene.skipPointerDownPicking = true; scene.
 for (const m of scene.meshes) if (!/^(sky|sunDisc|marker|sniffRing|flying|truffleTpl)/.test(m.name)) m.freezeWorldMatrix();
 let fpsAcc = 0, fpsN = 0, fpsT = 0, stepT = 0;
 const camTarget = new B.Vector3(), touched = new Set(), fwd = new THREE.Vector3(), side = new THREE.Vector3(), mv = new THREE.Vector3(), down = new THREE.Vector3(0, -0.35, 0);
-// ---------- truffle pigs: found asleep at spots in the wood, hired with basket truffles, then dig on their own (DESIGN §12) ----------
-// Rules (owner): every animation has a reason. Each pig works only inside pig.radius of its `home` and drops truffles in its own
-// crate there; the player collects them (E) into the basket. Everything keys off pig.home, so a later "Follow me" can move it.
-// Created after the static-mesh freeze above (pigs move). Pigs don't cast into the static shadow map: each has a soft blob decal.
+// ---------- truffle pigs: found asleep at spots in the wood, hired with coins, then work on their own (DESIGN §12) ----------
+// Rules (owner): every animation has a reason; pigs are rare and placed by data; every number that an upgrade will touch is a
+// per-pig stat. Two roles:
+//  - digger (pink): digs inside pig.radius of its home into the wicker basket on its back; a full basket (pig.basketCap)
+//    becomes a crate right where it stands; nothing left in range -> a partial basket becomes a crate there, then it sleeps at home.
+//  - hauler (potbelly): fetches crates lying within pig.radius of its home, pig.crates at a time, and sells them at the cart.
+// Crates are their own saved objects (G.crates); the player can carry one too (E). Everything keys off pig.home ("Follow me" later).
+// Created after the static-mesh freeze above (pigs move). Pigs and crates don't cast into the static shadow map; pigs get a blob decal.
 // Placement is data: pigs are rare (5-8 in the whole game), none in zone 1 (owner). Zone-2 entries go here when zone 2 exists.
-// { id, zone, x, z, ry (facing), kind, cost (truffles), asleep }
+// { id, zone, x, z, ry (facing), kind, role, cost (coins), asleep }
 const PIG_SPOTS = [];
-// DEV: ?pigs (implied by ?preset=mid) spawns two test pigs at the old zone-1 spots to try hiring, digging, petting and sounds
+// DEV: ?pigs (implied by ?preset=mid) spawns two test pigs at the old zone-1 spots to try hiring, digging, hauling, petting and sounds
 const DEV_PIG_SPOTS = [
-  { id: 'test-pink', zone: 1, x: -3.6, z: -8.4, ry: 2.4, kind: 'pink', cost: 10, asleep: true }, // by the path, ~17 m from spawn
-  { id: 'test-potbelly', zone: 1, x: -13.6, z: -16.2, ry: 0.9, kind: 'potbelly', cost: 40, asleep: true }]; // deeper in the grove
+  { id: 'test-pink', zone: 1, x: -3.6, z: -8.4, ry: 2.4, kind: 'pink', role: 'digger', cost: 40, asleep: true }, // by the path, ~17 m from spawn
+  { id: 'test-potbelly', zone: 1, x: -13.6, z: -16.2, ry: 0.9, kind: 'potbelly', role: 'hauler', cost: 120, asleep: true }]; // deeper in the grove
 const zoneOpen = G.zone || 1; // zones beyond 1 aren't built yet
 const activeSpots = (params.has('pigs') ? DEV_PIG_SPOTS : PIG_SPOTS).filter(sp => sp.zone <= zoneOpen);
-// Per-pig stats live on each pig (pig upgrades will raise them); these are the starting values.
-const PIG_BASE = { radius: 10, digTime: 2, walkSpeed: 2.2, carry: 3, crateCap: 12, luck: 0 };
-const PIG_SCALE = 0.55, CRATE_MAX = 12; // CRATE_MAX: truffles the crate can show (a bigger crateCap still works, the pile just stops growing)
-const WAKE_DIST = 4, PIG_PITCH = { pink: 1.15, potbelly: 0.8 };
-const crateOf = h => ({ x: h.x + 1.1, z: h.z + 0.4 }); // the pig's crate stands beside its home spot
+// Per-pig stats live on each pig (pig upgrades will raise them); these are the starting values per role.
+const PIG_BASE = {
+  digger: { radius: 10, digTime: 2, walkSpeed: 2.2, basketCap: 8, luck: 0 }, // basketCap = crate size: a crate is exactly one full basket
+  hauler: { radius: 30, walkSpeed: 2.2, crates: 1 },                          // radius: how far from home it fetches crates
+};
+const PIG_SCALE = 0.55, SLOTS = 12; // SLOTS: lumps a basket/crate can show (a bigger basketCap still works, the pile just stops growing)
+const PIG_PITCH = { pink: 1.15, potbelly: 0.8 }, HAULER_DOZE = 20, CARRY_SLOW = 0.85;
+const SELL_SPOT = new THREE.Vector3(CART.x - 1.7, 0, CART.z - 1.6); // where haulers unload, in front of the cart
 
-// crate geometry baked once at the origin; each pig gets clones positioned at its crate spot
+// ---- crate visuals: geometry baked once at the origin, cloned per crate; contents are a thin-instanced lump mesh
 const crateProto = (() => { const g = new THREE.Group(), wood = lam(0x8a5a32), dark = lam(0x5c3d24);
   const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); g.add(m); };
   add(new THREE.BoxGeometry(0.8, 0.05, 0.6), dark, 0, 0.03, 0);
   for (const sz of [-1, 1]) for (const y of [0.1, 0.26]) add(new THREE.BoxGeometry(0.8, 0.1, 0.04), wood, 0, y, sz * 0.28);
   for (const sx of [-1, 1]) for (const y of [0.1, 0.26]) add(new THREE.BoxGeometry(0.04, 0.1, 0.6), wood, sx * 0.38, y, 0);
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) add(new THREE.BoxGeometry(0.06, 0.34, 0.06), dark, sx * 0.38, 0.17, sz * 0.28);
-  const ms = bakeGroup(g, 'crate'); ms.forEach(m => m.setEnabled(false)); return ms; })();
-const crateSlots = new Float32Array((CRATE_MAX + 1) * 16); // slot 0: zero-size instance, so the shader compiles at load
-for (let i = 0; i < CRATE_MAX; i++) { o.position.set(((i % 4) - 1.5) * 0.16, 0.1 + Math.floor(i / 8) * 0.07, ((Math.floor(i / 4) % 2) - 0.5) * 0.2);
-  o.rotation.set(Math.random(), Math.random() * 6, Math.random()); o.scale.setScalar(0.075); o.updateMatrix(); crateSlots.set(o.matrix.elements, (i + 1) * 16); }
-function makeCrate(k) { const meshes = crateProto.map(m => { const c = m.clone('crate' + k); c.setEnabled(true); c.receiveShadows = true; csm.addShadowCaster(c); return c; });
-  const fill = toMesh('crateFill' + k, tGeos[0]); fill.material = tMat; fill.receiveShadows = true; fill.alwaysSelectAsActiveMesh = true;
-  fill.thinInstanceSetBuffer('matrix', crateSlots.slice(), 16, false); fill.thinInstanceCount = 1; meshes.push(fill); return meshes; }
+  const ms = bakeGroup(g, 'crate'); ms.forEach(m => { m.setEnabled(false); csm.removeShadowCaster(m); }); return ms; })();
+// lump slots (slot 0 = zero-size instance so an empty pile still renders, i.e. its shader compiles at load)
+function lumpSlots(place) { const b = new Float32Array((SLOTS + 1) * 16);
+  for (let i = 0; i < SLOTS; i++) { place(i); o.rotation.set(Math.random(), Math.random() * 6, Math.random()); o.updateMatrix(); b.set(o.matrix.elements, (i + 1) * 16); } return b; }
+const crateSlots = lumpSlots(i => { o.position.set(((i % 4) - 1.5) * 0.16, 0.1 + Math.floor(i / 8) * 0.07, ((Math.floor(i / 4) % 2) - 0.5) * 0.2); o.scale.setScalar(0.075); });
+function lumpMesh(name, slots, parent) { const m = toMesh(name, tGeos[0]); m.material = tMat; m.alwaysSelectAsActiveMesh = true; m.parent = parent;
+  m.thinInstanceSetBuffer('matrix', slots.slice(), 16, false); m.thinInstanceCount = 1; return m; }
+const cratePool = [];
+function crateVisual() { const v = cratePool.pop(); if (v) { v.root.setEnabled(true); return v; }
+  const root = new B.TransformNode('crateRoot', scene);
+  crateProto.forEach(m => { const c = m.clone('crate'); c.setEnabled(true); c.parent = root; c.position.setAll(0); c.receiveShadows = true; });
+  const fill = lumpMesh('crateFill', crateSlots, root); fill.receiveShadows = true; return { root, fill }; }
+cratePool.push(Object.assign(crateVisual(), {})); cratePool[0].root.position.y = -5; // one parked spare: compiles at load, reused first
+
+// ---- crate objects. Saved: G.crates = [{ id, x, z, truffles: [kinds] }]; `holder` (runtime): null | 'player' | pig
+G.crates ||= [];
+const crates = [];
+function addCrate(data, pop = false) { const v = crateVisual(), c = { data, v, holder: null, claimedBy: null, pop: pop ? 0 : 1 };
+  v.fill.thinInstanceCount = 1 + Math.min(SLOTS, data.truffles.length); v.root.parent = null; v.root.scaling.setAll(pop ? 0.01 : 1);
+  v.root.position.set(data.x, 0, data.z); v.root.rotation.set(0, data.ry || 0, 0); crates.push(c); return c; }
+function newCrate(x, z, truffles, pop) { const data = { id: (G.crateSeq = (G.crateSeq || 0) + 1), x, z, ry: Math.random() * 3, truffles }; G.crates.push(data); return addCrate(data, pop); }
+function removeCrate(c) { crates.splice(crates.indexOf(c), 1); G.crates.splice(G.crates.indexOf(c.data), 1);
+  c.v.root.parent = null; c.v.root.setEnabled(false); c.v.root.scaling.setAll(1); cratePool.push(c.v); }
+function setHolder(c, h, slot = 0) { c.holder = h; const r = c.v.root;
+  if (h && h !== 'player') { r.parent = h.root; r.scaling.setAll(0.7 / PIG_SCALE); const b = h.node.metadata.base; r.position.set(0, b.bodyY + b.bodyScale.y - 0.06 + slot * 0.36 * 0.7 / PIG_SCALE, -0.08); /* on its back, stacked */ r.rotation.set(0, Math.PI / 2, 0); }
+  else { r.parent = null; r.scaling.setAll(h ? 0.7 : 1); } }
+G.crates.forEach(d => addCrate(d));
+// pig wages: crates sell in one batch at the stall rate (local helper for now; the coordinator will move it into sim.js)
+function sellTruffles(g, kinds) { const v = Math.round(kinds.reduce((a, k) => a + S.TRUFFLES[k].coins, 0) * S.STALL[S.stallTier(g)].mult);
+  g.coins += v; g.stats.earned += v; g.stats.sold += kinds.length; return v; }
+function floatCoins(v, at) { // "+N" rising over a world point (or under the coin chip if that point is off screen)
+  const el = document.createElement('div'); el.textContent = '+' + v; el.className = 'float-coins';
+  const w = engine.getRenderWidth(), h = engine.getRenderHeight(), p = B.Vector3.Project(new B.Vector3(at.x, 1.2, at.z), B.Matrix.IdentityReadOnly, scene.getTransformMatrix(), cam.viewport.toGlobal(w, h));
+  const on = p.z > 0 && p.z < 1 && p.x > 0 && p.x < w && p.y > 0 && p.y < h, sc = engine.getHardwareScalingLevel();
+  el.style.left = (on ? p.x * sc : 80) + 'px'; el.style.top = (on ? p.y * sc : 70) + 'px'; document.body.appendChild(el);
+  requestAnimationFrame(() => el.classList.add('go')); setTimeout(() => el.remove(), 1500); }
+
+// ---- digger's wicker basket: baked once, cloned onto each digger's root (hidden at scale 0 until hired, so shaders compile at load)
+const basketProto = (() => { const g = new THREE.Group(), wick = lam(0xc49a5a), dark = lam(0x8a6232), strap = lam(0x6a4024);
+  const add = (geo, mat, x, y, z, rx = 0, rz = 0, sx = 1, sy = 1, sz = 1) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, 0, rz); m.scale.set(sx, sy, sz); g.add(m); };
+  add(new THREE.CylinderGeometry(0.34, 0.27, 0.3, 14, 1, true), wick, 0, 1.33, -0.1);         // open wicker tub
+  add(new THREE.CylinderGeometry(0.27, 0.27, 0.02, 14), dark, 0, 1.19, -0.1);                   // bottom
+  for (let k = 0; k < 3; k++) add(new THREE.TorusGeometry(0.29 + k * 0.025, 0.014, 5, 18), dark, 0, 1.23 + k * 0.1, -0.1, Math.PI / 2); // weave bands
+  add(new THREE.TorusGeometry(0.345, 0.03, 6, 20), dark, 0, 1.48, -0.1, Math.PI / 2);          // rim
+  for (const z of [0.12, -0.32]) add(new THREE.TorusGeometry(1, 0.05, 6, 28), strap, 0, 0.68, z, 0, 0, 0.66, 0.6, 1); // belly straps
+  const ms = bakeGroup(g, 'pigBasket'); ms.forEach(m => { m.setEnabled(false); csm.removeShadowCaster(m); m.material.backFaceCulling = false; }); return ms; })(); // open tub: both sides
+const basketSlots = lumpSlots(i => { const a = i * 2.4, r = 0.08 + (i % 3) * 0.06; o.position.set(Math.cos(a) * r, 1.3 + Math.floor(i / 6) * 0.07, -0.1 + Math.sin(a) * r); o.scale.setScalar(0.14); });
+function makeBasket(p) { const root = p.node.metadata.root, holder = new B.TransformNode('basketRoot', scene); holder.parent = root;
+  basketProto.forEach(m => { const c = m.clone('pigBasket'); c.setEnabled(true); c.parent = holder; c.position.setAll(0); });
+  const fill = lumpMesh('basketFill', basketSlots, holder); holder.scaling.setAll(p.hired ? 1 : 0); return { holder, fill }; }
 
 // blob shadows: soft dark disc under each pig (cheaper than re-rendering the shadow map every frame)
 const blobMat = new B.StandardMaterial('pigBlobM', scene);
@@ -707,27 +757,46 @@ function pigSay(p, name, pk = 1) { if (!audioStarted()) return; pigVoices ||= cr
   const dx = p.x - player.x, dz = p.z - player.z, d = Math.hypot(dx, dz), gain = 1 / (1 + (d / 6) ** 2); if (gain < 0.04) return;
   const pan = d > 0.01 ? (dx * side.x + dz * side.z) / d : 0; pigVoices[name]({ pitch: PIG_PITCH[p.kind] * pk * (0.95 + Math.random() * 0.1), pan: pan * 0.8, gain }); }
 
-// ---- pig records. Saved: G.pigs = [{ kind, spot, hired, dug, crate: [kinds], home: {x, z} }]
+// ---- pig records. Saved: G.pigs = [{ kind, role, spot, hired, dug, sold, home: {x, z}, stats? }]
 G.pigs ||= [];
 const pigs = activeSpots.map((spot, i) => {
-  const { x, z, ry, kind } = spot, node = makePig(scene, kind); node.scaling.setAll(PIG_SCALE);
+  const { x, z, ry, kind } = spot, role = spot.role || S.PIG_ROLE?.[kind] || (kind === 'pink' ? 'digger' : 'hauler'), node = makePig(scene, kind); node.scaling.setAll(PIG_SCALE);
   const blob = B.MeshBuilder.CreateGround('pigBlob', { width: 1.2, height: 1.6 }, scene); blob.material = blobMat; blob.isPickable = false;
   const rec = G.pigs.find(r => r.spot === spot.id && r.hired) || null;
   const home = rec?.home || { x, z };
-  const p = { i, spot, kind, node, blob, home, ...PIG_BASE, ...rec?.stats, x: home.x, z: home.z, ry, anim: spot.asleep ? 'sleep' : 'idle', hired: !!rec, rec, task: spot.asleep ? 'sleep' : 'watch', target: null, bag: [],
-    awayT: 0, timer: 0, happyT: 0, voiceT: 2 + Math.random() * 4, phase: Math.random() * 9, crateMeshes: makeCrate(i) };
-  if (rec) { rec.crate ||= []; rec.dug ||= 0; p.task = 'seek'; p.anim = 'sniff'; p.timer = 0.6; }
-  placeCrate(p); return p;
+  const p = { i, id: spot.id, spot, kind, role, node, root: node.metadata.root, blob, home, ...PIG_BASE[role], ...rec?.stats, x: home.x, z: home.z, ry,
+    anim: spot.asleep ? 'sleep' : 'idle', hired: !!rec, rec, task: 'sleep', target: null, bag: [], load: [], waitT: 0, timer: 0, happyT: 0,
+    voiceT: 2 + Math.random() * 4, phase: Math.random() * 9 };
+  if (role === 'digger') p.basket = makeBasket(p);
+  if (rec) { rec.dug ||= 0; rec.role = role;
+    if (rec.crate?.length) newCrate(home.x + 1.1, home.z + 0.4, rec.crate.splice(0)); delete rec.crate; // migrate the old home-crate contents
+    p.task = role === 'digger' ? 'seek' : 'idle'; p.anim = 'idle'; p.timer = 0.6; }
+  applyPigStats(p); return p;
 });
-function placeCrate(p) { const c = crateOf(p.home); p.crate = c; p.crateMeshes.forEach((m, k, a) => { m.position.set(c.x, 0, c.z); m.setEnabled(p.hired || k === a.length - 1); }); refreshShadows(); // (the empty fill stays on: zero-size, compiles at load)
-  p.crateMeshes.at(-1).thinInstanceCount = 1 + Math.min(CRATE_MAX, p.rec?.crate.length || 0); }
-const setHome = (p, x, z) => { p.home = { x, z }; if (p.rec) p.rec.home = p.home; placeCrate(p); }; // for the future "Follow me"
+// per-pig upgrades live in sim.js (G.pigUp[id][key]); the shop calls window.__applyPigStats() after a purchase
+function applyPigStats(p) { const ups = S.PIG_UPGRADES?.[p.role]; if (!ups) return;
+  for (const k in ups) p[k] = S.pigStat(G, p.id, p.role, k);
+  if (p.role === 'hauler') p.radius = p.fetchRadius; } // hauler's radius = how far from home it fetches crates
+window.__applyPigStats = () => pigs.forEach(applyPigStats);
+const setHome = (p, x, z) => { p.home = { x, z }; if (p.rec) p.rec.home = p.home; }; // for the future "Follow me"
+const setBag = p => { p.basket.fill.thinInstanceCount = 1 + Math.min(SLOTS, p.bag.length); };
 const claimed = new Set();
-const inRadius = (p, t) => (t.x - p.home.x) ** 2 + (t.z - p.home.z) ** 2 < p.radius * p.radius;
-function pickTarget(p) { let best = null, bd = 1e9; // nearest alive, unclaimed truffle inside this pig's radius
-  for (const t of T) { if (!t.alive || claimed.has(t.n) || !inRadius(p, t)) continue;
+const near2 = (p, x, z, r) => (x - p.home.x) ** 2 + (z - p.home.z) ** 2 < r * r;
+function pickTarget(p) { let best = null, bd = 1e9; // nearest alive, unclaimed truffle inside this digger's radius
+  for (const t of T) { if (!t.alive || claimed.has(t.n) || !near2(p, t.x, t.z, p.radius)) continue;
     const d = (t.x - p.x) ** 2 + (t.z - p.z) ** 2; if (d < bd) { bd = d; best = t; } }
   return best; }
+function pickCrate(p) { let best = null, bd = 1e9; // nearest free crate inside this hauler's radius
+  for (const c of crates) { if (c.holder || c.claimedBy || c.pop < 1 || !near2(p, c.data.x, c.data.z, p.radius)) continue;
+    const d = (c.data.x - p.x) ** 2 + (c.data.z - p.z) ** 2; if (d < bd) { bd = d; best = c; } }
+  return best; }
+// the basket becomes a crate set down beside the pig, where it stands; a happy oink; then `next`
+function dropCrate(p, next) { const [x, z] = crateSpotNear(p, p.ry + Math.PI / 2); newCrate(x, z, p.bag.splice(0), true); setBag(p);
+  pigSay(p, 'oink'); setTimeout(() => pigSay(p, 'happy'), 250); p.task = 'made'; p.next = next; p.anim = 'happy'; p.timer = 1.2; }
+function crateSpotNear(h, a0 = 0.6) { // a free patch beside a point (the pig) for a new crate
+  for (let k = 0; k < 24; k++) { const a = a0 + k * 0.9, r = 0.9 + Math.floor(k / 7) * 0.7, x = h.x + Math.cos(a) * r, z = h.z + Math.sin(a) * r;
+    if (crates.every(c => Math.hypot(c.data.x - x, c.data.z - z) > 0.85) && trees.every(t => Math.hypot(t.position.x - x, t.position.z - z) > t.s * t.trunkR + 0.6)) return [x, z]; }
+  return [h.x + 1.1, h.z]; }
 // walk toward (tx, tz), steering around trunks; true once within `stop` metres
 function pigWalk(p, tx, tz, stop, dt) {
   let dx = tx - p.x, dz = tz - p.z; const d = Math.hypot(dx, dz); if (d <= stop) return true; dx /= d; dz /= d;
@@ -743,105 +812,133 @@ function pigWalk(p, tx, tz, stop, dt) {
   p.anim = 'walk'; return false; }
 const face = (p, x, z, dt) => { let da = Math.atan2(x - p.x, z - p.z) - p.ry; da = Math.atan2(Math.sin(da), Math.cos(da)); p.ry += da * Math.min(1, dt * 6); };
 
-// wild pig: asleep at its spot until hired (paying wakes it: surprised -> happy -> starts work).
-function wildPig(p, dt, dPlayer) {
-  if (p.task === 'sleep') { p.anim = 'sleep'; return; } // (owner) wild pigs sleep until you pay them: awake = hired
-  if (p.task === 'wake') { p.anim = 'surprised'; if ((p.timer -= dt) <= 0) { p.task = 'watch'; p.awayT = 0; } return; }
-  p.anim = 'idle'; face(p, player.x, player.z, dt);
-}
-// hired pig: sniff (searching) -> walk to truffle -> sniff (digging) -> ... bag holds p.carry -> walk home -> drop in crate -> happy -> sniff ...
-// The only reason to sleep: no truffles left in its radius -> walk home, drop what it carries, sleep (wakes if truffles come in range).
-// Crate full -> waits by it, awake, for you to empty it.
-function workPig(p, dt) {
+// shared reactions: just hired (surprised -> happy -> work), white truffle (surprised -> happy), petted (happyT)
+function reaction(p, dt, next) { if ((p.timer -= dt) > 0) return true;
+  if (p.anim === 'surprised') { p.anim = 'happy'; p.timer = 1.3; pigSay(p, 'happy'); if (p.task === 'found') burst(true, p.x, 0.9, p.z, 6); return true; }
+  p.task = next; p.timer = 0.6; return false; }
+// digger: sniff (searching) -> walk -> sniff (digging) -> lump lands in the basket ... basket full -> crate pops out beside it -> again.
+// The only reason to sleep: nothing left in its radius (a partial basket still becomes a crate first).
+function digger(p, dt) {
   const rec = p.rec;
   switch (p.task) {
-    case 'seek': p.anim = 'sniff'; if ((p.timer -= dt) > 0) return; { // a short sniff to "smell" for the next truffle
-      if (p.bag.length >= p.carry) { p.task = 'home'; return; }
-      p.target = rec.crate.length + p.bag.length < p.crateCap ? pickTarget(p) : null;
-      if (p.target) { claimed.add(p.target.n); p.task = 'go'; } else p.task = 'home'; return; }
-    case 'wait': p.anim = 'idle'; if ((p.timer -= dt) <= 0) { p.timer = 1; if (rec.crate.length < p.crateCap) { p.task = 'seek'; p.timer = 0.6; } } return;
+    case 'woken': case 'found': reaction(p, dt, 'seek'); return;
+    case 'seek': p.anim = 'sniff'; if ((p.timer -= dt) > 0) return;
+      if (p.bag.length >= p.basketCap) { dropCrate(p, 'seek'); return; } // full basket -> crate right here, keep digging nearby
+      p.target = pickTarget(p); if (p.target) { claimed.add(p.target.n); p.task = 'go'; }
+      else if (p.bag.length) dropCrate(p, 'home'); else p.task = 'home'; return; // nothing left: partial basket -> crate here, then home to sleep
     case 'go': { const t = p.target;
       if (!t.alive) { claimed.delete(t.n); p.task = 'seek'; p.timer = 0.5; return; } // the player got there first
       if (pigWalk(p, t.x, t.z, 0.42, dt)) { p.task = 'dig'; p.timer = p.digTime; p.anim = 'sniff'; pigSay(p, 'snort'); } return; }
     case 'dig': { const t = p.target; face(p, t.x, t.z, dt); p.anim = 'sniff';
       if (!t.alive) { claimed.delete(t.n); p.task = 'seek'; p.timer = 0.5; return; }
       if ((p.timer -= dt) > 0) return;
-      unearth(t, p.luck); claimed.delete(t.n); p.bag.push(t.kind); rec.dug++;
+      unearth(t, p.luck); claimed.delete(t.n); p.bag.push(t.kind); setBag(p); rec.dug++;
       if (t.kind === 'white') { p.task = 'found'; p.timer = 0.6; p.anim = 'surprised'; squealRun(p); burst(true, p.x, 0.9, p.z, 12); ui.toast('Your pig found a white truffle!'); duckMusic(); }
       else { pigSay(p, 'oink'); p.task = 'seek'; p.timer = 0.7; } return; }
-    case 'woken': // just hired: surprised wake-up, then a happy hop, then to work
-      if ((p.timer -= dt) > 0) return; // anim set at hire (surprised), then happy below
-      if (p.anim === 'surprised') { p.anim = 'happy'; p.timer = 1.2; pigSay(p, 'happy'); return; }
-      p.task = 'seek'; p.timer = 0.5; return;
-    case 'found': // white truffle: surprised, then a hop of joy with the second cheer
-      if ((p.timer -= dt) > 0) return;
-      if (p.anim === 'surprised') { p.anim = 'happy'; p.timer = 1.4; pigSay(p, 'happy'); burst(true, p.x, 0.9, p.z, 6); return; }
-      p.task = 'seek'; p.timer = 0.7; return;
-    case 'home': {
-      const c = p.crate, dx = p.home.x - c.x, dz = p.home.z - c.z, l = Math.hypot(dx, dz) || 1; // stand between home spot and crate
-      if (!pigWalk(p, c.x + dx / l * 0.75, c.z + dz / l * 0.75, 0.2, dt)) return;
-      if (p.bag.length) { rec.crate.push(...p.bag); p.bag = []; placeCrate(p); pigSay(p, 'grunt'); p.task = 'dropped'; p.timer = 1.3; p.anim = 'happy'; return; }
-      p.task = rec.crate.length >= p.crateCap && pickTarget(p) ? 'wait' : 'rest'; p.timer = 0; return; }
-    case 'dropped': p.anim = 'happy'; face(p, p.crate.x, p.crate.z, dt); if ((p.timer -= dt) <= 0) { p.task = 'seek'; p.timer = 0.6; } return;
-    case 'rest': // no truffles left in range: asleep at home; checks now and then whether some came in range (radius upgrade, new home)
+    case 'home': if (!pigWalk(p, p.home.x, p.home.z, 0.3, dt)) return; p.task = 'rest'; p.timer = 0; return;
+    case 'made': p.anim = 'happy'; if ((p.timer -= dt) <= 0) { p.task = p.next; p.timer = 0.6; } return;
+    case 'rest': // nothing left in range: asleep at home; checks now and then whether truffles came in range (radius upgrade, new home)
       p.anim = 'sleep'; if ((p.timer -= dt) <= 0) { p.timer = 3; if (pickTarget(p)) { p.task = 'seek'; p.timer = 0.8; } } return;
   }
 }
+// hauler: waits at home -> walks to a crate -> lifts it (stacked on its back, pig.crates at once) -> cart -> sells the lot -> happy -> home.
+// Nothing to fetch for ~20 s -> sleeps at home; wakes when a crate appears in range.
+function hauler(p, dt) {
+  const rec = p.rec;
+  switch (p.task) {
+    case 'woken': reaction(p, dt, 'idle'); return;
+    case 'idle': case 'rest': {
+      if (p.task === 'idle' && !pigWalk(p, p.home.x, p.home.z, 0.4, dt)) return;
+      p.anim = p.task === 'rest' ? 'sleep' : 'idle'; p.waitT += dt;
+      if ((p.timer -= dt) <= 0) { p.timer = 1; const c = pickCrate(p);
+        if (c) { if (p.task === 'rest') { p.task = 'wake'; p.anim = 'surprised'; p.timer = 0.7; pigSay(p, 'snort'); return; } c.claimedBy = p; p.target = c; p.task = 'fetch'; p.waitT = 0; return; } }
+      if (p.task === 'idle' && p.waitT > HAULER_DOZE) p.task = 'rest'; return; }
+    case 'wake': p.anim = 'surprised'; if ((p.timer -= dt) <= 0) { p.task = 'idle'; p.timer = 0; p.waitT = 0; } return;
+    case 'fetch': { const c = p.target;
+      if (c.holder || !crates.includes(c)) { if (c.claimedBy === p) c.claimedBy = null; p.target = null; p.task = p.load.length ? 'tocart' : 'idle'; return; } // the player took it
+      if (!pigWalk(p, c.data.x, c.data.z, 0.6, dt)) return; p.task = 'lift'; p.timer = 0.6; p.anim = 'sniff'; return; }
+    case 'lift': { const c = p.target; face(p, c.data.x, c.data.z, dt); if ((p.timer -= dt) > 0) return;
+      if (c.holder || !crates.includes(c)) { p.task = 'fetch'; return; }
+      c.claimedBy = null; setHolder(c, p, p.load.length); p.load.push(c); p.target = null; pigSay(p, 'grunt');
+      const next = p.load.length < p.crates ? pickCrate(p) : null;
+      if (next) { next.claimedBy = p; p.target = next; p.task = 'fetch'; } else p.task = 'tocart'; return; }
+    case 'tocart': if (!pigWalk(p, SELL_SPOT.x, SELL_SPOT.z, 0.4, dt)) return; p.task = 'sell'; p.timer = 0.6; p.anim = 'idle'; return;
+    case 'sell': { face(p, CART.x, CART.z, dt); if ((p.timer -= dt) > 0) return;
+      const kinds = p.load.flatMap(c => c.data.truffles), before = S.stallTier(G), v = sellTruffles(G, kinds);
+      p.load.forEach(removeCrate); p.load = []; rec.sold = (rec.sold || 0) + kinds.length;
+      sfx.coin(); duckMusic(); floatCoins(v, p); ui.hud(); if (S.stallTier(G) > before) setTimeout(() => showStall(S.stallTier(G), true), 600); save();
+      p.task = 'sold'; p.anim = 'happy'; p.timer = 1.2; pigSay(p, 'happy'); return; }
+    case 'sold': p.anim = 'happy'; if ((p.timer -= dt) <= 0) { const c = pickCrate(p); if (c) { c.claimedBy = p; p.target = c; p.task = 'fetch'; } else { p.task = 'idle'; p.waitT = 0; p.timer = 0; } } return;
+  }
+}
 const pigLook = new B.Vector3();
-let nearPig = null, nearCrate = null, petHeld = false;
+let nearPig = null, nearCrate = null, petHeld = false, heldCrate = null;
 function updatePigs(dt, t) {
-  nearPig = null; nearCrate = null; let nearD = 2.5, crateD = 2.2;
+  nearPig = null; nearCrate = null; let nearD = 2.5, crateD = 2.0;
   pigLook.set(camPos.x, camPos.y, camPos.z);
   for (const p of pigs) {
     const dPlayer = Math.hypot(p.x - player.x, p.z - player.z);
     if (p.happyT > 0) { p.happyT -= dt; p.anim = 'happy'; } // petted
-    else if (p.hired) workPig(p, dt); else wildPig(p, dt, dPlayer);
+    else if (!p.hired) p.anim = 'sleep'; // (owner) wild pigs sleep until you pay them: awake = hired
+    else if (p.role === 'digger') digger(p, dt); else hauler(p, dt);
     if ((p.voiceT -= dt) <= 0) { p.voiceT = p.anim === 'sleep' ? 3.2 + Math.random() : 6 + Math.random() * 9;
       pigSay(p, p.anim === 'sleep' ? 'snore' : Math.random() < 0.55 ? 'oink' : 'grunt'); }
     const px = player.x - p.x, pz = player.z - p.z, pd = Math.hypot(px, pz); if (pd < 0.55 && pd > 0) { player.x = p.x + px / pd * 0.55; player.z = p.z + pz / pd * 0.55; }
     p.node.position.set(p.x, 0, p.z); p.node.rotation.y = p.ry; p.blob.position.set(p.x, 0.012, p.z); p.blob.rotation.y = p.ry;
-    const watch = (p.anim === 'idle' && (!p.hired || p.task === 'wait')) || p.anim === 'happy' || p.anim === 'surprised';
+    for (const c of p.load) { c.data.x = p.x; c.data.z = p.z; } // a reload drops carried crates where the pig was
+    const watch = (p.anim === 'idle' && p.task === 'idle') || p.anim === 'happy' || p.anim === 'surprised';
     if (dPlayer < 45) animatePig(p.node, t + p.phase, watch && dPlayer < 8 ? { state: p.anim, lookAt: pigLook } : p.anim);
     if (dPlayer < nearD) { tmp.set(p.x - camPos.x, 0.35 - camPos.y, p.z - camPos.z); if (tmp.dot(ray) / tmp.length() > 0.8) { nearD = dPlayer; nearPig = p; } }
-    if (p.hired && p.rec.crate.length) { const dc = Math.hypot(p.crate.x - player.x, p.crate.z - player.z); if (dc < crateD) { crateD = dc; nearCrate = p; } }
   }
+  for (const c of crates) {
+    if (c.pop < 1) { c.pop = Math.min(1, c.pop + dt * 3); const k = c.pop, s = k < 0.7 ? k / 0.7 * 1.15 : 1.15 - (k - 0.7) / 0.3 * 0.15; c.v.root.scaling.setAll(Math.max(0.01, s)); } // pop in with a little overshoot
+    if (!c.holder && c.pop >= 1) { const d = Math.hypot(c.data.x - player.x, c.data.z - player.z); if (d < crateD) { crateD = d; nearCrate = c; } } }
+  if (heldCrate) { const r = heldCrate.v.root; r.position.set(camPos.x + fwd.x * 0.85, camPos.y - 0.66, camPos.z + fwd.z * 0.85); r.rotation.y = Math.atan2(fwd.x, fwd.z);
+    heldCrate.data.x = player.x; heldCrate.data.z = player.z; }
   updateFx(dt);
   if (petHeld && nearPig && nearPig.happyT <= 0) petPig();
 }
 const hireCost = () => nearPig?.spot.cost ?? 0;
+const atCart = () => player.distanceTo(CART) < 3.6;
 function pigPrompt() {
   const parts = [];
-  if (nearPig && !nearPig.hired) parts.push(`E: hire pig (${hireCost()} truffles)`);
-  else if (nearCrate) parts.push(S.room(G) > 0 ? `E: collect ${Math.min(S.room(G), nearCrate.rec.crate.length)} truffles` : `Crate: ${nearCrate.rec.crate.length} truffles (basket full)`);
+  if (nearPig && !nearPig.hired) parts.push(`E: hire pig (${hireCost()} 🪙)`);
+  else if (heldCrate && !atCart()) parts.push('E: drop crate');
+  else if (!heldCrate && nearCrate && !(atCart() && G.basket.length)) parts.push(`E: pick up crate (${nearCrate.data.truffles.length})`);
   if (nearPig) parts.push('R: pet');
   return parts.join(' · '); }
-function tryHire() { // E: hire the pig you're looking at, else empty the nearest pig crate into the basket
+// E: hire the pig you're looking at; else drop / pick up a crate; returns false to let E sell at the cart (basket + held crate)
+function pigE() {
   const p = nearPig;
   if (p && !p.hired) { const cost = hireCost();
-    if (G.basket.length < cost) { sfx.nope(); ui.toast(`This pig wants ${cost} truffles from your basket (you have ${G.basket.length})`); return true; }
-    for (let paid = 0; paid < cost; paid++) { const k = G.basket.indexOf('black'); G.basket.splice(k >= 0 ? k : 0, 1); } // black ones first
-    p.hired = true; p.rec = { kind: p.kind, spot: p.spot.id, hired: true, dug: 0, crate: [], home: p.home }; G.pigs.push(p.rec); placeCrate(p);
+    if (G.coins < cost) { sfx.nope(); ui.toast(`This pig wants ${cost} coins (you have ${G.coins})`); return true; }
+    G.coins -= cost; // (owner) pigs are hired with coins
+    p.hired = true; p.rec = { kind: p.kind, role: p.role, spot: p.spot.id, hired: true, dug: 0, home: p.home }; G.pigs.push(p.rec);
+    if (p.basket) p.basket.holder.scaling.setAll(1); // the digger suddenly wears its basket
     p.task = 'woken'; p.timer = 0.9; p.anim = 'surprised'; pigSay(p, 'snort'); sfx.buy(); burst(false, p.x, 0.8, p.z, 3);
-    ui.toast(`You hired a ${p.kind === 'pink' ? 'pink' : 'pot-bellied'} pig! It digs truffles nearby and leaves them in its crate`); ui.hud(); save(); return true; }
-  const c = nearCrate;
-  if (c) { const n = Math.min(S.room(G), c.rec.crate.length);
-    if (!n) { sfx.nope(); ui.toast('Your basket is full: sell at the cart first'); return true; }
-    const got = c.rec.crate.splice(0, n); G.basket.push(...got); G.stats.picked += n; if (got.includes('white')) G.stats.specials += got.filter(k => k === 'white').length;
-    placeCrate(c); sfx.pick(); ui.toast(`Collected ${n} truffle${n > 1 ? 's' : ''} from the crate`); ui.hud(); save(); return true; }
+    ui.toast(p.role === 'digger' ? 'You hired a digger! It fills its basket with truffles and leaves full crates by its home'
+      : 'You hired a hauler! It carries full crates to the cart and sells them'); ui.hud(); save(); return true; }
+  if (heldCrate && !atCart()) { const c = heldCrate; heldCrate = null; c.data.x = player.x + fwd.x * 0.9; c.data.z = player.z + fwd.z * 0.9; c.data.ry = Math.atan2(fwd.x, fwd.z);
+    setHolder(c, null); c.v.root.position.set(c.data.x, 0, c.data.z); c.v.root.rotation.set(0, c.data.ry, 0); step('path'); save(); return true; }
+  if (!heldCrate && nearCrate && !(atCart() && G.basket.length)) { heldCrate = nearCrate; if (heldCrate.claimedBy) heldCrate.claimedBy = null; setHolder(heldCrate, 'player'); step('leaves'); return true; }
   return false; }
+// selling at the cart also sells the crate you're carrying (one batch, one toast)
+function sellHeldCrate() { if (!heldCrate) return 0; const c = heldCrate, n = c.data.truffles.length, v = sellTruffles(G, c.data.truffles); heldCrate = null; removeCrate(c); return { n, v }; }
 function petPig() { const p = nearPig; if (!p) return; p.happyT = 1.4; pigSay(p, 'happy'); burst(false, p.x, 0.75, p.z, 2); }
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 canvas.addEventListener('mousedown', e => { if (e.button === 2 && document.pointerLockElement === canvas) { petHeld = true; petPig(); } });
 addEventListener('mouseup', e => { if (e.button === 2) petHeld = false; });
 addEventListener('keydown', e => { if (e.code === 'KeyR' && !e.repeat) petPig(); });
 { const pm = scene.getMaterialByName('pigPuff'); if (pm) pm.emissiveColor = lin(0x7a5a3a); } // a digging pig kicks up dirt, not white dust
-window.__pigsState = () => pigs.filter(p => p.hired).map(p => ({ kind: p.kind, state: p.task === 'rest' ? 'sleep' : p.task, radius: p.radius, dug: p.rec.dug, crate: p.rec.crate.length }));
+const PIG_STATS = { digger: ['radius', 'digTime', 'walkSpeed', 'basketCap', 'luck'], hauler: ['radius', 'walkSpeed', 'crates'] };
+window.__pigsState = () => pigs.filter(p => p.hired).map(p => ({ id: p.id, kind: p.kind, role: p.role, state: p.task === 'rest' ? 'sleep' : p.task,
+  dug: p.rec.dug, sold: p.rec.sold || 0, basket: p.bag.length, carrying: p.load.length, stats: Object.fromEntries(PIG_STATS[p.role].map(k => [k, p[k]])) }));
 
 function frame() {
   const dt = Math.min(engine.getDeltaTime() / 1000, 0.05); time += dt; const t = time;
   fwd.set(-Math.sin(yaw), 0, -Math.cos(yaw)); side.set(-fwd.z, 0, fwd.x);
   mv.set(0, 0, 0).addScaledVector(fwd, (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0)).addScaledVector(side, (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0));
-  REACH = S.stat(G, 'reach'); const speed = mv.lengthSq() ? S.stat(G, 'boots') : 0; if (speed) { player.addScaledVector(mv.normalize(), speed * dt); if ((stepT -= dt) <= 0 && audioStarted() && vy.y <= 0) { step(onPath(player.x, player.z) ? 'path' : underTree(player.x, player.z) ? 'leaves' : 'grass'); stepT = 0.42; } }
+  REACH = S.stat(G, 'reach'); const speed = mv.lengthSq() ? S.stat(G, 'boots') * (heldCrate ? CARRY_SLOW : 1) : 0; if (speed) { player.addScaledVector(mv.normalize(), speed * dt); if ((stepT -= dt) <= 0 && audioStarted() && vy.y <= 0) { step(onPath(player.x, player.z) ? 'path' : underTree(player.x, player.z) ? 'leaves' : 'grass'); stepT = 0.42; } }
   const r = Math.hypot(player.x, player.z); if (r > BOUND) player.multiplyScalar(BOUND / r);
   for (const tr of trees) { const dx = player.x - tr.position.x, dz = player.z - tr.position.z, d = Math.hypot(dx, dz), rr = tr.s * tr.trunkR + 0.3;
     if (d < rr && d > 0) { player.x = tr.position.x + dx / d * rr; player.z = tr.position.z + dz / d * rr; } }
@@ -854,7 +951,7 @@ function frame() {
   // picking
   aimed = findAim(); marker.isVisible = !!aimed; if (aimed) marker.position.set(aimed.x, 0.02, aimed.z);
   updatePigs(dt, t);
-  ui.setPrompt(aimed ? (S.room(G) > 0 ? (S.stat(G, 'hold') ? 'Click or hold to pick' : 'Click to pick') : 'Basket full') : (pigPrompt() || (player.distanceTo(CART) < 3.6 && G.basket.length ? 'E: sell ' + G.basket.length + ' truffles (' + S.basketValue(G) + ' coins)' : '')));
+  ui.setPrompt(aimed ? (S.room(G) > 0 ? (S.stat(G, 'hold') ? 'Click or hold to pick' : 'Click to pick') : 'Basket full') : (pigPrompt() || (atCart() && (G.basket.length || heldCrate) ? 'E: sell ' + (G.basket.length + (heldCrate?.data.truffles.length || 0)) + ' truffles' + (heldCrate ? ' (basket + crate)' : ' (' + S.basketValue(G) + ' coins)') : '')));
   pickCD -= dt; if (mouseDown && S.stat(G, 'hold') && pickCD <= 0) tryPick(false);
   for (let i = flying.length - 1; i >= 0; i--) { const f = flying[i]; f.t += dt * 4; const k = Math.min(f.t, 1);
     const p = tmp.copy(camPos).addScaledVector(ray, 0.4).add(down); f.m.position = B.Vector3.Lerp(f.m.position, new B.Vector3(p.x, p.y, p.z), k * 0.35); f.m.position.y += Math.sin(k * Math.PI) * 0.05; f.m.scaling.scaleInPlace(1 - dt * 3);
@@ -897,5 +994,5 @@ api.bench = (n = 30) => { const gl = engine._gl, px = new Uint8Array(4); engine.
   for (let i = 0; i < 3; i++) frame(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
   const t0 = performance.now(); for (let i = 0; i < n; i++) frame(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
   const ms = (performance.now() - t0) / n; engine.runRenderLoop(frame); return +ms.toFixed(2); };
-api.B = B; api.music = () => music; api.pigs = pigs; api.hire = () => tryHire(); api.pet = () => petPig(); api.nearPig = () => nearPig; api.gfx = gfx; api.setGfx = setGfx; api.gfxMenu = gfxMenu; api.autoState = () => ({ autoLevel, autoLocked, autoLast });
+api.B = B; api.music = () => music; api.pigs = pigs; api.hire = () => pigE(); api.crates = crates; api.newCrate = newCrate; api.heldCrate = () => heldCrate; api.pet = () => petPig(); api.nearPig = () => nearPig; api.gfx = gfx; api.setGfx = setGfx; api.gfxMenu = gfxMenu; api.autoState = () => ({ autoLevel, autoLocked, autoLast });
 window.__truffles = window.__babylon = api;

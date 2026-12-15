@@ -26,6 +26,8 @@ canvas#c{width:100%;height:100%;display:block;touch-action:none;outline:none}#fp
 #gfx select,#gfx input[type=range]{font:inherit;font-size:14px;width:100%;accent-color:#e8b878}#gfx select{background:#8a5a32;color:#fff8ec;border:1px solid #e8b87888;border-radius:8px;padding:3px 6px}
 #gfx .note{font-size:12px;opacity:.7;margin-top:8px}
 #fps{display:none}
+.float-coins{position:fixed;transform:translate(-50%,-50%);font-size:28px;font-weight:800;color:#ffe066;text-shadow:0 2px 4px #000b;pointer-events:none;z-index:4;transition:transform 1.4s ease-out,opacity 1.4s ease-in}
+.float-coins.go{transform:translate(-50%,-170%);opacity:0}
 </style>
 </head><body>
 <canvas id="c"></canvas><div id="fps"></div>
