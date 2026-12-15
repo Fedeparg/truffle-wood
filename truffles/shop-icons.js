@@ -45,9 +45,9 @@ const basket = () => {
   const rim = '<rect x="6" y="20" width="36" height="6.200" rx="3.100"/>';
   const hideBehind = sep(`<path d="${body}"/>${rim}`);
   const wv = cline('M5 26.200H43') + cline('M5 32.500H43') + cline('M5 38.500H43');
-  return G(blob(12, 17, 7) + blob(36, 17, 7), hideBehind + sep(blob(24, 12, 7.500))) +
-    G(blob(24, 12, 7.500), hideBehind + '<circle cx="21" cy="10.500" r="1.4"/><circle cx="27" cy="12.500" r="1.3"/><circle cx="23.500" cy="15.500" r="1.3"/>') +
-    G(`<path d="${body}"/>${rim}`, wv);
+  const cs = (x, y, r) => `<circle cx="${x}" cy="${y}" r="${r}"/>`;
+  const sides = cs(15.500, 19.500, 6) + cs(32.500, 19.500, 6), mid = cs(24, 15.500, 6.500);
+  return G(line('M8 24C8 -2 40 -2 40 24', 3.400), sep(sides + mid, 3)) + G(sides, hideBehind + sep(mid)) + G(mid, hideBehind) + G(`<path d="${body}"/>${rim}`, wv);
 };
 
 const ICON_DEFS = {
@@ -66,7 +66,7 @@ const ICON_DEFS = {
       G(blob(15.500, 27, 4.800) + blob(24, 26.500, 5.200) + blob(32.500, 27, 4.800), sep(counter)) + G(counter, cline('M4 37H44'));
   },
   // upgrades
-  hold: () => hand(at(24, 31, 0.8), 0.8, sep(blob(24, 15, 9))) + truffle(24, 15, 9),
+  hold: () => G('<rect x="2" y="29" width="22" height="9" rx="4.500"/>', cline('M9.500 26V41', 2)) + hand('translate(27 33) rotate(90) scale(-.62 .62) translate(-24 -26)', .62, sep(blob(31, 19.500, 7.500), 3)) + truffle(31, 19.500, 7.500),
   speed: () => speed([[2, 17, 10], [1, 24, 12], [2, 31, 10]]) + hand(at(30, 24, 0.9), 0.9),
   reach: () => G('<rect x="2" y="20.500" width="26" height="9" rx="4.500"/>', cline('M9.500 17V33', 2)) + hand('translate(31 25) rotate(90) scale(.62) translate(-24 -30)', 0.62),
   multi: () => {
