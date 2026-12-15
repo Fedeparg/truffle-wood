@@ -340,3 +340,6 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
 - **Grass:** the valley uses the grove's clumped blades, streamed ahead of the player.
 - **Fog:** 110 / 140 / 170 m by preset.
 - **Truffles in every zone:** use the same save fields, keyed by zone (decided; saves can be wiped).
+- (owner, after seeing the pack pig) **Style: cute, round, cartoon low-poly.** The Quaternius pig is rejected; keep our own round pig. No high-detail remodelling (too slow).
+  - Pack models are used only where they fit the cute look (trees, rocks, props).
+  - Our own code-built models (pigs, truffles) get baked to `.glb` instead of being replaced.
