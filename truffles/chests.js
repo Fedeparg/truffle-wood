@@ -1,6 +1,7 @@
 // Treasure chests (DESIGN §22): data, props, simple collision, and the open animation. Pure layout data + three geometry; the game
 // (babylon.js) turns it into meshes. To move a chest, change its x/z/ry here: its rocks, log and bushes are placed relative to it.
 import * as THREE from 'three';
+import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 // kind: 'ledge' (on a rock ledge, reached by stepping rocks; needs Springy soles), 'log' (behind a fallen log and bushes in a far corner),
 // 'buried' (only a mound shows; sparkles while sniffing; dig it out with taps, hp). coins: what is inside.
@@ -76,15 +77,37 @@ export function chestGeos() {
   lid.push(box(0.08, 0.1, 0.03, 0, -0.02, 0.51, BRASS)); // hasp
   return { base, coins, lid };
 }
-// a rock: faceted, slightly irregular drum sunk 0.3 m, mossy cap at `top`
+// a boulder (owner: "too polygonal, like real stones"). Refs: Blender stylized-rock workflow (subdivided icosphere + layered noise
+// displacement, flattened base), BotW / Genshin boulders (smooth rounded masses, flat-ish tops, moss and lichen on top, dark crevices).
+// Smooth normals from a welded icosphere; sunk 0.3 m; the top is flattened near `top` (the standing height). One geometry with vertex colours.
+const hash3 = (x, y, z) => { const s = Math.sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453; return s - Math.floor(s); };
+function vnoise(x, y, z) { const ix = Math.floor(x), iy = Math.floor(y), iz = Math.floor(z), fx = x - ix, fy = y - iy, fz = z - iz, u = t => t * t * (3 - 2 * t);
+  const ux = u(fx), uy = u(fy), uz = u(fz), L = (a, b, t) => a + (b - a) * t, h = (a, b, c) => hash3(ix + a, iy + b, iz + c);
+  return L(L(L(h(0, 0, 0), h(1, 0, 0), ux), L(h(0, 1, 0), h(1, 1, 0), ux), uy), L(L(h(0, 0, 1), h(1, 0, 1), ux), L(h(0, 1, 1), h(1, 1, 1), ux), uy), uz) * 2 - 1; }
+const fbm = (x, y, z, o = 3) => { let v = 0, a = 0.5, f = 1; for (let i = 0; i < o; i++) { v += a * vnoise(x * f, y * f, z * f); f *= 2.03; a *= 0.5; } return v; };
 export function rockGeos(r, top, seed = 1) {
-  let s = seed * 9301 + 49297; const rnd = () => ((s = (s * 9301 + 49297) % 233280) / 233280);
-  const h = top + 0.3, g = new THREE.CylinderGeometry(r * 0.86, r * 1.08, h, 9, 3); g.translate(0, h / 2 - 0.3, 0);
-  const p = g.attributes.position, jit = {}; for (let i = 0; i < p.count; i++) { const key = `${p.getX(i).toFixed(3)},${p.getY(i).toFixed(3)},${p.getZ(i).toFixed(3)}`;
-    const j = jit[key] ??= 0.9 + rnd() * 0.2; if (Math.abs(p.getY(i) - top) > 1e-3 || Math.hypot(p.getX(i), p.getZ(i)) > r * 0.5) { p.setX(i, p.getX(i) * j); p.setZ(i, p.getZ(i) * j); } }
-  const rock = col(g, 0x8d877b); rock.computeVertexNormals();
-  const moss = new THREE.CylinderGeometry(r * 0.78, r * 0.84, 0.05, 9); moss.translate(0, top + 0.02, 0);
-  return [rock, col(moss, 0x6e8a3a)];
+  let g = new THREE.IcosahedronGeometry(1, r > 1 ? 9 : 6); g.deleteAttribute('normal'); g.deleteAttribute('uv'); g = mergeVertices(g);
+  const cuts = [0, 1, 2].map(j => { const a = seed * 2.1 + j * 2.2 + hash3(seed, j, 1); return [Math.cos(a), Math.sin(a), 0.78 + 0.12 * hash3(j, seed, 3)]; });
+  const p = g.attributes.position, H = top + 0.3, cy = (top - 0.3) / 2, ry = H / 2, o = seed * 17.3, cav = new Float32Array(p.count), flatY = top - 0.12;
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const big = fbm(x * 1.3 + o, y * 1.3, z * 1.3 - o, 3), small = fbm(x * 4.5 - o, y * 4.5 + o, z * 4.5, 2), fine = vnoise(x * 13 + o, y * 13, z * 13);
+    let d = 1 + 0.28 * big + 0.06 * small + 0.012 * fine;
+    for (const [px, pz, k] of cuts) { const dp = x * px + z * pz; if (dp * d > k) d = k / dp + (d - k / dp) * 0.15; } // a few flat-ish faces, like split stone cav[i] = 0.05 * small + 0.2 * big;
+    let X = x * r * d, Y = cy + y * ry * (0.92 + 0.08 * d) * 1.12, Z = z * r * d;
+    if (Y > flatY) Y = flatY + (Y - flatY) * 0.28; // flattened top: a plateau you can stand on
+    if (Y < -0.3) Y = -0.3; // flat base, under the ground
+    p.setXYZ(i, X, Y, Z); }
+  g.computeVertexNormals();
+  const n = g.attributes.normal, col = new Float32Array(p.count * 3), c = new THREE.Color(), base = new THREE.Color(0xcdbfa6), cool = new THREE.Color(0x9c9488), dark = new THREE.Color(0x4f4438),
+    moss = new THREE.Color(0x8aa244), lichen = new THREE.Color(0xd2b25a);
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), up = n.getY(i);
+    c.copy(base).lerp(cool, 0.5 + 0.5 * fbm(x * 2.2 + o, y * 2.2, z * 2.2, 2)); // two greys, patchy
+    c.lerp(dark, Math.min(0.7, Math.max(0, -cav[i] * 3.2))); // crevices and dips darker
+    const m = Math.max(0, up - 0.35) * 2.2 * (0.55 + 0.6 * fbm(x * 3 - o, y * 3, z * 3 + o, 2)); c.lerp(moss, Math.min(0.85, Math.max(0, m))); // moss on what faces up
+    if (vnoise(x * 7 + o, y * 7, z * 7 - o) > 0.55 && up > -0.2) c.lerp(lichen, 0.55); // lichen spots
+    if (y < 0.06) c.multiplyScalar(0.8); // damp foot
+    col.set([c.r, c.g, c.b], i * 3); }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3)); return g;
 }
 export function logGeos(len, r) {
   const bark = new THREE.CylinderGeometry(r * 0.92, r, len, 10); bark.rotateZ(Math.PI / 2); const out = [col(bark, 0x6b4a2e)];

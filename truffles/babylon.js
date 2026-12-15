@@ -21,6 +21,8 @@ const duckMusic = () => music?.duck?.(0.5, 1.2);
 const applyMusicVol = () => music?.setVolume?.(gfxVol.music * gfxVol.master);
 const gfxVol = { master: 1, music: 0.6 };
 import { createHud } from './hud.js';
+import { migrate, activeSlot, hasSlot, readSlot, writeSlot, deleteSlot, slotKey, newSave, summary, exportText, exportName, parseImport, LAST, SLOTS as SAVE_SLOTS } from './saves.js';
+import { createMenu } from './menu.js';
 import { makePig, animatePig } from './pig-bjs.js';
 import { createPigSounds } from './pig-sound.js';
 
@@ -175,16 +177,30 @@ const R = 40;
 const groundGeo = new THREE.CircleGeometry(R + 60, 96); groundGeo.rotateX(-Math.PI / 2);
 const ground = toMesh('ground', groundGeo); ground.material = pbr('groundM', { color: 0x7c8a3a, wrap: WRAP, ground: 'surfaceAlbedo *= groundTint(vPositionW.xz, uDetail);' }); ground.receiveShadows = true;
 
-const bladeGeo = (() => { const g = new THREE.BufferGeometry(), w = 0.045, h = 0.15;
-  g.setAttribute('position', new THREE.Float32BufferAttribute([-w, 0, 0, w, 0, 0, -w * 0.6, h * 0.5, 0, w * 0.6, h * 0.5, 0, 0, h, 0], 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(Array(15).fill(0).map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
-  const dark = new THREE.Color(0x56622a), mid = new THREE.Color(0x8f9a3e), tip = new THREE.Color(0xd8c86a);
-  g.setAttribute('color', new THREE.Float32BufferAttribute([...dark.toArray(), ...dark.toArray(), ...mid.toArray(), ...mid.toArray(), ...tip.toArray()], 3));
-  g.setIndex([0, 1, 2, 1, 3, 2, 2, 3, 4]); return g; })();
+// grass (owner: "not that simple"). Refs: Ghost of Tsushima procedural grass (GDC 2021: blades bent by height, gathered in clumps that share
+// height/colour/lean), the Ghibli-style grass shader tutorials (root-to-tip gradient, curved tapered blades), BotW (blades take the ground's
+// colour). Curved, tapered blades with N segments, built per LOD (N = 4 near, 2 mid, 1 far); a few taller seed-head stalks.
+const bladeGeoN = N => { const w = 0.03, h = 0.15, pos = [], nor = [], col = [], idx = [];
+  const dark = new THREE.Color(0x4a5622), mid = new THREE.Color(0x8f9a3e), tip = new THREE.Color(0xdccb6c), c = new THREE.Color();
+  for (let i = 0; i <= N; i++) { const t = i / N, y = h * t * (1 - 0.1 * t * t), z = 0.32 * h * t * t, dy = h * (1 - 0.3 * t * t), dz = 0.64 * h * t, l = Math.hypot(dy, dz);
+    const half = i === N ? 0 : w * Math.pow(1 - t, 0.75) * (1 + 0.25 * Math.sin(t * Math.PI)); // tapered, a little fuller in the middle
+    c.copy(t < 0.5 ? dark : mid).lerp(t < 0.5 ? mid : tip, t < 0.5 ? t * 2 : (t - 0.5) * 2);
+    const nx = 0, ny = 0.75 + 0.25 * (-dz / l), nz = 0.25 * (dy / l); // mostly up (takes the ground's light) + a bit of the bend's own normal
+    const pts = i === N ? [0] : [-half, half]; for (const x of pts) { pos.push(x, y, z); nor.push(nx, ny, nz); col.push(c.r, c.g, c.b); } }
+  for (let i = 0; i < N - 1; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+  const a = (N - 1) * 2; idx.push(a, a + 1, a + 2);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); return g; };
+const seedGeo = (() => { const pos = [], col = [], idx = [], stalk = new THREE.Color(0x9a9050), head = new THREE.Color(0xe2cf92), H = 0.42, w = 0.006;
+  for (const [y, z, x, c] of [[0, 0, w, stalk], [H * 0.5, 0.03, w * 0.8, stalk], [H * 0.82, 0.08, w * 0.6, stalk]]) { pos.push(-x, y, z, x, y, z); col.push(...c.toArray(), ...c.toArray()); }
+  pos.push(-0.016, H * 0.88, 0.09, 0.016, H * 0.88, 0.09, 0, H * 1.05, 0.11); col.push(...head.toArray(), ...head.toArray(), ...head.toArray()); // the seed head
+  idx.push(0, 1, 2, 1, 3, 2, 2, 3, 4, 3, 5, 4, 4, 5, 6, 5, 7, 6, 6, 7, 8);
+  pos.splice(18, 0); const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(Array(pos.length / 3).fill(0).flatMap(() => [0, 1, 0]), 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); return g; })();
 const GRASS = +(params.get('grass') || 170000);
-const grass = toMesh('grass', bladeGeo);
-grass.material = pbr('grassM', { twoSided: true, translucent: 0.3, glow: GLOW * 0.9, sway: 0.15, wrap: WRAP, ground: 'surfaceAlbedo *= groundTint(vPositionW.xz, uDetail * 0.75);' }); // blades take the ground's tint below them
-grass.receiveShadows = true; grass.alwaysSelectAsActiveMesh = true; grass.isPickable = false;
+const grassMat = pbr('grassM', { twoSided: true, translucent: 0.3, glow: GLOW * 0.9, sway: 0.15, wrap: WRAP, ground: 'surfaceAlbedo *= groundTint(vPositionW.xz, uDetail * 0.75);' }); // blades take the ground's tint below them
+const GRASS_LOD = [[4, 11], [2, 24], [1, 1e9]]; // [segments, used while the chunk is nearer than this (m)]
+const bladeLODGeo = GRASS_LOD.map(([n]) => bladeGeoN(n));
 
 // ---------- trees + bushes: ez-tree, converted ----------
 const imgSrc = (t) => t?.image?.src || t?.source?.data?.src;
@@ -320,22 +336,43 @@ const dirt = toMesh('dirt', dirtGeo); dirt.material = pbr('dirtM', { color: 0x4a
 setInstances(dirt, T.map(t => mat4(new THREE.Vector3(t.x, 0.009, t.z), new THREE.Euler(), 1 + Math.random() * 0.3)));
 
 let grassTotal = 0; // blades are in random order, so lowering thinInstanceCount thins the lawn evenly
-// grass blades, skipping any within 0.3 m of a truffle (keeps them visible) or on the path
-{ const cell = new Map(), key = (x, z) => `${Math.floor(x)},${Math.floor(z)}`;
+// grass in clumps (Ghost of Tsushima): each clump shares a height, a tint and leans outward from its centre; blades skip truffle spots, the
+// path and the chest rocks. Chunked 14 m so far chunks are frustum-culled and each picks a LOD by distance (updateGrassLOD).
+const GCH = 14, grassChunks = [];
+{ const cell = new Map(), key = (x, z) => `${Math.floor(x)},${Math.floor(z)}`, solid = chestColliders();
   for (const [x, z] of truffleSpots) { const k = key(x, z); (cell.get(k) || cell.set(k, []).get(k)).push([x, z]); }
-  const mats = new Float32Array(GRASS * 16), cols = new Float32Array(GRASS * 4), tint = new THREE.Color(); let n = 0;
-  outer: for (let i = 0; i < GRASS; i++) {
+  const byChunk = new Map(), tint = new THREE.Color(), ct = new THREE.Color(); let n = 0, ci = 0;
+  const put = (k, kind, px, pz, m, c) => { let ch = byChunk.get(k); if (!ch) byChunk.set(k, ch = { b: [], s: [], cx: (Math.floor(px / GCH) + 0.5) * GCH, cz: (Math.floor(pz / GCH) + 0.5) * GCH }); (kind ? ch.s : ch.b).push(m, c); };
+  // Voronoi clumps (as in Tsushima): blades are spread evenly, each belongs to the nearest jittered clump centre (0.55 m grid), so coverage
+  // stays even while neighbouring blades share height, tint and lean
+  const CL = 0.55, hsh = (i, j, k) => { const v = Math.sin(i * 127.1 + j * 311.7 + k * 74.7) * 43758.5453; return v - Math.floor(v); };
+  const clumpOf = (x, z) => { const gi = Math.floor(x / CL), gj = Math.floor(z / CL); let best = null, bd = 1e9;
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const i = gi + a, j = gj + b, cx = (i + hsh(i, j, 1)) * CL, cz = (j + hsh(i, j, 2)) * CL, d = (x - cx) ** 2 + (z - cz) ** 2;
+      if (d < bd) { bd = d; best = [i, j, cx, cz]; } } return best; };
+  while (n < GRASS && ci < GRASS * 1.5) { ci++;
     const a = Math.random() * 6.28, r = Math.pow(Math.random(), 0.7) * R, px = Math.cos(a) * r, pz = Math.sin(a) * r;
-    const rx = (Math.random() - 0.5) * 0.4, ry = Math.random() * 6.28, rz = (Math.random() - 0.5) * 0.4, sy = 0.5 + Math.random() * 0.6;
-    tint.setHSL(0.17 + (Math.random() - 0.5) * 0.06, 0.5, 0.45 + Math.random() * 0.15).multiplyScalar(1.4);
-    for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) for (const [x, z] of cell.get(key(px + dx, pz + dz)) || []) if ((px - x) ** 2 + (pz - z) ** 2 < 0.09) continue outer;
-    if (px > -4 && px < 8 && pz > -32 && pz < 17 && onPath(px, pz)) continue;
-    o.position.set(px, 0, pz); o.rotation.set(rx, ry, rz); o.scale.set(1, sy, 1); o.updateMatrix();
-    mats.set(o.matrix.elements, n * 16); cols.set([tint.r, tint.g, tint.b, 1], n * 4); n++;
-  }
-  grassTotal = n; grass.thinInstanceSetBuffer('matrix', mats.subarray(0, n * 16), 16, true);
-  grass.thinInstanceSetBuffer('color', cols.subarray(0, n * 4), 4, true);
-}
+    let skip = false; for (let dx = -1; dx <= 1 && !skip; dx++) for (let dz = -1; dz <= 1 && !skip; dz++) for (const [x, z] of cell.get(key(px + dx, pz + dz)) || []) if ((px - x) ** 2 + (pz - z) ** 2 < 0.09) { skip = true; break; }
+    if (skip || (px > -4 && px < 8 && pz > -32 && pz < 17 && onPath(px, pz)) || solid.some(c => (px - c.x) ** 2 + (pz - c.z) ** 2 < (c.r + 0.05) ** 2)) continue;
+    const [i, j, cx, cz] = clumpOf(px, pz), ch = 0.75 + hsh(i, j, 3) * 0.8, lean = 0.1 + hsh(i, j, 4) * 0.3, f = Math.min(1, Math.hypot(px - cx, pz - cz) / (CL * 0.7));
+    ct.setHSL(0.17 + (hsh(i, j, 5) - 0.5) * 0.07, 0.46 + hsh(i, j, 6) * 0.12, 0.45 + hsh(i, j, 7) * 0.13);
+    const out = Math.atan2(px - cx, pz - cz); // bend direction (+z local) points away from the clump centre
+    o.position.set(px, 0, pz); o.rotation.set(-lean * f, out + (Math.random() - 0.5) * 0.8, (Math.random() - 0.5) * 0.2, 'YXZ');
+    o.scale.set(0.7 + Math.random() * 0.5, ch * (1.15 - 0.4 * f) * (0.7 + Math.random() * 0.5), 1); o.updateMatrix();
+    tint.copy(ct).offsetHSL(0, 0, (Math.random() - 0.5) * 0.06).multiplyScalar(1.4);
+    put(key(px / GCH, pz / GCH), 0, px, pz, o.matrix.elements.slice(), [tint.r, tint.g, tint.b, 1]); n++;
+    if (Math.random() < 0.006) { o.rotation.set((Math.random() - 0.5) * 0.3, Math.random() * 6.28, (Math.random() - 0.5) * 0.3); o.scale.setScalar(0.8 + Math.random() * 0.5); o.updateMatrix(); // seed-head stalks
+      put(key(px / GCH, pz / GCH), 1, px, pz, o.matrix.elements.slice(), [tint.r * 0.95, tint.g * 0.95, tint.b * 0.95, 1]); } }
+  for (const ch of byChunk.values()) { const nb = ch.b.length / 2, ns = ch.s.length / 2, mb = new Float32Array(nb * 16), cb = new Float32Array(nb * 4);
+    for (let i = 0; i < nb; i++) { mb.set(ch.b[i * 2], i * 16); cb.set(ch.b[i * 2 + 1], i * 4); }
+    const lods = bladeLODGeo.map((g, l) => { const m = toMesh('grass', g); m.material = grassMat; m.receiveShadows = true; m.isPickable = false;
+      m.thinInstanceSetBuffer('matrix', mb, 16, true); m.thinInstanceSetBuffer('color', cb, 4, true); m.thinInstanceRefreshBoundingInfo(false); m.setEnabled(l === GRASS_LOD.length - 1); return m; });
+    let seeds = null; if (ns) { const ms = new Float32Array(ns * 16), cs = new Float32Array(ns * 4); for (let i = 0; i < ns; i++) { ms.set(ch.s[i * 2], i * 16); cs.set(ch.s[i * 2 + 1], i * 4); }
+      seeds = toMesh('grassSeed', seedGeo); seeds.material = grassMat; seeds.receiveShadows = true; seeds.isPickable = false; seeds.thinInstanceSetBuffer('matrix', ms, 16, true); seeds.thinInstanceSetBuffer('color', cs, 4, true); seeds.thinInstanceRefreshBoundingInfo(false); }
+    grassChunks.push({ cx: ch.cx, cz: ch.cz, n: nb, ns, lods, seeds, lod: GRASS_LOD.length - 1 }); }
+  grassTotal = n; o.rotation.order = 'XYZ'; /* the shared helper goes back to its usual order */ }
+function updateGrassLOD(x, z) { for (const c of grassChunks) { const dx = Math.max(0, Math.abs(x - c.cx) - GCH / 2), dz = Math.max(0, Math.abs(z - c.cz) - GCH / 2), d = Math.hypot(dx, dz);
+  const l = GRASS_LOD.findIndex(([, max]) => d < max); if (l !== c.lod) { c.lods[c.lod].setEnabled(false); c.lods[l].setEnabled(true); c.lod = l; } } }
+function setGrassDensity(k) { for (const c of grassChunks) { const n = Math.max(1, Math.round(c.n * k)); c.lods.forEach(m => { m.thinInstanceCount = n; }); if (c.seeds) c.seeds.thinInstanceCount = Math.max(1, Math.round(c.ns * k)); } }
 
 // ---------- three.js Group -> Babylon: bake world matrices, merge by kind (lit vertex-colour / unlit / textured) ----------
 function bakeGroup(group, name) {
@@ -477,8 +514,10 @@ function showStall(tier, announce) { if (tier === shownTier) return;
   if (announce) { ui.toast(`Your ${S.STALL[tier - 1]?.name.toLowerCase() || 'cart'} became a ${S.STALL[tier].name.toLowerCase()}! Truffles sell for +${Math.round((S.STALL[tier].mult - 1) * 100)}%`); sfx.cleared(); } }
 
 // ---------- game state, save (own key, so the three.js and Babylon versions don't clobber each other) ----------
-const SAVE_KEY = 'truffle-wood-bjs-v1';
-if (location.search.includes('reset')) { localStorage.removeItem(SAVE_KEY); history.replaceState(null, '', location.pathname); }
+// 3 named slots (saves.js, DESIGN §26). The running game is slot SLOT; nothing is written until that slot exists (New game / Load / ?play).
+migrate(localStorage);
+const SLOT = activeSlot(localStorage), SAVE_KEY = slotKey(SLOT);
+if (location.search.includes('reset')) { localStorage.removeItem(SAVE_KEY); history.replaceState(null, '', location.pathname); } // wipes the active slot
 // DEV: ?preset=mid writes a mid-game save (to test pigs without replaying) and reloads without the param.
 // 200 coins: enough to hire both test pigs (40 + 120 coins) right away. Basket level 3, full. Implies ?pigs (the test pigs).
 if (params.get('preset') === 'mid') {
@@ -488,12 +527,16 @@ if (params.get('preset') === 'mid') {
   const near = t => Math.min(...trees3.map(k => Math.hypot(t.x - spots[k][0], t.z - spots[k][1])));
   const chosen = [...T].sort((a, b) => (trees3.includes(b.tree) - trees3.includes(a.tree)) || near(a) - near(b)).slice(0, 120);
   g.picked = chosen.map(t => t.n); g.treeHarvest = spots.map((_, k) => chosen.filter(t => t.tree === k).length); g.pigs = [];
-  localStorage.setItem(SAVE_KEY, JSON.stringify(g)); location.replace(location.pathname + '?pigs'); await new Promise(() => {});
+  newSave(g, readSlot(localStorage, SLOT)?.meta?.name || `Player ${SLOT}`); writeSlot(localStorage, SLOT, g); location.replace(location.pathname + '?pigs&play'); await new Promise(() => {});
 }
 const G = Object.assign(S.createGame(), JSON.parse(localStorage.getItem(SAVE_KEY) || '{}'));
 G.levels = Object.assign(S.createGame().levels, G.levels);
-const save = () => localStorage.setItem(SAVE_KEY, JSON.stringify(G));
-setInterval(save, 10000); addEventListener('beforeunload', save);
+let slotLive = hasSlot(localStorage, SLOT);
+if (!slotLive && params.has('play')) { slotLive = true; newSave(G, `Player ${SLOT}`); } // dev: ?play starts straight into a fresh slot
+G.meta ||= { name: `Player ${SLOT}`, playTime: 0, lastPlayed: Date.now() };
+const save = () => { if (!slotLive) return; G.meta.lastPlayed = Date.now(); writeSlot(localStorage, SLOT, G); };
+setInterval(save, 10000); addEventListener('beforeunload', save); addEventListener('pagehide', save); // autosave every 10 s and when leaving
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') save(); });
 G.picked ||= [];
 for (const n of G.picked) if (T[n]) T[n].alive = false;
 T.forEach(t => { t.kind = S.rollKind(G); drawTruffle(t); if (!t.alive) drawHole(t, true); });
@@ -505,9 +548,9 @@ const $ = ui.$;
 // ---------- controls: pointer lock look, WASD, click to pick, E sell, B shop, F truffle sense ----------
 const player = new THREE.Vector3(0, 0, 8); let yaw = 0, pitch = 0.05; const keys = {}; let mouseDown = false, pickCD = 0, sniffAt = -99, sniffCD = 0; const vy = { y: 0, v: 0 }; let fovNow = 60;
 const doSniff = () => { sniffAt = time; };
-addEventListener('keydown', e => { keys[e.code] = true;
+addEventListener('keydown', e => { if (menu.isOpen()) return; keys[e.code] = true;
   if (e.code === 'KeyB') ui.openShop(!ui.shopOpen());
-  if (e.code === 'Escape') { if (ui.shopOpen()) ui.openShop(false); else gfxMenu(!gfxOpen()); }
+  if (e.code === 'Escape') { if (ui.shopOpen()) ui.openShop(false); else if (gfxOpen()) gfxMenu(false); }
   if (e.code === 'KeyO') gfxMenu(!gfxOpen());
   if (e.code === 'KeyP') setGfx({ fps: !gfx.fps });
   if (e.code === 'KeyF') { if (!S.stat(G, 'vision')) ui.toast('Buy "Truffle sense" in the shop (B) to sniff out truffles');
@@ -521,10 +564,40 @@ const GRAV = 16; let airHops = 0, onGround = true;
 function jump() { const v = Math.sqrt(2 * GRAV * S.stat(G, 'jump'));
   if (onGround) { vy.v = v; airHops = 0; return; }
   if (S.stat(G, 'doubleJump') && airHops < 1) { airHops++; vy.v = v * 0.85; dustPuff(player.x, vy.y + 0.05, player.z); if (audioStarted()) sfx.hop(); } }
-canvas.addEventListener('mousedown', e => { audio(); startMusic(); if (document.pointerLockElement !== canvas) { canvas.requestPointerLock(); return; } if (e.button === 0) { mouseDown = true; pressAim(); } });
+canvas.addEventListener('mousedown', e => { if (menu.isOpen() || menu.pauseOpen()) return; audio(); startMusic(); if (document.pointerLockElement !== canvas) { canvas.requestPointerLock(); return; } if (e.button === 0) { mouseDown = true; pressAim(); } });
 addEventListener('mouseup', () => { mouseDown = false; });
 $('start').addEventListener('click', () => { audio(); startMusic(); canvas.requestPointerLock(); });
-document.addEventListener('pointerlockchange', () => { $('start').style.display = document.pointerLockElement ? 'none' : (ui.shopOpen() || gfxOpen() ? 'none' : 'flex'); });
+$('start').style.display = 'none'; // the old click-to-play overlay: replaced by the main menu and the pause panel
+document.addEventListener('pointerlockchange', () => { if (document.pointerLockElement) { menu.hidePause(); return; } // Esc while playing -> pause
+  if (!menu.isOpen() && !ui.shopOpen() && !gfxOpen()) { menu.showPause(); save(); } });
+// ---------- main menu, slots, pause (menu.js + saves.js, DESIGN §26)
+const reloadTo = play => { if (play) sessionStorage.setItem('tw-play', '1'); location.replace(location.pathname + (params.has('pigs') ? '?pigs' : '')); };
+const lockOrPause = () => { audio(); startMusic(); const r = canvas.requestPointerLock(); r?.catch?.(() => menu.showPause('Truffle Wood', 'Click to play')); };
+const download = (name, text) => { const a = document.createElement('a'), url = URL.createObjectURL(new Blob([text], { type: 'application/json' })); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000); };
+const menu = createMenu({
+  slots: () => Array.from({ length: SAVE_SLOTS }, (_, i) => ({ n: i + 1, s: i + 1 === SLOT && slotLive ? summary(G) : summary(readSlot(localStorage, i + 1)) })),
+  current: () => (slotLive ? SLOT : null),
+  onContinue: () => { menu.hide(); lockOrPause(); },
+  onNew: (n, name) => { save(); slotLive = false; writeSlot(localStorage, n, newSave(S.createGame(), name)); reloadTo(true); },
+  onLoad: n => { if (n === SLOT && slotLive) { menu.hide(); lockOrPause(); return; } save(); slotLive = false; localStorage.setItem(LAST, String(n)); reloadTo(true); },
+  onSettings: () => gfxMenu(true),
+  onExport: n => { if (n === SLOT) save(); const g = readSlot(localStorage, n); if (g) download(exportName(n, g), exportText(g)); },
+  onImport: async (n, file) => { const r = parseImport(await file.text()); if (r.error) return r.error;
+    if (n === SLOT && slotLive) { slotLive = false; localStorage.setItem(slotKey(n), JSON.stringify(r.save)); reloadTo(false); return null; }
+    localStorage.setItem(slotKey(n), JSON.stringify(r.save)); return null; },
+  onDelete: n => { if (n === SLOT && slotLive) { slotLive = false; deleteSlot(localStorage, n); reloadTo(false); return; } deleteSlot(localStorage, n); },
+  onResume: () => { menu.hidePause(); lockOrPause(); },
+  onQuit: () => { save(); menu.show('main'); menu.hidePause(); document.exitPointerLock(); },
+});
+$('gfx').style.zIndex = 9; // settings open over the menu and the pause panel
+{ const auto = sessionStorage.getItem('tw-play'); sessionStorage.removeItem('tw-play');
+  if (auto || params.has('play')) menu.showPause('Truffle Wood', `${G.meta.name} · click to play`); else menu.show('main'); }
+// menu fly-over: a slow orbit through the wood, on a circle that keeps clear of the trunks (picked once from a few candidates)
+const flyPath = (() => { let best = null, bestD = -1;
+  for (const [cx, cz] of [[0, -8], [0, -4], [2, 0], [-4, -10], [4, -12]]) for (let r = 6; r <= 16; r += 1) { let md = 1e9;
+    for (let k = 0; k < 48; k++) { const a = k / 48 * 6.28, x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r; for (const tr of trees) md = Math.min(md, Math.hypot(tr.position.x - x, tr.position.z - z) - tr.s * tr.trunkR); }
+    if (md > bestD) { bestD = md; best = { cx, cz, r }; } }
+  return best; })();
 addEventListener('mousemove', e => { if (document.pointerLockElement !== canvas) return; yaw -= e.movementX * 0.0024; pitch = Math.max(-1.35, Math.min(1.35, pitch - e.movementY * 0.0024)); });
 
 // aim: the truffle closest to the view ray, within reach
@@ -687,7 +760,7 @@ let autoLevel = 2, autoLocked = false, autoGood = 0, autoWarm = 6, autoLast = 0;
 const bushLeaves = bushVariants.map(v => v.leaves);
 function applyGfx() {
   engine.setHardwareScalingLevel(1 / (DPR * gfx.scale)); groundDetail = gfx.detail ?? 1;
-  grass.thinInstanceCount = Math.max(1, Math.round(grassTotal * gfx.grass));
+  setGrassDensity(gfx.grass);
   leafCount = gfx.leaves === 'low' ? Math.round((NL + NF) / 2) : NL + NF; leafMesh.thinInstanceCount = leafCount;
   // shadows: off / low (1 cascade, bushes don't cast) / high (3 cascades)
   sun.shadowEnabled = gfx.shadows !== 'off';
@@ -728,7 +801,8 @@ function autoTick(f, span) {
   else if (autoGood < 0) autoGood = 0;
 }
 const gfxOpen = () => $('gfx').style.display === 'block';
-function gfxMenu(on) { $('gfx').style.display = on ? 'block' : 'none'; if (on) { if (ui.shopOpen()) ui.openShop(false); renderGfx(); document.exitPointerLock(); $('start').style.display = 'none'; } else if (!document.pointerLockElement) { const r = canvas.requestPointerLock(); r?.catch?.(() => { $('start').style.display = 'flex'; }); } }
+function gfxMenu(on) { $('gfx').style.display = on ? 'block' : 'none'; if (on) { if (ui.shopOpen()) ui.openShop(false); renderGfx(); document.exitPointerLock(); }
+  else if (!document.pointerLockElement && !menu.isOpen() && !menu.pauseOpen()) { const r = canvas.requestPointerLock(); r?.catch?.(() => menu.showPause()); } } // closing settings goes back to the menu / pause it came from
 $('gear').addEventListener('click', e => { e.stopPropagation(); gfxMenu(!gfxOpen()); });
 function renderGfx() {
   const p = $('gfx').querySelector('.presets');
@@ -864,7 +938,13 @@ const chestCols = chestColliders();
 for (const t of T) for (const c of chestCols) { const dx = t.x - c.x, dz = t.z - c.z, d = Math.hypot(dx, dz) || 1e-3; // no truffle inside a rock or log
   if (d < c.r + 0.15) { t.x = c.x + dx / d * (c.r + 0.2); t.z = c.z + dz / d * (c.r + 0.2); if (t.alive) liftTruffle(t); } }
 const bakeGeos = (name, geos) => { const g = new THREE.Group(); for (const geo of geos) g.add(new THREE.Mesh(geo, lam(0xffffff))); return bakeGroup(g, name); };
-for (const c of CHESTS) { for (const r of chestRocks(c)) bakeGeos('rock', rockGeos(r.r, r.top, r.seed)).forEach(m => { m.position.set(r.x, 0, r.z); m.freezeWorldMatrix(); });
+const rockMat = pbr('rockM', { rough: 0.9, wrap: WRAP * 0.5 }), rockInk = new B.StandardMaterial('rockInkM', scene); // boulders: world lighting + shadows, plus an ink outline
+Object.assign(rockInk, { disableLighting: true, diffuseColor: B.Color3.Black(), emissiveColor: lin(0x1a0f10), cullBackFaces: false });
+function rockMesh(r) { const g = rockGeos(r.r, r.top, r.seed), m = toMesh('rock', g); m.material = rockMat; m.receiveShadows = true; csm.addShadowCaster(m);
+  const ink = g.clone(), p = ink.attributes.position, n = ink.attributes.normal, d = 0.018 + r.r * 0.006; for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) + n.getX(i) * d, p.getY(i) + n.getY(i) * d, p.getZ(i) + n.getZ(i) * d);
+  const h = toMesh('rockInk', ink); h.material = rockInk; h.parent = m; h.isPickable = false;
+  m.position.set(r.x, 0, r.z); m.rotation.y = r.seed * 1.7; m.freezeWorldMatrix(); h.freezeWorldMatrix(); return m; }
+for (const c of CHESTS) { for (const r of chestRocks(c)) rockMesh(r);
   const lg = chestLog(c); if (lg) bakeGeos('log', logGeos(lg.len, lg.r)).forEach(m => { m.position.set(lg.x, lg.r * 0.9, lg.z); m.rotation.y = lg.ry; m.freezeWorldMatrix(); }); }
 const glowTex = (() => { const t = new B.DynamicTexture('chestGlowTex', 64, scene, false), x = t.getContext(), g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
   g.addColorStop(0, 'rgba(255,225,130,0.8)'); g.addColorStop(0.35, 'rgba(255,185,60,0.35)'); g.addColorStop(1, 'rgba(255,160,40,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); t.update(); t.hasAlpha = true; return t; })();
@@ -1193,7 +1273,7 @@ function frame() {
   for (const tr of trees) { const dx = player.x - tr.position.x, dz = player.z - tr.position.z, d = Math.hypot(dx, dz), rr = tr.s * tr.trunkR + 0.3;
     if (d < rr && d > 0) { player.x = tr.position.x + dx / d * rr; player.z = tr.position.z + dz / d * rr; } }
   pushOut(chestCols, player, vy.y); const floor = floorAt(chestCols, player.x, player.z, vy.y); // rocks, log, chests: stand on tops, blocked by sides
-  vy.y = Math.max(floor, vy.y + vy.v * dt - 0.5 * GRAV * dt * dt); vy.v -= GRAV * dt; // exact parabola: jump heights match the shop's metres at any frame rate if (vy.y === floor && vy.v < 0) { if (vy.v < -3 && audioStarted()) step(floor ? 'leaves' : 'grass'); vy.v = 0; }
+  vy.y = Math.max(floor, vy.y + vy.v * dt - 0.5 * GRAV * dt * dt); vy.v -= GRAV * dt; /* exact parabola: jump heights match the shop's metres at any frame rate */ if (vy.y === floor && vy.v < 0) { if (vy.v < -3 && audioStarted()) step(floor ? 'leaves' : 'grass'); vy.v = 0; }
   onGround = vy.y <= floor + 1e-4;
   for (const q of posts) if (!q.cart) { const dx = player.x - q.x, dz = player.z - q.z, d = Math.hypot(dx, dz); if (d < 1.1 && d > 0) { player.x = q.x + dx / d * 1.1; player.z = q.z + dz / d * 1.1; } }
   if (player.distanceTo(cartCollide) < 1.6) player.add(tmp.copy(player).sub(cartCollide).setY(0).setLength(1.6 - player.distanceTo(cartCollide)));
@@ -1201,6 +1281,10 @@ function frame() {
   camPos.set(player.x, 1.6 + vy.y + (speed && onGround ? Math.sin(t * (sprinting ? 12 : 9)) * (sprinting ? 0.04 : 0.03) : 0), player.z);
   ray.set(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
   cam.position.set(camPos.x, camPos.y, camPos.z); camTarget.set(camPos.x + ray.x, camPos.y + ray.y, camPos.z + ray.z); cam.setTarget(camTarget);
+  if (menu.isOpen() && flyPath) { const a = t * 0.035, f = flyPath; cam.position.set(f.cx + Math.cos(a) * f.r, 2.4 + Math.sin(t * 0.11) * 0.4, f.cz + Math.sin(a) * f.r); // menu fly-over
+    camTarget.set(f.cx + Math.cos(a + 0.5) * f.r * 0.7, 1.6, f.cz + Math.sin(a + 0.5) * f.r * 0.7); cam.setTarget(camTarget); }
+  if (document.pointerLockElement === canvas) G.meta.playTime += dt; // play time: only while actually playing
+  updateGrassLOD(cam.position.x, cam.position.z);
   sunDisc.position.copyFrom(cam.position).addInPlace(SUN_DIR.scale(180));
   // picking
   stepLoose(dt);
@@ -1255,5 +1339,5 @@ api.bench = (n = 30) => { const gl = engine._gl, px = new Uint8Array(4); engine.
   for (let i = 0; i < 3; i++) frame(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
   const t0 = performance.now(); for (let i = 0; i < n; i++) frame(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
   const ms = (performance.now() - t0) / n; engine.runRenderLoop(frame); return +ms.toFixed(2); };
-api.B = B; api.music = () => music; api.pigs = pigs; api.hire = () => pigE(); api.crates = crates; api.posts = posts; api.newCrate = newCrate; api.chests = chestState; api.chestCols = chestCols; api.openChest = () => chestE(); api.onGround = () => onGround; api.jump = () => jump(); api.tapChest = s => tapChest(s); api.aimedChest = () => aimedChest; api.heldCrate = () => heldCrate; api.pet = () => petPig(); api.nearPig = () => nearPig; api.gfx = gfx; api.setGfx = setGfx; api.gfxMenu = gfxMenu; api.autoState = () => ({ autoLevel, autoLocked, autoLast });
+api.B = B; api.music = () => music; api.pigs = pigs; api.hire = () => pigE(); api.crates = crates; api.posts = posts; api.newCrate = newCrate; api.menu = menu; api.slot = () => ({ SLOT, slotLive }); api.playTime = () => G.meta.playTime; api.chests = chestState; api.chestCols = chestCols; api.openChest = () => chestE(); api.onGround = () => onGround; api.jump = () => jump(); api.tapChest = s => tapChest(s); api.aimedChest = () => aimedChest; api.heldCrate = () => heldCrate; api.pet = () => petPig(); api.nearPig = () => nearPig; api.gfx = gfx; api.setGfx = setGfx; api.gfxMenu = gfxMenu; api.autoState = () => ({ autoLevel, autoLocked, autoLast });
 window.__truffles = window.__babylon = api;

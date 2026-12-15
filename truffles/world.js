@@ -23,7 +23,7 @@ export const HILL = { centre: m([560, 500]), rx: 85, rz: 70, height: 22 };
 export const ZONES = [
   { id: 1, name: 'Truffle Wood', shape: poly([[560, 700], [760, 660], [880, 760], [900, 900], [720, 920], [560, 930], [520, 840]]), biome: 'beech-oak', open: true },
   { id: 2, name: 'Riverside', shape: poly([[120, 560], [260, 480], [330, 560], [390, 700], [330, 860], [240, 900], [190, 800], [140, 700]]), biome: 'riverside',
-    unlock: { kind: 'bridge', cost: 400, at: m([455, 790]) } },                    // broken bridge: pay to repair (permanent world change)
+    unlock: { kind: 'bridge', cost: 400, at: [-119, 87] } },                    // broken bridge: pay to repair (permanent world change)
   { id: 3, name: 'Bramble Hollow', shape: poly([[110, 140], [300, 100], [380, 220], [390, 380], [260, 440], [130, 440], [100, 320]]), biome: 'hollow',
     unlock: { kind: 'tbd' } },                                                       // owner: no single-use items; TBD
   { id: 4, name: 'Misty Pines', shape: poly([[600, 120], [820, 90], [900, 200], [910, 380], [790, 420], [650, 420], [610, 300]]), biome: 'pines',
