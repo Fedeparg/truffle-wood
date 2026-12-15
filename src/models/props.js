@@ -434,7 +434,7 @@ function windowAt(b, { ax, at, c, out, w = 1.2, y0 = 1.0, y1 = 2.0, T, shutters 
 
 export function makeCottage() {
   const g = new THREE.Group();
-  const W = 7, D = 6, H = 2.7, T = 0.28, FY = 0.16; // floor top at FY
+  const W = 8, D = 6, H = 2.7, T = 0.28, FY = 0.16; // floor top at FY
   const RIDGE = H + 1.9;
   const cream = 0xf3e3c6;
   const fz = D / 2 - T / 2, sx = W / 2 - T / 2; // wall centre-lines
@@ -508,39 +508,52 @@ export function makeCottage() {
     }
   };
 
-  // FRONT (+z): door + 2 windows
+  // FRONT (+z): split in two pieces either side of the doorway (so the doorway is walkable)
+  const colliders = [];
+  const doorTop = new THREE.Group(); // lintel + porch hood: hidden while inside
+  doorTop.name = 'doorTop';
+  g.add(doorTop);
+  const frontParts = {};
+  for (const [name, sgn] of [['frontL', -1], ['frontR', 1]]) {
+    const b = mk(name);
+    const a0 = sgn < 0 ? -W / 2 : doorW / 2, b0 = sgn < 0 ? -doorW / 2 : W / 2;
+    const holes = [{ c: sgn * 2.5, w: win.w, y0: win.y0, y1: win.y1 }];
+    wallRun(b, { ax: 'x', at: fz, a: a0, bb: b0, T, H, color: cream, holes });
+    timber(b, 'x', fz, 1, a0, b0, holes);
+    windowAt(b, { ax: 'x', at: fz, c: sgn * 2.5, out: 1, T, seed: sgn > 0 ? 2 : 0 });
+    b.add(box(0.14, doorH + 0.1, T + 0.14), P.wood, { x: sgn * (doorW / 2 + 0.07), y: doorH / 2 + 0.05, z: fz }); // door post
+    if (sgn > 0) { // lantern, ivy
+      b.add(box(0.14, 0.2, 0.14), WARM, { x: 1.0, y: 1.9, z: fz + 0.3 });
+      b.add(box(0.06, 0.06, 0.25), P.charcoal, { x: 1.0, y: 2.05, z: fz + 0.15 });
+      const rnd = rng(9);
+      for (let i = 0; i < 14; i++) b.add(sph(0.14 + rnd() * 0.08), i % 3 ? P.leaf : P.leafDark, { x: W / 2 - 0.15 + (rnd() - 0.5) * 0.25, y: 0.9 + i * 0.13 + rnd() * 0.2, z: fz + 0.16, s: [1, 1, 0.6], j: 0.02, seed: i });
+    }
+    frontParts[name] = b;
+    colliders.push({ name, nx: 0, nz: 1, min: [a0, D / 2 - T], max: [b0, D / 2] });
+  }
   {
-    const b = mk('front');
-    const holes = [{ c: 0, w: doorW, y0: 0, y1: doorH }, { c: -2.1, w: win.w, y0: win.y0, y1: win.y1 }, { c: 2.1, w: win.w, y0: win.y0, y1: win.y1 }];
-    wallRun(b, { ax: 'x', at: fz, a: -W / 2, bb: W / 2, T, H, color: cream, holes });
-    timber(b, 'x', fz, 1, -W / 2, W / 2, holes);
-    for (const c of [-2.1, 2.1]) windowAt(b, { ax: 'x', at: fz, c, out: 1, T, seed: c > 0 ? 2 : 0 });
-    // door frame, arch of beams, open door leaf swung inward, step, lantern, mat
-    for (const s of [-1, 1]) b.add(box(0.14, doorH + 0.1, T + 0.14), P.wood, { x: s * (doorW / 2 + 0.07), y: doorH / 2 + 0.05, z: fz });
+    const b = new Builder({ ink: 0.035 });
     b.add(box(doorW + 0.5, 0.18, T + 0.2), P.wood, { y: doorH + 0.1, z: fz });
+    b.add(box(doorW + 0.5, H - doorH - 0.1, T), cream, { y: (doorH + H) / 2 + 0.05, z: fz });
     b.add(box(doorW + 0.9, 0.12, 0.5), P.roofRed2, { y: doorH + 0.5, z: fz + 0.3, rx: 0.35 }); // little porch hood
     for (const s of [-1, 1]) b.add(box(0.1, 0.5, 0.1), P.wood, { x: s * (doorW / 2 + 0.4), y: doorH + 0.2, z: fz + 0.15, rx: -0.5 });
-    b.add(box(doorW + 0.8, 0.14, 0.8), P.stone, { y: 0.07, z: D / 2 + 0.4 }); // step
-    b.add(box(0.85, 0.03, 0.55), P.scarfA, { y: 0.16, z: D / 2 + 0.55 }); // welcome mat
-    b.add(box(0.85, 0.032, 0.08), P.scarfB, { y: 0.16, z: D / 2 + 0.55 });
+    doorTop.add(b.build());
+    const s = new Builder({ ink: 0.035 });
+    s.add(box(doorW + 0.8, 0.14, 0.8), P.stone, { y: 0.07, z: D / 2 + 0.4 }); // step
+    s.add(box(0.85, 0.03, 0.55), P.scarfA, { y: 0.16, z: D / 2 + 0.55 }); // welcome mat
+    s.add(box(0.85, 0.032, 0.08), P.scarfB, { y: 0.16, z: D / 2 + 0.55 });
+    g.add(s.build());
     const leaf = new Builder({ ink: 0.035 });
     leaf.add(box(doorW - 0.05, doorH - 0.05, 0.1), P.woodLight, { x: (doorW - 0.05) / 2, y: (doorH - 0.05) / 2 });
-    for (let i = 0; i < 4; i++) leaf.add(box(doorW - 0.4, 0.03, 0.12), P.wood, { x: (doorW - 0.05) / 2, y: 0.4 + i * 0.5 }); // planks lines
+    for (let i = 0; i < 4; i++) leaf.add(box(doorW - 0.4, 0.03, 0.12), P.wood, { x: (doorW - 0.05) / 2, y: 0.4 + i * 0.5 });
     leaf.add(sph(0.045), P.mustard, { x: doorW - 0.2, y: 1.05, z: 0.08 });
     leaf.add(box(0.5, 0.38, 0.12), GLASS, { x: (doorW - 0.05) / 2, y: 1.6, z: 0.0 });
     const door = leaf.build();
-    door.position.set(-doorW / 2, 0, fz);
+    door.position.set(-doorW / 2, 0, fz - 0.05);
     door.rotation.y = 1.25; // swung open into the room
-    door.position.z = fz - 0.05;
-    walls.front.add(door);
-    // lantern by the door
-    b.add(box(0.14, 0.2, 0.14), WARM, { x: 1.0, y: 1.9, z: fz + 0.3 });
-    b.add(box(0.06, 0.06, 0.25), P.charcoal, { x: 1.0, y: 2.05, z: fz + 0.15 });
-    // ivy climbing the right corner
-    const rnd = rng(9);
-    for (let i = 0; i < 14; i++) b.add(sph(0.14 + rnd() * 0.08), i % 3 ? P.leaf : P.leafDark, { x: W / 2 - 0.15 + (rnd() - 0.5) * 0.25, y: 0.9 + i * 0.13 + rnd() * 0.2, z: fz + 0.16, s: [1, 1, 0.6], j: 0.02, seed: i });
-    walls.front.add(b.build());
+    walls.frontL.add(door);
   }
+  for (const k of ['frontL', 'frontR']) walls[k].add(frontParts[k].build());
   // BACK (-z): window; fireplace stack is separate
   {
     const b = mk('back');
@@ -549,6 +562,7 @@ export function makeCottage() {
     timber(b, 'x', -fz, -1, -W / 2, W / 2, holes);
     windowAt(b, { ax: 'x', at: -fz, c: 1.4, out: -1, T, shutters: true, flowers: false });
     walls.back.add(b.build());
+    colliders.push({ name: 'back', nx: 0, nz: -1, min: [-W / 2, -D / 2], max: [W / 2, -D / 2 + T] });
   }
   // LEFT (-x) and RIGHT (+x)
   for (const [name, s] of [['left', -1], ['right', 1]]) {
@@ -558,6 +572,7 @@ export function makeCottage() {
     timber(b, 'z', s * sx, s, -D / 2, D / 2, holes);
     windowAt(b, { ax: 'z', at: s * sx, c: holes[0].c, out: s, T, seed: 1 });
     walls[name].add(b.build());
+    colliders.push({ name, nx: s, nz: 0, min: s < 0 ? [-W / 2, -D / 2] : [W / 2 - T, -D / 2], max: s < 0 ? [-W / 2 + T, D / 2] : [W / 2, D / 2] });
   }
 
   // ---- fireplace + chimney stack (stone), glowing fire
@@ -590,6 +605,19 @@ export function makeCottage() {
   chair.position.set(-0.55, FY, -0.7);
   chair.rotation.y = PI + 0.5;
   g.add(chair);
+  { // gag: a cat asleep on the armchair, half-knitted scarf draped from its arm
+    const cb = new Builder();
+    cb.add(sph(0.26), P.cat, { y: 0.76, z: 0.0, s: [1.2, 0.6, 1.5], j: 0.01 });
+    cb.add(sph(0.14), P.cat, { y: 0.78, z: 0.3, s: [1.1, 0.9, 1] });
+    for (const s of [-1, 1]) cb.add(new THREE.ConeGeometry(0.045, 0.1, 4), P.catDark, { x: 0.08 * s, y: 0.92, z: 0.3 });
+    cb.add(new THREE.TorusGeometry(0.2, 0.04, 10, 24, PI * 1.2), P.catDark, { y: 0.7, z: -0.2, rx: PI / 2, rz: 2.2 });
+    for (let i = 0; i < 4; i++) cb.add(box(0.5, 0.02, 0.05), P.catDark, { y: 0.9 - Math.abs(i - 1.5) * 0.02, z: -0.12 + i * 0.1 });
+    const colsS = [P.scarfA, P.scarfB, P.scarfC];
+    for (let i = 0; i < 9; i++) cb.add(box(0.2, 0.12, 0.05), colsS[i % 3], { x: 0.6, y: 0.9 - i * 0.1 + (i > 6 ? 0.0 : 0), z: 0.35 + 0.02 * i, j: 0.004 });
+    cb.add(box(0.22, 0.05, 0.4), P.scarfA, { x: 0.6, y: 0.05, z: 0.9 });
+    cb.add(new THREE.CylinderGeometry(0.01, 0.01, 0.4, 8), P.woodLight, { x: 0.5, y: 0.9, z: 0.1, rz: 0.5 });
+    chair.add(cb.build());
+  }
   const basket = makeWoolBasket();
   basket.position.set(0.4, FY, -1.5);
   g.add(basket);
@@ -668,15 +696,15 @@ export function makeCottage() {
   const run = D / 2 + 0.5, rise = (RIDGE - H) / (D / 2) * run;
   const L = Math.hypot(run, rise), ang = Math.atan2(rise, run);
   const dirY = -Math.sin(ang), dirZ = Math.cos(ang);
-  const rowsN = 9, per = 14, length = W + 1.0;
+  const rowsN = 5, per = 8, length = W + 1.0;
   for (const s of [-1, 1]) {
     rb.add(box(length, 0.14, L), P.woodDark, { y: RIDGE - rise / 2 - 0.02, z: s * run / 2, rx: s * ang });
     for (let r = 0; r < rowsN; r++) {
-      const t = (r + 0.35) * (L / rowsN) + 0.05;
+      const t = (r + 0.5) * (L / rowsN);
       for (let i = 0; i < per; i++) {
         const x = -length / 2 + (i + 0.5 + (r % 2) * 0.5) * (length / per);
         if (x > length / 2 - 0.1 || x < -length / 2 + 0.1) continue;
-        rb.add(tileGeo(), (i + r) % 2 ? P.roofRed : P.roofRed2, { x, y: RIDGE + dirY * t + Math.cos(ang) * 0.07, z: s * (dirZ * t + Math.sin(ang) * 0.07), rz: PI / 2, rx: s * ang, s: [1, 1, 1.6] });
+        rb.add(tileGeo(), (i + r) % 2 ? P.roofRed : P.roofRed2, { x, y: RIDGE + dirY * t + Math.cos(ang) * 0.07, z: s * (dirZ * t + Math.sin(ang) * 0.07), rz: PI / 2, rx: s * ang, s: [1, 1.7, 2.5] });
       }
     }
     for (const e of [-1, 1]) rb.add(box(0.12, 0.2, L + 0.12), P.wood, { x: e * (length / 2 + 0.02), y: RIDGE - rise / 2 + 0.03, z: s * run / 2, rx: s * ang }); // barge boards
@@ -732,12 +760,15 @@ export function makeCottage() {
   // ---- API for the game
   function setInside(inside) {
     roof.visible = !inside;
-    walls.front.scale.y = inside ? 0.16 : 1;
+    doorTop.visible = !inside;
+    walls.frontL.scale.y = walls.frontR.scale.y = inside ? 0.16 : 1;
   }
+  for (const c of colliders) c.obj = walls[c.name];
+  const inside = (pt) => Math.abs(pt.x) < W / 2 - T && Math.abs(pt.z) < D / 2 - T;
   function cutaway(name, on) { walls[name].scale.y = on ? 0.16 : 1; }
   g.userData = {
     roof, walls, garden, fireLight, spinningWheel: wheel, chair, basket, yarnBalls,
-    setInside, cutaway,
+    setInside, cutaway, colliders, inside,
     wheelSpot: new THREE.Vector3(-1.75, FY, 0.55),
     doorway: new THREE.Vector3(0, 0, D / 2),
     doorOutside: new THREE.Vector3(0, 0, D / 2 + 1.2),
@@ -832,10 +863,6 @@ export function makeMobilityScooter() {
   b.add(box(0.5, 0.07, 0.025), P.scarfB, { x: 0.47, y: 1.95, z: -0.52 });
   b.add(sph(0.035), P.mustard, { x: 0.22, y: 2.06, z: -0.52 });
   // front wicker basket with wool
-  b.add(cyl(0.22, 0.17, 0.2, 20), P.woodLight, { y: 0.72, z: 0.74 });
-  b.add(new THREE.TorusGeometry(0.22, 0.025, 8, 24), P.woodDark, { y: 0.82, z: 0.74, rx: PI / 2 });
-  b.add(ico(0.13, 2), P.wool, { y: 0.86, z: 0.74, j: 0.012 });
-  b.add(ico(0.09, 2), P.scarfA, { x: 0.1, y: 0.9, z: 0.8, j: 0.01 });
   inner.add(b.build());
   const wheels = [];
   const wheel = (x, z, r) => {
@@ -850,21 +877,17 @@ export function makeMobilityScooter() {
     wheels.push(w);
   };
   for (const s of [-1, 1]) { wheel(0.32 * s, 0.62, 0.16); wheel(0.34 * s, -0.5, 0.2); }
-  // trailer
+  // trailer: one block continuing the scooter's width and colour, with a single wool pile on top
   const trailer = new THREE.Group();
   const tb = new Builder();
-  tb.add(cyl(0.02, 0.02, 0.7, 8), P.stoneDark, { y: 0.28, z: 0.25, rx: PI / 2 });
-  tb.add(box(0.74, 0.07, 0.8), P.wood, { y: 0.28, z: -0.55 });
-  tb.add(box(0.74, 0.36, 0.06), P.woodLight, { y: 0.5, z: -0.95 });
-  tb.add(box(0.74, 0.36, 0.06), P.woodLight, { y: 0.5, z: -0.15 });
-  for (const s of [-1, 1]) tb.add(box(0.06, 0.36, 0.86), P.woodLight, { x: 0.37 * s, y: 0.5, z: -0.55 });
-  for (const [x, z, c, r] of [[-0.15, -0.4, P.scarfA, 0.2], [0.14, -0.62, P.scarfC, 0.2], [-0.12, -0.8, P.wool, 0.22], [0.15, -0.35, P.scarfB, 0.17], [0, -0.58, P.wool, 0.22], [-0.2, -0.6, P.dressRose, 0.16]]) tb.add(ico(r, 2), c, { x, y: 0.62 + (x > 0 ? 0.04 : 0), z, j: 0.02, seed: Math.round(z * 10) });
-  for (const s of [-1, 1]) {
-    tb.add(new THREE.TorusGeometry(0.14, 0.05, 12, 24), P.charcoal, { x: 0.43 * s, y: 0.16, z: -0.55, ry: PI / 2 });
-    tb.add(cyl(0.09, 0.09, 0.07, 14), P.stone, { x: 0.43 * s, y: 0.16, z: -0.55, rz: PI / 2 });
-  }
+  tb.add(box(0.62, 0.36, 0.95), C2, { y: 0.42, z: -0.55 });
+  tb.add(box(0.66, 0.08, 0.99), P.woodLight, { y: 0.62, z: -0.55 });
+  tb.add(ico(0.3, 2), P.wool, { y: 0.8, z: -0.55, s: [1, 0.8, 1.5], j: 0.02 });
+  tb.add(ico(0.15, 2), P.scarfA, { x: 0.12, y: 0.95, z: -0.4, j: 0.01 });
+  tb.add(ico(0.15, 2), P.scarfC, { x: -0.12, y: 0.95, z: -0.75, j: 0.01 });
+  for (const s of [-1, 1]) tb.add(new THREE.TorusGeometry(0.14, 0.05, 12, 24), P.charcoal, { x: 0.33 * s, y: 0.16, z: -0.55, ry: PI / 2 });
   trailer.add(tb.build());
-  trailer.position.z = -0.95;
+  trailer.position.z = -0.7;
   inner.add(trailer);
   inner.scale.setScalar(1.25);
   g.add(blobShadow(1.2));
