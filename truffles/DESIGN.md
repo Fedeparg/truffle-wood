@@ -228,3 +228,4 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
   - Flow: dig → the truffle lands loose → a separate click picks it up. Scoop picks up the nearby ones too.
   - Pigs also fetch unowned loose truffles within their radius.
 - (owner) **Handling speed** is a separate pig upgrade from walking speed: Nimble snout for diggers (grab and place) and Quick loader for haulers (crate load/unload), ×1 → ×2.2. There is a pig animation showcase page with a speed slider.
+- Built: shared `pig-anims.js` (used by the game and the showcase `pig-anim.html`). Base handling times: grab 0.28 s, place 0.4 s, wiggle 0.22 s, lift 0.75 s, unload 0.75 s, each ÷ handling. The hauler now lifts the crate onto its back and tips it off beside the cart.

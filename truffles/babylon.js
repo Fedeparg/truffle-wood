@@ -9,6 +9,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { makeTruffleGeometry } from './truffle.js';
 import * as S from './sim.js';
 import { audio, audioStarted, step, sfx, sfxOut, setVolumes } from './sound.js';
+import { toMeshIn, makePanniers, pannierSlot, diggerPose, haulerPose, crateSlot, crateParts, handleT, launch, stepBody } from './pig-anims.js';
 // music.js (being written by another agent): picked up automatically once the file exists; until then, no music
 const musicMod = Object.values(import.meta.glob('./music.js'))[0];
 let music = null, musicStarting = false;
@@ -38,19 +39,7 @@ const GLOW = params.has('noglow') ? 0 : 1; // ?noglow: only Babylon's physical s
 // three.js colours are linear after hex decode; Babylon PBR works in linear too
 const lin = (h) => { const c = new THREE.Color(h); return new B.Color3(c.r, c.g, c.b); };
 // THREE.BufferGeometry -> Babylon mesh
-function toMesh(name, g) {
-  const vd = new B.VertexData(), a = g.attributes;
-  vd.positions = Array.from(a.position.array);
-  if (a.normal) vd.normals = Array.from(a.normal.array);
-  if (a.uv) vd.uvs = Array.from(a.uv.array);
-  if (a.color) { const c = a.color.array, n = a.color.itemSize, out = new Float32Array(a.color.count * 4);
-    for (let i = 0; i < a.color.count; i++) { out[i * 4] = c[i * n]; out[i * 4 + 1] = c[i * n + 1]; out[i * 4 + 2] = c[i * n + 2]; out[i * 4 + 3] = n === 4 ? c[i * n + 3] : 1; }
-    vd.colors = out; }
-  const idx = g.index ? Array.from(g.index.array) : Array.from({ length: a.position.count }, (_, i) => i);
-  for (let i = 0; i < idx.length; i += 3) { const t = idx[i + 1]; idx[i + 1] = idx[i + 2]; idx[i + 2] = t; } // three CCW-front -> Babylon front in RH mode
-  vd.indices = idx;
-  const m = new B.Mesh(name, scene); vd.applyToMesh(m); return m;
-}
+const toMesh = (name, g) => toMeshIn(scene, name, g); // (shared with the pig showcase: pig-anims.js)
 // thin instances from a list of three Matrix4 (same memory layout as Babylon matrices)
 function setInstances(mesh, mats, dynamic = false) {
   const buf = new Float32Array(mats.length * 16); mats.forEach((m, i) => buf.set(m.elements, i * 16));
@@ -612,33 +601,18 @@ function finishDig(target) {
 // Saved in G.loose as {x, z, kind, v, s}. `owner` = a pig that dug it (that pig fetches it; you can still grab it first).
 G.loose ||= [];
 const loose = [];
-const _q = new B.Quaternion(), _ax = new B.Vector3();
 function looseMesh(d) { const m = tpl[d.v].clone('loose'); m.setEnabled(true); m.material = d.kind === 'white' ? tMatWhite : tMat; m.scaling.setAll(d.s);
   m.rotationQuaternion = B.Quaternion.FromEulerAngles(Math.random() * 6, Math.random() * 6, Math.random() * 6); return m; }
 function spawnLoose(t, dx, dz, owner = null) {
   const d = { x: t.x, z: t.z, kind: t.kind, v: t.v, s: t.s }; G.loose.push(d);
-  const l = { d, m: looseMesh(d), r: t.s * 0.45, owner, rest: false, restT: 0, vel: new B.Vector3(dx * (0.5 + Math.random() * 0.5), 2.6 + Math.random() * 0.6, dz * (0.5 + Math.random() * 0.5)),
-    w: new B.Vector3((Math.random() - 0.5) * 14, (Math.random() - 0.5) * 8, (Math.random() - 0.5) * 14) };
+  const l = { d, m: looseMesh(d), r: t.s * 0.45, owner }; launch(l, dx, dz);
   l.m.position.set(t.x, l.r, t.z); loose.push(l); return l; }
 function restoreLoose() { for (const d of G.loose) { const l = { d, m: looseMesh(d), r: d.s * 0.45, owner: null, rest: true, restT: 0, vel: new B.Vector3(), w: new B.Vector3() }; l.m.position.set(d.x, l.r, d.z); loose.push(l); } }
 function removeLoose(l) { const i = loose.indexOf(l); if (i >= 0) loose.splice(i, 1); const j = G.loose.indexOf(l.d); if (j >= 0) G.loose.splice(j, 1); l.gone = true; }
-function stepLoose(dt) {
-  for (const l of loose) { if (l.rest || l.held) continue; const p = l.m.position, v = l.vel;
-    for (let k = 0, n = dt > 0.02 ? 2 : 1, h = dt / n; k < n; k++) {
-      v.y -= 9.8 * h; p.addInPlace(v.scale(h));
-      for (const tr of trees) { const ox = p.x - tr.position.x, oz = p.z - tr.position.z, od = Math.hypot(ox, oz), rr = tr.s * tr.trunkR + l.r;
-        if (od < rr && od > 0) { const nx = ox / od, nz = oz / od, vn = v.x * nx + v.z * nz; p.x = tr.position.x + nx * rr; p.z = tr.position.z + nz * rr; if (vn < 0) { v.x -= 1.35 * vn * nx; v.z -= 1.35 * vn * nz; } } }
-      const ground = p.y <= l.r;
-      if (ground) { p.y = l.r;
-        if (v.y < -0.7) { v.y = -v.y * 0.35; v.x *= 0.75; v.z *= 0.75; l.w.scaleInPlace(0.6); if (audioStarted()) step('grass'); }
-        else { v.y = 0; const f = Math.max(0, 1 - 6 * h); v.x *= f; v.z *= f; l.w.scaleInPlace(f); } }
-      const hs = Math.hypot(v.x, v.z); // roll on the ground (axis perpendicular to motion), free spin in the air
-      let ang = 0;
-      if (ground && hs > 1e-3) { _ax.set(v.z / hs, 0, -v.x / hs); ang = hs / l.r * h; }
-      else if (!ground) { const wl = l.w.length(); if (wl > 1e-3) { _ax.copyFrom(l.w).scaleInPlace(1 / wl); ang = wl * h; } }
-      if (ang) { B.Quaternion.RotationAxisToRef(_ax, ang, _q); _q.multiplyToRef(l.m.rotationQuaternion, l.m.rotationQuaternion); }
-      if (ground && v.y === 0 && hs < 0.06) { if ((l.restT += h) > 0.15) { l.rest = true; l.d.x = p.x; l.d.z = p.z; save(); break; } } else l.restT = 0; } }
-}
+let trunks = null; // tree trunks as circles, for the loose-truffle integrator (pig-anims.js)
+function stepLoose(dt) { trunks ||= trees.map(tr => ({ x: tr.position.x, z: tr.position.z, r: tr.s * tr.trunkR }));
+  for (const l of loose) { if (l.rest || l.held) continue;
+    if (stepBody(l, dt, trunks, () => { if (audioStarted()) step('grass'); })) { l.d.x = l.m.position.x; l.d.z = l.m.position.z; save(); } } }
 function findLooseAim() { let best = null, bestAlong = 1e9;
   for (const l of loose) { if (l.held) continue; const q = l.m.position; tmp.set(q.x - camPos.x, q.y - camPos.y, q.z - camPos.z);
     const along = tmp.dot(ray); if (along <= 0 || along > REACH) continue; const perp = tmp.addScaledVector(ray, -along).length();
@@ -842,12 +816,7 @@ function postE() { const n = nearestPost(player.x, player.z, false); if (!n || n
   sfx.buy(); ui.toast("Buyer's post open! You can sell your truffles here now"); ui.hud(); save(); return true; }
 
 // ---- crate visuals: geometry baked once at the origin, cloned per crate; contents are a thin-instanced lump mesh
-const crateProto = (() => { const g = new THREE.Group(), wood = lam(0x8a5a32), dark = lam(0x5c3d24);
-  const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); g.add(m); };
-  add(new THREE.BoxGeometry(0.8, 0.05, 0.6), dark, 0, 0.03, 0);
-  for (const sz of [-1, 1]) for (const y of [0.1, 0.26]) add(new THREE.BoxGeometry(0.8, 0.1, 0.04), wood, 0, y, sz * 0.28);
-  for (const sx of [-1, 1]) for (const y of [0.1, 0.26]) add(new THREE.BoxGeometry(0.04, 0.1, 0.6), wood, sx * 0.38, y, 0);
-  for (const sx of [-1, 1]) for (const sz of [-1, 1]) add(new THREE.BoxGeometry(0.06, 0.34, 0.06), dark, sx * 0.38, 0.17, sz * 0.28);
+const crateProto = (() => { const g = new THREE.Group(); for (const [geo, c] of crateParts()) g.add(new THREE.Mesh(geo, lam(c))); // shape shared with the showcase
   const ms = bakeGroup(g, 'crate'); ms.forEach(m => { m.setEnabled(false); csm.removeShadowCaster(m); }); return ms; })();
 // lump slots (slot 0 = zero-size instance so an empty pile still renders, i.e. its shader compiles at load)
 function lumpSlots(place) { const b = new Float32Array((SLOTS + 1) * 16);
@@ -885,59 +854,10 @@ function floatCoins(v, at) { // "+N" rising over a world point (or under the coi
   el.style.left = (on ? p.x * sc : 80) + 'px'; el.style.top = (on ? p.y * sc : 70) + 'px'; document.body.appendChild(el);
   requestAnimationFrame(() => el.classList.add('go')); setTimeout(() => el.remove(), 1500); }
 
-// ---- digger's panniers (owner; redone after "un poco feuchas"). Refs: Spanish/Basque donkey panniers (serones, aguaderas; e.g. the Basque
-// "asto otarrea" on Google Arts & Culture): a pair hung low on the flanks from one strap over the back; Moroccan market baskets used as
-// panniers: round, tapered, chunky rim, two-tone bands; cozy-game baskets (Animal Crossing style): fat rounded weave, few big bands.
-// Built like the pig itself: one vertex-coloured mesh with the pig's toon material + an inflated back-face hull for the ink outline.
-const PANNIER = { x: 0.78, y: 0.9, z: -0.12 }; // pig root space (body ellipsoid radii 0.62 / 0.55 / 0.72 around y 0.676)
-const sRGBcol = (geo, hex) => { const g = geo.index ? geo.toNonIndexed() : geo; if (g.attributes.uv) g.deleteAttribute('uv'); const c = [((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255], a = new Float32Array(g.attributes.position.count * 3);
-  for (let i = 0; i < a.length; i += 3) a.set(c, i); g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; };
-const WICKER = 0xe0b06a, WICKER_D = 0x9a6430, WICKER_L = 0xf3cf8a, LEATHER = 0x7a4326, BRASS = 0xe0b040;
-const pannierGeo = (() => { const parts = [];
-  // solid lathe profile: outer wall (rounded belly, tapered bottom), a rolled lip, inner wall, inner floor -> a closed shell that outlines cleanly
-  const prof = [[0, -0.17], [0.09, -0.17], [0.135, -0.14], [0.17, -0.07], [0.188, 0.02], [0.19, 0.11], [0.2, 0.15], [0.198, 0.175], [0.178, 0.18], [0.168, 0.15], [0.165, 0.06], [0.145, -0.06], [0.11, -0.13], [0, -0.135]];
-  parts.push(sRGBcol(new THREE.LatheGeometry(prof.map(([r, y]) => new THREE.Vector2(r, y)), 20), WICKER));
-  const band = (y, r, tube, hex) => { const g = new THREE.TorusGeometry(r, tube, 6, 24); g.rotateX(Math.PI / 2); g.translate(0, y, 0); parts.push(sRGBcol(g, hex)); };
-  band(-0.11, 0.152, 0.016, WICKER_D); band(-0.055, 0.172, 0.014, WICKER_L); band(0.0, 0.185, 0.016, WICKER_D); band(0.055, 0.19, 0.014, WICKER_L); band(0.105, 0.191, 0.016, WICKER_D);
-  band(0.178, 0.19, 0.026, WICKER_D); // chunky rim
-  return mergeGeometries(parts); })();
-const strapGeo = (() => { const parts = [], z = PANNIER.z, sx = PANNIER.x - 0.16, y0 = PANNIER.y + 0.17; // rim to rim, hugging the back
-  const curve = new THREE.CatmullRomCurve3([[-sx, y0], [-0.5, 1.07], [-0.3, 1.2], [0, 1.262], [0.3, 1.2], [0.5, 1.07], [sx, y0]].map(([x, y]) => new THREE.Vector3(x, y, z)));
-  const tube = new THREE.TubeGeometry(curve, 32, 0.022, 6, false); tube.translate(0, 0, -z); tube.scale(1, 1, 2.4); tube.translate(0, 0, z); parts.push(sRGBcol(tube, LEATHER)); // flat-ish leather band
-  // brass buckle on the near side of the back, tilted to the strap's slope
-  const at = curve.getPoint(0.66), tg = curve.getTangent(0.66), ang = Math.atan2(tg.y, tg.x);
-  for (const [w, h, dx, dz] of [[0.012, 0.012, 0, 0.05], [0.012, 0.012, 0, -0.05], [0.09, 0.012, 0.04, 0], [0.09, 0.012, -0.04, 0]]) {
-    const g = new THREE.BoxGeometry(dz ? 0.09 : 0.014, 0.014, dz ? 0.014 : 0.1); g.translate(dz ? 0 : dx, 0.024, dz); g.rotateZ(ang); g.translate(at.x, at.y, at.z); parts.push(sRGBcol(g, BRASS)); }
-  for (const sgn of [-1, 1]) { const g = new THREE.CylinderGeometry(0.03, 0.03, 0.02, 10); g.rotateX(Math.PI / 2); g.rotateY(Math.PI / 2); g.translate(sgn * (sx + 0.02), y0 - 0.02, z); parts.push(sRGBcol(g, BRASS)); } // rivets where it meets the rims
-  return mergeGeometries(parts); })();
-function inflate(geo, d) { const g = geo.clone(), p = g.attributes.position, n = g.attributes.normal; for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) + n.getX(i) * d, p.getY(i) + n.getY(i) * d, p.getZ(i) + n.getZ(i) * d); return g; }
-let pannierMats = null;
-function toonPiece(name, geo, parent) { // lit mesh with the pig's toon material, plus its ink hull
-  if (!pannierMats) { const hull = new B.StandardMaterial('pannierHull', scene), ph = scene.getMaterialByName('pigHull');
-    hull.disableLighting = true; hull.diffuseColor = B.Color3.Black(); hull.emissiveColor = ph ? ph.emissiveColor.clone() : new B.Color3(0.1, 0.06, 0.06); hull.cullBackFaces = false;
-    pannierMats = { lit: scene.getMaterialByName('pigLit'), hull }; }
-  const m = toMesh(name, geo); m.material = pannierMats.lit; m.parent = parent; m.isPickable = false; m.alwaysSelectAsActiveMesh = true;
-  const h = toMesh(name + 'Ink', inflate(geo, 0.014)); h.material = pannierMats.hull; h.parent = m; h.isPickable = false; h.alwaysSelectAsActiveMesh = true; return m; }
-const pannierSlots = lumpSlots(i => { const a = i * 2.4, r = (i % 3) * 0.045; o.position.set(Math.cos(a) * r, 0.07 + Math.floor(i / 4) * 0.045, Math.sin(a) * r); o.scale.setScalar(0.1); }); // heaped so they peek over the rim
-function makeBasket(p) { const root = p.node.metadata.root, holder = new B.TransformNode('basketRoot', scene); holder.parent = root;
-  toonPiece('pigStrap', strapGeo, holder);
-  const sides = [-1, 1].map(sx => { const n = new B.TransformNode('pannier', scene); n.parent = holder; n.position.set(sx * PANNIER.x, PANNIER.y, PANNIER.z); n.rotation.z = sx * 0.1; // hangs slightly out from the flank
-    toonPiece('pigPannier', pannierGeo, n); return { node: n, fill: lumpMesh('pannierFill', pannierSlots, n), squash: 0 }; });
-  holder.scaling.setAll(p.hired ? 1 : 0); return { holder, sides }; }
+// ---- digger's panniers + the snout-to-pannier pose live in pig-anims.js (shared with the showcase page)
+const pannierSlots = lumpSlots(i => pannierSlot(i, o));
+const makeBasket = p => makePanniers(scene, p.node, n => lumpMesh('pannierFill', pannierSlots, n), p.hired);
 
-// snout-to-pannier choreography (after animatePig resets the root): grab = whole front tilts down (no neck), place = head and front twist
-// toward the pannier while the truffle moves from snout to pannier, then a happy wiggle; the pannier squashes when it lands
-const SNOUT = new B.Vector3(0, 0.62, 1.05), _sw = new B.Vector3();
-function pannierPose(p, dt, t) { const root = p.node.metadata.root, sm = x => x * x * (3 - 2 * x);
-  if (p.task === 'grab') { const k = sm(Math.min(1, p.poseT / 0.2)); root.rotation.x = 0.32 * k; root.position.y = 0.04 * k; }
-  else if (p.task === 'place' && p.carry) { const c = p.carry, k = Math.min(1, p.poseT / 0.4), sgn = c.side ? 1 : -1;
-    root.rotation.x = 0.32 * (1 - sm(Math.min(1, k * 2.5))) + 0.08 * Math.sin(k * Math.PI); root.rotation.y = sgn * 0.6 * Math.sin(k * Math.PI); root.rotation.z = -sgn * 0.08 * Math.sin(k * Math.PI);
-    root.computeWorldMatrix(true); const from = B.Vector3.TransformCoordinates(SNOUT, root.getWorldMatrix(), _sw).clone(), side = p.basket.sides[c.side].node; side.computeWorldMatrix(true);
-    const to = side.getAbsolutePosition(), q = sm(Math.max(0, (k - 0.25) / 0.75)); // held at the snout first, then carried round into the pannier
-    c.l.m.position.copyFrom(B.Vector3.Lerp(from, to, q)); c.l.m.position.y += Math.sin(q * Math.PI) * 0.12; }
-  if (p.task === 'wiggle') root.rotation.z = Math.sin(p.poseT * 40) * 0.07;
-  for (const s of p.basket.sides) { if (s.squash <= 0) { s.node.scaling.setAll(1); continue; } s.squash = Math.max(0, s.squash - dt * 4); const w = Math.sin((1 - s.squash) * Math.PI) * 0.2;
-    s.node.scaling.set(1 + w * 0.5, 1 - w, 1 + w * 0.5); } }
 // blob shadows: soft dark disc under each pig (cheaper than re-rendering the shadow map every frame)
 const blobMat = new B.StandardMaterial('pigBlobM', scene);
 blobMat.diffuseTexture = new B.Texture((() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), gr = x.createRadialGradient(32, 32, 2, 32, 32, 31);
@@ -1028,7 +948,7 @@ function pigWalk(p, tx, tz, stop, dt) {
     if (od < rr && od > 0) { p.x = tr.position.x + ox / od * rr; p.z = tr.position.z + oz / od * rr; } }
   const cx = p.x - cartCollide.x, cz = p.z - cartCollide.z, cd = Math.hypot(cx, cz); if (cd < 1.4 && cd > 0) { p.x = cartCollide.x + cx / cd * 1.4; p.z = cartCollide.z + cz / cd * 1.4; }
   p.anim = 'walk'; return false; }
-const face = (p, x, z, dt) => { let da = Math.atan2(x - p.x, z - p.z) - p.ry; da = Math.atan2(Math.sin(da), Math.cos(da)); p.ry += da * Math.min(1, dt * 6); };
+const face = (p, x, z, dt) => { let da = Math.atan2(x - p.x, z - p.z) - p.ry; da = Math.atan2(Math.sin(da), Math.cos(da)); p.ry += da * Math.min(1, dt * 6); return da * (1 - Math.min(1, dt * 6)); }; // returns the angle still to turn
 
 // shared reactions: just hired (surprised -> happy -> work), white truffle (surprised -> happy), petted (happyT)
 function reaction(p, dt, next) { if ((p.timer -= dt) > 0) return true;
@@ -1064,14 +984,14 @@ function digger(p, dt) {
       if (!l) { p.task = 'seek'; p.timer = 0.4; return; }
       if (!l.rest) { p.anim = 'idle'; face(p, l.m.position.x, l.m.position.z, dt); return; } // watch it bounce and settle
       if (!pigWalk(p, l.m.position.x, l.m.position.z, 0.5, dt)) return;
-      p.task = 'grab'; p.timer = 0.28; p.poseT = 0; return; }
+      p.task = 'grab'; p.timer = handleT('grab', p.handling); p.poseT = 0; return; }
     case 'grab': { const l = p.collect[0]; if (!l || l.gone) { p.task = 'collect'; return; }
       face(p, l.m.position.x, l.m.position.z, dt); p.anim = 'sniff'; p.poseT += dt; if ((p.timer -= dt) > 0) return;
-      p.side = p.side ? 0 : 1; l.held = true; p.carry = { l, side: p.side, from: l.m.position.clone() }; p.task = 'place'; p.timer = 0.4; p.poseT = 0; pigSay(p, 'grunt'); return; }
+      p.side = p.side ? 0 : 1; l.held = true; p.carry = { l, mesh: l.m, side: p.side }; p.task = 'place'; p.timer = handleT('place', p.handling); p.poseT = 0; pigSay(p, 'grunt'); return; }
     case 'place': { const c = p.carry; p.anim = 'idle'; p.poseT += dt; if ((p.timer -= dt) > 0) return;
       removeLoose(c.l); c.l.m.dispose(); p.bag.push(c.l.d.kind); setBag(p); p.basket.sides[c.side].squash = 1; p.carry = null; p.collect.shift(); save();
       if (c.l.d.kind === 'white') { p.task = 'found'; p.timer = 0.6; p.anim = 'surprised'; squealRun(p); burst(true, p.x, 0.9, p.z, 12); ui.toast('Your pig found a white truffle!'); duckMusic(); }
-      else { p.task = 'wiggle'; p.timer = 0.22; p.anim = 'happy'; p.poseT = 0; } return; }
+      else { p.task = 'wiggle'; p.timer = handleT('wiggle', p.handling); p.anim = 'happy'; p.poseT = 0; } return; }
     case 'wiggle': p.poseT += dt; if ((p.timer -= dt) > 0) return; p.task = 'collect'; p.anim = 'idle'; return;
     case 'home': if (!pigWalk(p, p.home.x, p.home.z, 0.3, dt)) return; p.task = 'rest'; p.timer = 0; return;
     case 'made': p.anim = 'happy'; if ((p.timer -= dt) <= 0) { p.task = p.next; p.timer = 0.6; } return;
@@ -1094,14 +1014,24 @@ function hauler(p, dt) {
     case 'wake': p.anim = 'surprised'; if ((p.timer -= dt) <= 0) { p.task = 'idle'; p.timer = 0; p.waitT = 0; } return;
     case 'fetch': { const c = p.target;
       if (c.holder || !crates.includes(c)) { if (c.claimedBy === p) c.claimedBy = null; p.target = null; p.task = p.load.length ? 'tocart' : 'idle'; return; } // the player took it
-      if (!pigWalk(p, c.data.x, c.data.z, 0.6, dt)) return; p.task = 'lift'; p.timer = 0.6; p.anim = 'sniff'; return; }
-    case 'lift': { const c = p.target; face(p, c.data.x, c.data.z, dt); if ((p.timer -= dt) > 0) return;
-      if (c.holder || !crates.includes(c)) { p.task = 'fetch'; return; }
-      c.claimedBy = null; setHolder(c, p, p.load.length); p.load.push(c); p.target = null; pigSay(p, 'grunt');
+      if (!pigWalk(p, c.data.x, c.data.z, 0.6, dt)) return; p.task = 'face'; p.anim = 'sniff'; return; }
+    case 'face': { const c = p.target; if (c.holder || !crates.includes(c)) { p.task = 'fetch'; return; }
+      if (Math.abs(face(p, c.data.x, c.data.z, dt)) > 0.15) return;
+      // lift (pig-anims.js): head down, nudge it onto the back with a little hop, it settles with a bounce. Takes handleT('lift') / handling.
+      c.claimedBy = null; c.holder = p; c.v.root.parent = null; c.v.root.scaling.setAll(1);
+      p.handle = { kind: 'lift', crates: [{ c, node: c.v.root, from: c.v.root.position.clone(), slot: p.load.length }] };
+      p.task = 'lift'; p.timer = handleT('lift', p.handling); p.poseT = 0; p.anim = 'idle'; return; }
+    case 'lift': { p.poseT += dt; if ((p.timer -= dt) > 0) return;
+      const { c, slot } = p.handle.crates[0]; p.handle = null; setHolder(c, p, slot); p.load.push(c); p.target = null; pigSay(p, 'grunt');
       const next = p.load.length < p.crates ? pickCrate(p) : null;
       if (next) { next.claimedBy = p; p.target = next; p.task = 'fetch'; } else p.task = 'tocart'; return; }
-    case 'tocart': p.post ||= nearestPost(p.x, p.z).post; if (!pigWalk(p, p.post.spot[0], p.post.spot[1], 0.4, dt)) return; p.task = 'sell'; p.timer = 0.6; p.anim = 'idle'; return;
-    case 'sell': { face(p, p.post.x, p.post.z, dt); if ((p.timer -= dt) > 0) return; p.post = null;
+    case 'tocart': p.post ||= nearestPost(p.x, p.z).post; if (!pigWalk(p, p.post.spot[0], p.post.spot[1], 0.4, dt)) return; p.task = 'turn'; p.anim = 'idle'; return;
+    case 'turn': { // side-on to the post, then unload (pig-anims.js): tilt, the crates slide off beside it and bounce
+      if (Math.abs(face(p, p.post.x, p.post.z, dt)) > 0.12) return;
+      const rx = Math.cos(p.ry), rz = -Math.sin(p.ry), fx = Math.sin(p.ry), fz = Math.cos(p.ry);
+      p.handle = { kind: 'unload', side: 1, crates: p.load.map((c, i) => { c.v.root.parent = null; return { c, node: c.v.root, slot: i, to: new B.Vector3(p.x + rx * 0.95 + fx * (i * 0.5 - 0.1), 0, p.z + rz * 0.95 + fz * (i * 0.5 - 0.1)) }; }) };
+      p.task = 'sell'; p.timer = handleT('unload', p.handling); p.poseT = 0; return; }
+    case 'sell': { p.poseT += dt; if ((p.timer -= dt) > 0) return; p.post = null; p.handle = null;
       const kinds = p.load.flatMap(c => c.data.truffles), before = S.stallTier(G), v = sellTruffles(G, kinds);
       p.load.forEach(removeCrate); p.load = []; rec.sold = (rec.sold || 0) + kinds.length;
       sfx.coin(); duckMusic(); floatCoins(v, p); ui.hud(); if (S.stallTier(G) > before) setTimeout(() => showStall(S.stallTier(G), true), 600); save();
@@ -1126,7 +1056,7 @@ function updatePigs(dt, t) {
     for (const c of p.load) { c.data.x = p.x; c.data.z = p.z; } // a reload drops carried crates where the pig was
     const watch = (p.anim === 'idle' && p.task === 'idle') || p.anim === 'happy' || p.anim === 'surprised';
     if (dPlayer < 45) animatePig(p.node, t + p.phase, watch && dPlayer < 8 ? { state: p.anim, lookAt: pigLook } : p.anim);
-    if (p.role === 'digger') pannierPose(p, dt, t);
+    if (p.role === 'digger') diggerPose(p, dt); else haulerPose(p, PIG_SCALE);
     if (dPlayer < nearD) { tmp.set(p.x - camPos.x, 0.35 - camPos.y, p.z - camPos.z); if (tmp.dot(ray) / tmp.length() > 0.8) { nearD = dPlayer; nearPig = p; } }
   }
   for (const c of crates) {
