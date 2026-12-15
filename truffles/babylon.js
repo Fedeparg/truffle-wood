@@ -258,9 +258,9 @@ let pathPts;
   const GA = lin(0x7c8a3a), ga = `vec3(${GA.r.toFixed(4)}, ${GA.g.toFixed(4)}, ${GA.b.toFixed(4)})`;
   const m = toMesh('path', g); m.material = pbr('pathM', { color: 0x8a6a48, twoSided: true, wrap: WRAP, tex: white, ground: `
     float pd = abs(vMainUV1.x - 0.5) * 2.; float pl = vMainUV1.y; vec2 pw = vPositionW.xz;
-    vec3 pc = surfaceAlbedo * (0.82 + 0.36 * gvn(vec2(pl * 0.22, 3.7)));
+    vec3 pc = surfaceAlbedo * (0.78 + 0.32 * gvn(vec2(pl * 0.22, 3.7)));
     float rut = exp(-pow((pd * 1.4 - 0.42) / 0.14, 2.));
-    pc *= 1. + 0.2 * rut;
+    pc *= 1. + 0.14 * rut;
     pc *= mix(1., 0.66, smoothstep(0.42, 0.7, pd));
     pc *= mix(1., 0.88 + 0.24 * gvn(pw * 3.1), uDetail * (1. - 0.6 * rut));
     vec2 pq = pw * 11.; vec2 pi = floor(pq); vec2 pf = fract(pq) - 0.5 - (vec2(gh21(pi + 1.7), gh21(pi + 9.2)) - 0.5) * 0.5;

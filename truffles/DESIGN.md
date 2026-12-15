@@ -214,3 +214,4 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
   - Picking up each loose truffle is its own individual click. Holding never picks up.
   - With the wide blade, several truffles come loose and you still click each one.
   - In the bot, a pickup costs 0.35 s per truffle and zone 1 takes ~19 min. Pacing cap is 20 min.
+  - (owner) **Scoop** (Hands) returns as a pick-up upgrade: one click picks up every loose truffle within 0.7 → 2.5 m. With Scoop you can dig several out and gather them together.

@@ -60,7 +60,9 @@ const rngOf = a => () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^
 const aimTime = g => { if (!S.stat(g, 'vision')) return 0.5; const n = S.sniff(g); return 0.5 - 0.3 * (0.5 * Math.min(1, n.radius / 16) + 0.5 * Math.min(1, n.glow / n.cooldown)); };
 // (owner) picking up is a separate click per truffle after it is dug out: PICK_CLICK s each (perDig truffles per dig)
 const PICK_CLICK = 0.35;
-const actionTime = g => PICK_CLICK * perDig(g) + S.digTime(g) + (S.stat(g, 'hold') ? 0 : 0.25) + 1.0 * Math.pow(3.2 / S.stat(g, 'reach'), 2) / S.stat(g, 'boots') + aimTime(g);
+// Scoop: a click gathers ~1 + 0.2*pi*R^2 loose truffles (same grove density as the wide blade)
+const perPick = g => 1 + 0.2 * Math.PI * S.pickRadius(g) ** 2;
+const actionTime = g => PICK_CLICK * perDig(g) / perPick(g) + S.digTime(g) + (S.stat(g, 'hold') ? 0 : 0.25) + 1.0 * Math.pow(3.2 / S.stat(g, 'reach'), 2) / S.stat(g, 'boots') + aimTime(g);
 // Wide blade: groves hold ~0.25 truffles/m2, so a dig of radius R takes 1 + 0.2*pi*R^2 truffles (fractional = on average)
 const perDig = g => 1 + 0.2 * Math.PI * S.digRadius(g) ** 2;
 const Z1_CAP = k => S.zoneCap(k);

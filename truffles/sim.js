@@ -15,6 +15,8 @@ export const UPGRADES = {
   strength:  { group: 'Hands', name: 'Strong hands', desc: 'Fewer taps to dig a truffle out', base: 14, growth: 1.9, max: 2, z1: 2, value: l => [1, 1.2, 1.5][l], show: v => `${(TRUFFLE_HP / v).toFixed(1)} taps` },
   speed:     { group: 'Hands', name: 'Quick fingers', desc: 'Faster taps while holding', base: 15, growth: 1.7, max: 7, z1: 3, need: 'hold', value: l => 0.22 * Math.pow(0.85, l), show: v => `${(1 / v).toFixed(1)} taps/s` },
   reach:     { group: 'Hands', name: 'Long arms', desc: 'Pick from farther away', base: 18, growth: 1.7, max: 8, z1: 3, value: l => 3.2 + 0.8 * l, show: v => `${v.toFixed(1)} m` },
+  // (owner) pick up several loose truffles with one click: every loose truffle within this radius of the clicked one
+  scoop:     { group: 'Hands', name: 'Scoop', desc: 'One click picks up the loose truffles around it', base: 30, growth: 1.9, max: 5, z1: 2, value: l => (l ? 0.7 + 0.45 * (l - 1) : 0), show: v => (v ? `${v.toFixed(1)} m` : 'One at a time') },
   // Tools: the truffle machete digs twice as fast; sharper blade and wide blade build on it
   machete:   { group: 'Tools', name: 'Truffle machete', desc: 'A narrow spade: dig twice as fast', base: 36, growth: 1, max: 1, z1: 1, value: l => l > 0, show: v => (v ? 'Yes' : 'No') },
   sharp:     { group: 'Tools', name: 'Sharper blade', desc: 'Stronger taps with the machete', base: 20, growth: 1.7, max: 6, z1: 3, need: 'machete', value: l => Math.pow(0.85, l), show: v => `×${(1 / v).toFixed(2)} per tap` },
@@ -61,6 +63,8 @@ export const tapInterval = g => (stat(g, 'hold') ? stat(g, 'speed') : CLICK_INTE
 // seconds to dig one truffle out (bot / pigs reference)
 export const digTime = g => tapsNeeded(g) * tapInterval(g);
 // Wide blade: radius (m) of truffles dug out together with the aimed one; 0 = not owned
+// Scoop: radius (m) of loose truffles picked up with one click; 0 = one at a time
+export const pickRadius = g => stat(g, 'scoop');
 export const digRadius = g => (level(g, 'wide') > 0 ? stat(g, 'wide') : 0);
 export const room = g => stat(g, 'basket') - g.basket.length;
 

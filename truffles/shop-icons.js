@@ -77,6 +77,7 @@ const ICON_DEFS = {
   speed: () => speed([[2, 17, 10], [1, 24, 12], [2, 31, 10]]) + hand(at(30, 24, 0.9), 0.9),
   strength: () => hand(at(22, 26, 0.8)) + line('M38 8L43 3M41 14H47M33 5V0', 2.6) + truffle(39, 39, 6),
   reach: () => G('<rect x="2" y="20.500" width="26" height="9" rx="4.500"/>', cline('M9.500 17V33', 2)) + hand('translate(31 25) rotate(90) scale(.62) translate(-24 -30)', 0.62),
+  scoop: () => ICON_DEFS.multi(),
   multi: () => {
     const bowl = 'M3 29H41C41 37 34 43.500 22 43.500S3 37 3 29Z';
     const cut = sep(`<path d="${bowl}"/>`);
