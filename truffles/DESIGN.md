@@ -359,3 +359,7 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
   - Clearing a zone takes thousands of digs: balance pass pending.
 - (owner) Large truffle counts are fine: digging gets much faster through pigs and tools, and the count may even fall short.
 - (owner) **Selling posts look ugly and aren't interesting.** Use something more abstract, like a hole or chute (the reference was a carrot game whose sell point is pipe-like). Redesign pending; don't build cart or stall models for now.
+- (owner) **Selling point = an old stone well** (a wishing well).
+  - You throw truffles in; they fall with a splash or plop, and coins pop out of the well with the "+N" and the coin icon.
+  - It replaces the cart and the grove stand. Every selling post is a well, and new wells are unlocked by paying, as before. Haulers drop their crates into the nearest well.
+  - Model: a cute, round, low-poly stone well with a little wooden roof and a bucket, made in Blender. `COL_*` colliders.
