@@ -296,3 +296,13 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
   - Rocks should look like real stones: rounded and noise-displaced, with moss on top.
   - Grass: curved, tapered blades in clumps, not flat triangles.
 - Chests built (`truffles/chests.js`): ledge 60 coins (steps at 0.9 and 1.2 m, ledge at 1.55 m), log 40 coins, buried 100 coins (HP 20). Chest coins don't count toward stall earnings. The jump arc is now exact, so the jump height matches the shop at any frame rate.
+
+## 26. Main menu and saves (owner, Dec 15)
+- (owner) A **main menu**, **saves per player**, and **resume after leaving**. Focus on single player and good performance; multiplayer comes later. I decide the tech.
+- My defaults:
+  - **Main menu:** title over a slow fly-over of the forest, plus Continue, New game, Load, Settings (graphics and audio) and Credits. Continue resumes the last-played slot.
+  - **Saves:** **3 named slots**, one per player (type a name), stored in localStorage under one key per slot. Each slot card shows the name, coins, zone, play time and last played date. You can delete a slot, which asks for confirmation.
+  - **Autosave** every 10 s and on leaving the tab (`visibilitychange`/`pagehide`), so closing the browser loses nothing.
+  - **Pause (Esc):** Resume, Settings, Save & quit to menu.
+  - **Backup:** export a slot to a `.json` file and import it again, so progress survives clearing the browser and can move between computers. No server, still free.
+  - Old saves migrate into slot 1.
