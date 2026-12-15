@@ -1,51 +1,5 @@
 <!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Grandma's Scarf</title>
-    <style>
-      html, body { margin: 0; height: 100%; overflow: hidden; background: #f6d6b0; font-family: ui-rounded, "SF Pro Rounded", system-ui, sans-serif; user-select: none; color: #3d3346; }
-      #app canvas { display: block; }
-      .hud { position: fixed; top: 14px; left: 14px; display: flex; gap: 8px; pointer-events: none; }
-      .chip { background: #fff8eee6; border-radius: 14px; padding: 6px 12px; box-shadow: 0 2px 8px #0002; font-size: 13px; }
-      .chip b { display: block; font-size: 20px; }
-      #goal { position: fixed; top: 74px; left: 14px; font-size: 14px; background: #3d3346d9; color: #fff; padding: 6px 12px; border-radius: 12px; pointer-events: none; max-width: 60vw; }
-      #prompt { position: fixed; bottom: 70px; left: 50%; transform: translateX(-50%); background: #fff8ee; padding: 8px 16px; border-radius: 14px; font-weight: 700; box-shadow: 0 2px 8px #0003; transition: opacity .15s; pointer-events: none; opacity: 0; }
-      .help { position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); font-size: 13px; background: #fff8eecc; padding: 6px 14px; border-radius: 20px; pointer-events: none; white-space: nowrap; }
-      #toast { position: fixed; top: 120px; left: 50%; transform: translate(-50%, -8px); background: #3d3346; color: #fff; padding: 8px 16px; border-radius: 12px; font-size: 15px; opacity: 0; transition: all .25s; pointer-events: none; max-width: 70vw; text-align: center; }
-      #toast.show { opacity: 1; transform: translate(-50%, 0); }
-      .pop { position: fixed; font-weight: 800; font-size: 18px; pointer-events: none; transform: translate(-50%, -100%); animation: pop .9s ease-out forwards; text-shadow: 0 1px 0 #fff, 0 0 6px #fff; }
-      @keyframes pop { to { transform: translate(-50%, -260%); opacity: 0; } }
-      #shop-btn { position: fixed; top: 14px; right: 14px; border: 0; border-radius: 14px; padding: 10px 16px; background: #3d3346; color: #fff; font: 700 14px inherit; cursor: pointer; }
-      #shop { position: fixed; top: 60px; right: 14px; width: 320px; max-height: 75vh; overflow: auto; background: #fff8ee; border-radius: 16px; padding: 10px; box-shadow: 0 4px 20px #0003; display: none; }
-      #shop.open { display: block; }
-      #shop h3 { margin: 4px 6px 8px; }
-      #shop-list button { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; width: 100%; text-align: left; border: 0; border-radius: 12px; padding: 8px 10px; margin-bottom: 6px; background: #f3e6cf; cursor: pointer; font: 13px inherit; color: inherit; }
-      #shop-list button:disabled { opacity: .5; cursor: default; }
-      #shop-list i { grid-column: 1 / -1; font-size: 12px; opacity: .75; }
-      .label { position: fixed; transform: translate(-50%, -100%); background: #fff8eeee; color: #3d3346; font-size: 12px; font-weight: 700; padding: 3px 8px; border-radius: 10px; pointer-events: none; white-space: nowrap; box-shadow: 0 1px 4px #0002; border: 2px solid transparent; }
-      .label.next { border-color: #e0565b; font-size: 13px; }
-      .label.ready { background: #e0565b; color: #fff; }
-      #end { position: fixed; inset: 0; display: none; place-items: center; background: #3d3346cc; color: #fff; font-size: 28px; text-align: center; }
-      #end.show { display: grid; }
-    </style>
-  </head>
-  <body>
-    <div id="app"></div>
-    <div class="hud">
-      <div class="chip">Yarn<b id="yarn">0 m</b></div>
-      <div class="chip">Scarf<b id="scarf">0 m</b></div>
-      <div class="chip">Biscuits<b id="biscuits">0</b></div>
-    </div>
-    <div id="labels"></div>
-    <div id="goal"></div>
-    <div id="prompt"></div>
-    <div id="toast"></div>
-    <button id="shop-btn">Shop (B)</button>
-    <div id="shop"><h3>Biscuit shop</h3><div id="shop-list"></div></div>
-    <div class="help">Click: knit · WASD: walk · Space: jump · Hold E: shear · E: wake granny, shoo cat · Q/R or right-drag: turn camera</div>
-    <div id="end"><div>The whole village is wrapped.<br>Nobody is cold. Nobody can leave.<br><small>Thanks for playing!</small></div></div>
-    <script type="module" src="/src/main.js"></script>
-  </body>
-</html>
+<meta charset="utf-8" />
+<title>Cookie Planet</title>
+<script>location.replace('/cookies/' + location.search);</script>
+<p>Cookie Planet is at <a href="/cookies/">/cookies/</a>. Grandma's game (paused) is at <a href="/grandma/">/grandma/</a>.</p>

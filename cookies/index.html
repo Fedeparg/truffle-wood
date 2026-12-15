@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Cookie Planet</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #f3dcb4; font-family: ui-rounded, "SF Pro Rounded", system-ui, sans-serif; }
+  canvas { display: block; }
+  #hud { position: fixed; top: 14px; left: 14px; display: flex; gap: 8px; pointer-events: none; }
+  .chip { background: #fff8ecee; border-radius: 14px; padding: 6px 12px; font-size: 13px; color: #6b4a2e; box-shadow: 0 2px 0 #0002; }
+  .chip b { display: block; font-size: 22px; color: #3d2616; }
+  #cross { position: fixed; left: 50%; top: 50%; width: 8px; height: 8px; margin: -4px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px #3d261688; pointer-events: none; }
+  #pull { position: fixed; left: 50%; top: calc(50% + 18px); width: 60px; height: 6px; margin-left: -30px; border-radius: 3px; background: #0003; overflow: hidden; display: none; }
+  #pull i { display: block; height: 100%; background: #fff; width: 0; }
+  #prompt { position: fixed; left: 50%; bottom: 70px; transform: translateX(-50%); background: #fff8ecee; padding: 8px 14px; border-radius: 12px; font-weight: 700; color: #3d2616; display: none; }
+  #toast { position: fixed; left: 50%; top: 80px; transform: translateX(-50%); background: #3d2616dd; color: #fff; padding: 8px 14px; border-radius: 12px; display: none; }
+  #help { position: fixed; bottom: 12px; left: 50%; transform: translateX(-50%); font-size: 12px; color: #3d2616; background: #fff8ecaa; padding: 5px 12px; border-radius: 10px; white-space: nowrap; }
+  #start { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: #3d261666; color: #fff; font-size: 22px; font-weight: 800; cursor: pointer; text-shadow: 0 2px 0 #0005; }
+  #shop { position: fixed; right: 14px; top: 14px; width: 300px; background: #fff8ecf5; border-radius: 16px; padding: 12px; display: none; color: #3d2616; box-shadow: 0 4px 0 #0002; }
+  #shop h3 { margin: 0 0 8px; }
+  .up { border-top: 1px solid #0001; padding: 8px 0; display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: center; }
+  .up small { grid-column: 1; color: #7a5a3e; }
+  .up button { grid-row: 1 / span 2; grid-column: 2; border: 0; border-radius: 10px; padding: 8px 10px; background: #e8b86a; color: #3d2616; font-weight: 800; cursor: pointer; }
+  .up button:disabled { background: #ddd; color: #999; cursor: default; }
+  .pop { position: fixed; pointer-events: none; font-weight: 900; color: #fff; text-shadow: 0 2px 0 #3d2616, 0 0 6px #3d261688; transition: transform .9s ease-out, opacity .9s; }
+</style>
+</head>
+<body>
+<div id="hud">
+  <div class="chip">Coins<b id="coins">0</b></div>
+  <div class="chip">Pocket<b id="pocket">0/6</b></div>
+  <div class="chip">Left in the meadow<b id="left">0</b></div>
+</div>
+<div id="cross"></div>
+<div id="pull"><i></i></div>
+<div id="prompt"></div>
+<div id="toast"></div>
+<div id="shop"><h3>Upgrades <small>(B to close)</small></h3><div id="shop-list"></div></div>
+<div id="help">Hold click: pull cookie · Click / E: pick up · Right-click: throw · E at the oven: bake · WASD · Space: jump · B: upgrades</div>
+<div id="start">Click to play</div>
+<script type="module" src="./main.js"></script>
+</body>
+</html>

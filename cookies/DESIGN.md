@@ -57,6 +57,8 @@ Marks: ✅ decided by the owner · 💡 my default (rule 3), change freely.
 - 💡 The ending is open. A gag at the top of the peaks.
 
 ## Look
+- ✅ Vegetation is made of sweets: **cotton-candy trees** with pale pink puffs on pretzel trunks, lollipop flowers and liquorice grass. More kinds to come.
+- 💡 The ground is milk-chocolate dough with sprinkles, and the mountains are dark chocolate with frosting caps.
 ✅ The cel shading we agreed for grandma: Breath of the Wild style, thin outlines. First person.
 
 ## Tech
@@ -65,7 +67,12 @@ Marks: ✅ decided by the owner · 💡 my default (rule 3), change freely.
 - 💡 Physics stays affordable because cookies that stop moving go to sleep, and big piles are capped.
 - 💡 Autosave to localStorage every 30 s and when the tab is hidden.
 
-## First playable (smallest test of whether it's fun)
+## First playable (built Dec 15)
+It's at http://localhost:5173 (the root address now redirects to `/cookies/`; grandma's game is at `/grandma/`).
+- The Picker robot both picks cookies up and bakes them; the Carrier step is merged into it for now.
+- Right-click throws a cookie, and anything that lands in the oven mouth gets baked.
+
+Original scope:
 1. One field of butter and chocolate-chip cookies.
 2. One oven.
 3. Pulling, picking up and the pocket.

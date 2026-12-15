@@ -6,9 +6,10 @@
   "scripts": {
     "dev": "vite --port 5173 --strictPort",
     "build": "vite build",
-    "test": "node --test src/sim/*.test.js"
+    "test": "node --test src/sim/*.test.js cookies/*.test.js"
   },
   "dependencies": {
+    "@dimforge/rapier3d-compat": "^0.21.0",
     "three": "^0.187.0",
     "vite": "^8.4.4"
   }

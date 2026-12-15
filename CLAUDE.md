@@ -14,7 +14,8 @@ Browser 3D incremental (Three.js + Vite). The living design doc is `DESIGN.md`: 
 7. **Honest critique, calibrated.** Reviews give a 1–10 and the single core thing to fix, without nitpicking.
 8. **Watch the spend.** No always-on agents or big swarms; the owner pays a flat subscription. A scripted bot (no AI) for regression playtests; an AI playtester only when asked.
 9. **Short summaries.** The owner often talks over voice: brief, plain updates, only when there is something real.
-10. **Iteration tools.** Prefer building tools that speed up the owner's loop: in-game debug panel for tuning constants, scripted test bots, one-command rebuilds.
+10. **Act on defaults, don't ask permission for routine things** (owner, Dec 15): install npm libraries the project needs without asking, after a short check that it's the best free option, and note the choice in the design doc. Still ask about premise and taste.
+11. **Iteration tools.** Prefer building tools that speed up the owner's loop: in-game debug panel for tuning constants, scripted test bots, one-command rebuilds.
 
 ## Practical
 - Dev server: `npm run dev` (http://localhost:5173, hot-reloads on every edit).
