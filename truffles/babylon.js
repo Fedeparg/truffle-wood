@@ -845,7 +845,7 @@ function setHolder(c, h, slot = 0) { c.holder = h; const r = c.v.root;
   else { r.parent = null; r.scaling.setAll(h ? 0.7 : 1); } }
 G.crates.forEach(d => addCrate(d));
 // pig wages: crates sell in one batch at the stall rate (local helper for now; the coordinator will move it into sim.js)
-function sellTruffles(g, kinds) { const v = Math.round(kinds.reduce((a, k) => a + S.TRUFFLES[k].coins, 0) * S.STALL[S.stallTier(g)].mult);
+function sellTruffles(g, kinds) { const v = Math.round(kinds.reduce((a, k) => a + S.TRUFFLES[k].coins, 0) * S.sellMult(g));
   g.coins += v; g.stats.earned += v; g.stats.sold += kinds.length; return v; }
 function floatCoins(v, at) { // "+N" rising over a world point (or under the coin chip if that point is off screen)
   const el = document.createElement('div'); el.textContent = '+' + v; el.className = 'float-coins';

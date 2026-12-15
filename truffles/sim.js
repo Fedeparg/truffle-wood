@@ -85,9 +85,8 @@ export const STALL = [
   { at: 500, name: 'Truffle stall', mult: 1.5 },
 ];
 export const stallTier = g => STALL.reduce((t, s, i) => (g.stats.earned >= s.at ? i : t), 0);
-// collectibles: each figurine found adds +2% to every sale (g.figs = list of ids)
-export const figBonus = g => 1 + 0.02 * (g.figs?.length || 0);
-export const sellMult = g => STALL[stallTier(g)].mult * figBonus(g);
+// (collectibles are purely cosmetic: no bonus)
+export const sellMult = g => STALL[stallTier(g)].mult;
 export function sell(g) {
   const v = Math.round(basketValue(g) * sellMult(g)); g.coins += v; g.stats.sold += g.basket.length; g.stats.earned += v; g.basket = []; return v;
 }

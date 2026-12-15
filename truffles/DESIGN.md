@@ -244,7 +244,7 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
     - **Honey:** translucent amber with a bubble inside.
   - **Where they are:** each is hidden in a nook (under roots, on a ledge, in a bush). You find it with sniff and dig it out with taps.
   - **Where they go:** they go to a **Truffle album** in the Stall tab, never into the basket. Each one found shows its own little pop and its name.
-  - **Reward:** each one gives +2% sell price (`figBonus`). They are placed once the big map exists.
+  - (owner) **No reward: purely collectible.** They are placed once the big map exists.
 - My defaults for zone 1:
   - **3 chests,** each with a reason to look:
     1. On top of a big rock ledge reached by jumping across smaller rocks. You need Springy soles, and the double jump makes it easier. Contains 60 coins.
