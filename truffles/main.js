@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { EffectComposer, RenderPass, EffectPass, GodRaysEffect, BloomEffect, VignetteEffect, ToneMappingEffect, ToneMappingMode, SMAAEffect } from 'postprocessing';
 import { makeTruffleGeometry } from './truffle.js';
 import { Tree } from '@dgreenheck/ez-tree';
+import * as S from './sim.js';
 
 const renderer = new THREE.WebGLRenderer({ powerPreference: 'high-performance', antialias: false, stencil: false, depth: false });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setSize(innerWidth, innerHeight);
@@ -119,23 +120,41 @@ function tree(x, z, k) {
 const spots = [[-6, -10], [3, -14], [9, -8], [-12, -18], [0, -24], [14, -20], [-18, -8], [20, -4], [-4, -32], [10, -32], [-22, -26], [24, -16], [-26, 4], [26, 10]];
 spots.forEach(([x, z], i) => tree(x, z, i));
 
-// ---------- truffles: small, half-buried, clustered under the trees ----------
+// forest ring around the edge so it doesn't feel like an empty field, plus bushes
+for (let i = 0; i < 40; i++) { const a = (i / 40) * 6.28 + Math.random() * 0.12, r = 31 + Math.random() * 9; tree(Math.cos(a) * r, Math.sin(a) * r, i + 3); }
+const bushVariants = ['Bush 1', 'Bush 2', 'Bush 3'].map((name, k) => { const t = new Tree(); t.loadPreset(name); t.options.seed = 300 + k; t.options.leaves.tint = [0xc8a040, 0xd87a35, 0x9aa040][k]; t.generate();
+  t.leavesMesh.castShadow = true; t.leavesMesh.material.shininess = 0; t.leavesMesh.material.emissive = new THREE.Color([0xc8a040, 0xd87a35, 0x9aa040][k]).multiplyScalar(0.3); t.userData.h = new THREE.Box3().setFromObject(t).max.y; return t; });
+for (let i = 0; i < 46; i++) { const a = Math.random() * 6.28, r = 9 + Math.random() * 28; const x = Math.cos(a) * r, z = Math.sin(a) * r + (r < 14 ? -8 : 0);
+  const b = bushVariants[i % 3].clone(); b.scale.setScalar((0.9 + Math.random() * 0.8) / bushVariants[i % 3].userData.h); b.position.set(x, 0, z); b.rotation.y = Math.random() * 6.28; scene.add(b); }
+
+// ---------- truffles: data + instanced meshes (normal, ink outline, "truffle sense" glow) ----------
 const VARIANTS = 6, tMat = new THREE.MeshToonMaterial({ gradientMap: ramp, vertexColors: true });
 const tGeos = Array.from({ length: VARIANTS }, (_, i) => (() => { const g = makeTruffleGeometry(i + 1, 5).toNonIndexed(); g.computeVertexNormals(); return g; })());
 const truffleSpots = [];
 for (const [x, z] of spots) for (let i = 0; i < 28; i++) { const a = Math.random() * 6.28, r = 0.7 + Math.pow(Math.random(), 0.8) * 3.2; truffleSpots.push([x + Math.cos(a) * r, z + Math.sin(a) * r]); }
-for (let i = 0; i < 14; i++) truffleSpots.push([(Math.random() - 0.5) * 3, 3 + Math.random() * 2.5]); // a few near the start so you see them up close
-const per = Math.ceil(truffleSpots.length / VARIANTS);
-const dirtMat = toon({ color: 0x4a3322 }), dirtGeo = new THREE.CircleGeometry(0.22, 14); dirtGeo.rotateX(-Math.PI / 2);
-const dirt = new THREE.InstancedMesh(dirtGeo, dirtMat, truffleSpots.length); dirt.receiveShadow = true;
+for (let i = 0; i < 14; i++) truffleSpots.push([(Math.random() - 0.5) * 3, 3 + Math.random() * 2.5]);
+const T = truffleSpots.map(([x, z], n) => ({ x, z, v: n % VARIANTS, i: Math.floor(n / VARIANTS), s: 0.08 * (0.85 + Math.random() * 0.35), rot: new THREE.Euler(Math.random(), Math.random() * 6.28, Math.random()), alive: true, kind: 'black', regrow: 0 }));
+const counts = Array(VARIANTS).fill(0); T.forEach(t => counts[t.v]++);
+const glowMat = new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false, transparent: true, opacity: 0.85, fog: false, toneMapped: false });
+const tIM = [], tInk = [], tGlow = [];
 for (let v = 0; v < VARIANTS; v++) {
-  const list = truffleSpots.slice(v * per, (v + 1) * per), im = new THREE.InstancedMesh(tGeos[v], tMat, list.length), imInk = new THREE.InstancedMesh(tGeos[v], ink, list.length);
-  list.forEach(([x, z], i) => { const s = 0.08 * (0.85 + Math.random() * 0.35);
-    o.position.set(x, s * 0.45, z); o.rotation.set(Math.random(), Math.random() * 6.28, Math.random()); o.scale.setScalar(s); o.updateMatrix(); im.setMatrixAt(i, o.matrix);
-    o.scale.setScalar(s * 1.05); o.updateMatrix(); imInk.setMatrixAt(i, o.matrix);
-    o.position.set(x, 0.004, z); o.rotation.set(0, 0, 0); o.scale.setScalar(1 + Math.random() * 0.3); o.updateMatrix(); dirt.setMatrixAt(v * per + i, o.matrix); });
-  im.castShadow = true; scene.add(im, imInk);
+  tIM[v] = new THREE.InstancedMesh(tGeos[v], tMat, counts[v]); tIM[v].castShadow = true;
+  tInk[v] = new THREE.InstancedMesh(tGeos[v], ink, counts[v]);
+  tGlow[v] = new THREE.InstancedMesh(tGeos[v], glowMat, counts[v]); tGlow[v].renderOrder = 10; tGlow[v].visible = false; tGlow[v].frustumCulled = false;
+  scene.add(tIM[v], tInk[v], tGlow[v]);
 }
+const WHITE_TINT = new THREE.Color(3.4, 3.0, 2.2), NORMAL_TINT = new THREE.Color(1, 1, 1), GLOW = new THREE.Color(0xffd21f), GLOW_SPECIAL = new THREE.Color(0xffffff);
+function drawTruffle(t, grow = 1) {
+  const k = t.alive ? grow : 0;
+  o.position.set(t.x, t.s * 0.45 * k, t.z); o.rotation.copy(t.rot); o.scale.setScalar(t.s * k); o.updateMatrix(); tIM[t.v].setMatrixAt(t.i, o.matrix);
+  o.scale.setScalar(t.s * 1.05 * k); o.updateMatrix(); tInk[t.v].setMatrixAt(t.i, o.matrix);
+  o.scale.setScalar(t.s * 1.12 * k); o.updateMatrix(); tGlow[t.v].setMatrixAt(t.i, o.matrix);
+  tIM[t.v].setColorAt(t.i, t.kind === 'white' ? WHITE_TINT : NORMAL_TINT); tGlow[t.v].setColorAt(t.i, t.kind === 'white' ? GLOW_SPECIAL : GLOW);
+  for (const m of [tIM[t.v], tInk[t.v], tGlow[t.v]]) { m.instanceMatrix.needsUpdate = true; if (m.instanceColor) m.instanceColor.needsUpdate = true; }
+}
+const dirtMat = toon({ color: 0x4a3322 }), dirtGeo = new THREE.CircleGeometry(0.22, 14); dirtGeo.rotateX(-Math.PI / 2);
+const dirt = new THREE.InstancedMesh(dirtGeo, dirtMat, T.length); dirt.receiveShadow = true;
+T.forEach((t, n) => { o.position.set(t.x, 0.004, t.z); o.rotation.set(0, 0, 0); o.scale.setScalar(1 + Math.random() * 0.3); o.updateMatrix(); dirt.setMatrixAt(n, o.matrix); });
 scene.add(dirt);
 { const cell = new Map(), key = (x, z) => `${Math.floor(x)},${Math.floor(z)}`;
   for (const [x, z] of truffleSpots) { const k = key(x, z); (cell.get(k) || cell.set(k, []).get(k)).push([x, z]); }
@@ -144,6 +163,23 @@ scene.add(dirt);
     for (let dx = -1; dx <= 1; dx++) for (let dz = -1; dz <= 1; dz++) for (const [x, z] of cell.get(key(p.x + dx, p.z + dz)) || [])
       if ((p.x - x) ** 2 + (p.z - z) ** 2 < 0.09) grass.setMatrixAt(i, zero); }
   grass.instanceMatrix.needsUpdate = true; }
+
+// ---------- the buyer's cart in the clearing ----------
+const CART = new THREE.Vector3(3, 0, 13.5);
+{ const g = new THREE.Group(), wood = toon({ color: 0x9a6a3e }), dark = toon({ color: 0x5c3d24 }), cloth = toon({ color: 0xd9503a });
+  const add = (geo, mat, x, y, z, ry = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.y = ry; m.castShadow = m.receiveShadow = true; g.add(m); return m; };
+  add(new THREE.BoxGeometry(2.2, 0.15, 1.3), wood, 0, 0.75, 0);
+  for (const sx of [-1, 1]) add(new THREE.BoxGeometry(2.2, 0.45, 0.08), wood, 0, 1.0, sx * 0.62);
+  for (const sx of [-1, 1]) { const w = add(new THREE.CylinderGeometry(0.45, 0.45, 0.1, 16), dark, -0.3, 0.45, sx * 0.75); w.rotation.x = Math.PI / 2; }
+  for (const [x, z] of [[-1, -0.6], [1, -0.6], [-1, 0.6], [1, 0.6]]) add(new THREE.CylinderGeometry(0.04, 0.04, 1.3), dark, x, 1.45, z);
+  const roof = add(new THREE.BoxGeometry(2.5, 0.06, 1.6), cloth, 0, 2.1, 0); roof.rotation.z = 0.08;
+  for (let i = 0; i < 4; i++) { const tr = new THREE.Mesh(tGeos[i], tMat); tr.scale.setScalar(0.09); tr.position.set(-0.6 + i * 0.35, 0.9, 0.1 * (i % 2)); g.add(tr); }
+  const c = document.createElement('canvas'); c.width = 512; c.height = 160; const x = c.getContext('2d');
+  x.fillStyle = '#f3e2c0'; x.fillRect(0, 0, 512, 160); x.strokeStyle = '#5c3d24'; x.lineWidth = 10; x.strokeRect(5, 5, 502, 150);
+  x.fillStyle = '#5c3d24'; x.font = 'bold 62px Georgia'; x.textAlign = 'center'; x.fillText('Truffles bought', 256, 82); x.font = 'italic 34px Georgia'; x.fillText('press E to sell', 256, 132);
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+  const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.5), new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide })); sign.position.set(0, 2.45, 0); g.add(sign);
+  g.position.copy(CART); g.rotation.y = 0.4; g.lookAt(0, 0, 8); scene.add(g); }
 
 // ---------- leaves: curled cards on the ground that kick up as you walk, plus some falling ----------
 const curled = (() => { const g = new THREE.PlaneGeometry(0.16, 0.16, 4, 4); const p = g.attributes.position;
@@ -185,11 +221,78 @@ function updateLeaves(dt, t, feet, speed) {
   leaves.instanceMatrix.needsUpdate = true;
 }
 
-// ---------- walk: WASD + drag to look ----------
-const player = new THREE.Vector3(0, 0, 8); let yaw = 0, pitch = 0.05; const keys = {};
-addEventListener('keydown', e => keys[e.code] = true); addEventListener('keyup', e => keys[e.code] = false);
-let drag = false; renderer.domElement.addEventListener('pointerdown', () => drag = true); addEventListener('pointerup', () => drag = false);
-addEventListener('pointermove', e => { if (!drag) return; yaw -= e.movementX * 0.004; pitch = THREE.MathUtils.clamp(pitch - e.movementY * 0.004, -1.2, 1.2); });
+// ---------- game state, save ----------
+const SAVE_KEY = 'truffle-wood-v1';
+if (location.search.includes('reset')) { localStorage.removeItem(SAVE_KEY); history.replaceState(null, '', location.pathname); }
+const G = Object.assign(S.createGame(), JSON.parse(localStorage.getItem(SAVE_KEY) || '{}'));
+G.levels = Object.assign(S.createGame().levels, G.levels);
+const save = () => localStorage.setItem(SAVE_KEY, JSON.stringify(G));
+setInterval(save, 10000); addEventListener('beforeunload', save);
+T.forEach(t => { t.kind = S.rollKind(G); drawTruffle(t); });
+
+// ---------- sound (WebAudio, tiny synth) ----------
+let ac = null; const audio = () => (ac ||= new AudioContext());
+function blip(f0, f1, dur, type = 'sine', vol = 0.12, delay = 0) { const a = audio(), t = a.currentTime + delay, o2 = a.createOscillator(), g = a.createGain();
+  o2.type = type; o2.frequency.setValueAtTime(f0, t); o2.frequency.exponentialRampToValueAtTime(f1, t + dur); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+  o2.connect(g).connect(a.destination); o2.start(t); o2.stop(t + dur); }
+let noiseBuf = null;
+function step() { const a = audio(); noiseBuf ||= (() => { const b = a.createBuffer(1, a.sampleRate * 0.12, a.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length) ** 2; return b; })();
+  const src = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain(); src.buffer = noiseBuf; f.type = 'lowpass'; f.frequency.value = 700 + Math.random() * 500; g.gain.value = 0.05;
+  src.playbackRate.value = 0.8 + Math.random() * 0.4; src.connect(f).connect(g).connect(a.destination); src.start(); }
+const sfx = { pick: () => { blip(380, 720, 0.09, 'sine', 0.13); blip(120, 60, 0.12, 'triangle', 0.08); },
+  special: () => [0, 0.08, 0.16].forEach((d, i) => blip(880 * (1 + i * 0.25), 1320 * (1 + i * 0.25), 0.18, 'sine', 0.08, d)),
+  coin: () => { blip(988, 988, 0.08, 'square', 0.04); blip(1319, 1319, 0.2, 'square', 0.04, 0.08); },
+  nope: () => blip(220, 160, 0.15, 'triangle', 0.08), buy: () => [523, 659, 784].forEach((f, i) => blip(f, f, 0.12, 'triangle', 0.08, i * 0.07)) };
+
+// ---------- HUD ----------
+const $ = id => document.getElementById(id);
+function hud() { $('coins').textContent = G.coins; $('basket').textContent = `${G.basket.length} / ${S.stat(G, 'basket')}`; }
+let toastT = 0; function toast(msg) { $('toast').textContent = msg; $('toast').style.opacity = 1; toastT = 2.5; }
+function renderShop() {
+  $('shop-list').innerHTML = Object.entries(S.UPGRADES).map(([k, u]) => { const m = S.maxed(G, k), c = S.costOf(G, k);
+    return `<button data-k="${k}" ${m || G.coins < c ? 'disabled' : ''}><b>${u.name}</b>${u.max > 1 ? ` <i>lvl ${S.level(G, k)}</i>` : ''}<span>${u.desc}</span><em>${m ? 'Owned' : c + ' coins'}</em></button>`; }).join('');
+}
+$('shop-list').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (S.buy(G, b.dataset.k)) { sfx.buy(); save(); renderShop(); hud(); } });
+const openShop = on => { $('shop').style.display = on ? 'block' : 'none'; if (on) { renderShop(); document.exitPointerLock(); } };
+
+// ---------- controls: pointer lock look, WASD, click to pick, E sell, B shop, F truffle sense ----------
+const player = new THREE.Vector3(0, 0, 8); let yaw = 0, pitch = 0.05; const keys = {}; let vision = false, mouseDown = false, pickCD = 0;
+addEventListener('keydown', e => { keys[e.code] = true;
+  if (e.code === 'KeyB') openShop($('shop').style.display !== 'block');
+  if (e.code === 'Escape') openShop(false);
+  if (e.code === 'KeyF') { if (S.stat(G, 'vision')) vision = !vision; else toast('Buy "Truffle sense" in the shop (B) to see truffles glow'); }
+  if (e.code === 'KeyE') trySell(); });
+addEventListener('keyup', e => keys[e.code] = false);
+renderer.domElement.addEventListener('mousedown', e => { audio(); if (document.pointerLockElement !== renderer.domElement) { renderer.domElement.requestPointerLock(); return; } if (e.button === 0) { mouseDown = true; tryPick(true); } });
+addEventListener('mouseup', () => mouseDown = false);
+document.addEventListener('pointerlockchange', () => { $('start').style.display = document.pointerLockElement ? 'none' : ($('shop').style.display === 'block' ? 'none' : 'flex'); });
+addEventListener('mousemove', e => { if (document.pointerLockElement !== renderer.domElement) return; yaw -= e.movementX * 0.0024; pitch = THREE.MathUtils.clamp(pitch - e.movementY * 0.0024, -1.35, 1.35); });
+
+// aim: the truffle closest to the view ray, within reach
+const REACH = 3.2, ray = new THREE.Vector3(), tmp = new THREE.Vector3(); let aimed = null;
+const marker = new THREE.Mesh(new THREE.TorusGeometry(0.17, 0.018, 8, 32), new THREE.MeshBasicMaterial({ color: 0xffe066, toneMapped: false })); marker.rotation.x = Math.PI / 2; marker.visible = false; scene.add(marker);
+function findAim() {
+  cam.getWorldDirection(ray); let best = null, bestAlong = 1e9;
+  for (const t of T) { if (!t.alive) continue; tmp.set(t.x - cam.position.x, t.s * 0.45 - cam.position.y, t.z - cam.position.z);
+    const along = tmp.dot(ray); if (along <= 0 || along > REACH) continue; const perp = tmp.addScaledVector(ray, -along).length();
+    if (perp < 0.16 + along * 0.025 && along < bestAlong) { best = t; bestAlong = along; } }
+  return best;
+}
+const flying = [];
+function tryPick(click) {
+  if (!aimed) return; if (S.room(G) <= 0) { if (click) { sfx.nope(); toast('Basket full: sell at the cart (E)'); } return; }
+  const t = aimed; S.pick(G, t.kind); t.alive = false; t.regrow = clock.elapsedTime + 40 + Math.random() * 40; drawTruffle(t);
+  const f = new THREE.Mesh(tGeos[t.v], t.kind === 'white' ? new THREE.MeshToonMaterial({ gradientMap: ramp, vertexColors: true, color: 0xffffff, emissive: 0x6a5a30 }) : tMat);
+  f.position.set(t.x, t.s * 0.45, t.z); f.scale.setScalar(t.s); f.rotation.copy(t.rot); scene.add(f); flying.push({ m: f, t: 0 });
+  if (t.kind === 'white') { sfx.special(); toast('A white truffle! Worth ' + S.TRUFFLES.white.coins + ' coins'); } else sfx.pick();
+  pickCD = S.stat(G, 'speed'); hud();
+}
+function trySell() {
+  if (player.distanceTo(CART) > 3.6) { if (G.basket.length) toast('Walk to the cart to sell'); return; }
+  if (!G.basket.length) { toast('Your basket is empty'); return; }
+  const n = G.basket.length, v = S.sell(G); sfx.coin(); toast(`Sold ${n} truffle${n > 1 ? 's' : ''} for ${v} coin${v > 1 ? 's' : ''}`); hud(); save();
+}
+hud();
 
 // ---------- post: god rays, soft bloom, vignette, ACES ----------
 const composer = new EffectComposer(renderer, { frameBufferType: THREE.HalfFloatType });
@@ -200,16 +303,30 @@ composer.addPass(new EffectPass(cam, rays, new BloomEffect({ luminanceThreshold:
 
 addEventListener('resize', () => { cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight); });
 const clock = new THREE.Clock(), fwd = new THREE.Vector3(), side = new THREE.Vector3();
+let stepT = 0;
 renderer.setAnimationLoop(() => {
   const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
   fwd.set(-Math.sin(yaw), 0, -Math.cos(yaw)); side.set(-fwd.z, 0, fwd.x);
   const mv = new THREE.Vector3().addScaledVector(fwd, (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0)).addScaledVector(side, (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0));
-  const speed = mv.lengthSq() ? 4.5 : 0; if (speed) player.addScaledVector(mv.normalize(), speed * dt);
+  const speed = mv.lengthSq() ? 4.5 : 0; if (speed) { player.addScaledVector(mv.normalize(), speed * dt); if ((stepT -= dt) <= 0 && ac) { step(); stepT = 0.42; } }
+  const r = Math.hypot(player.x, player.z); if (r > 36) player.multiplyScalar(36 / r);
+  if (player.distanceTo(CART) < 1.6) player.add(tmp.copy(player).sub(CART).setY(0).setLength(1.6 - player.distanceTo(CART)));
   cam.position.set(player.x, 1.6 + (speed ? Math.sin(t * 9) * 0.03 : 0), player.z); cam.rotation.set(pitch, yaw, 0, 'YXZ');
   sun.position.copy(player).addScaledVector(SUN_DIR, 60); sun.target.position.copy(player);
   sky.position.copy(cam.position); sunDisc.position.copy(cam.position).addScaledVector(SUN_DIR, 180);
-  cam.updateMatrixWorld(); shared.uTime.value = t; treeVariants[0].update(t); for (const v of treeVariants) v.update(t); shared.uSunView.value.copy(SUN_DIR).transformDirection(cam.matrixWorldInverse);
+  cam.updateMatrixWorld(); shared.uTime.value = t; for (const v of treeVariants) v.update(t); for (const v of bushVariants) v.update(t); shared.uSunView.value.copy(SUN_DIR).transformDirection(cam.matrixWorldInverse);
+  // picking
+  aimed = findAim(); marker.visible = !!aimed; if (aimed) marker.position.set(aimed.x, 0.02, aimed.z);
+  $('prompt').textContent = aimed ? (S.room(G) > 0 ? (S.stat(G, 'hold') ? 'Click or hold to pick' : 'Click to pick') : 'Basket full') : (player.distanceTo(CART) < 3.6 && G.basket.length ? 'E: sell ' + G.basket.length + ' truffles (' + S.basketValue(G) + ' coins)' : '');
+  pickCD -= dt; if (mouseDown && S.stat(G, 'hold') && pickCD <= 0) tryPick(false);
+  for (let i = flying.length - 1; i >= 0; i--) { const f = flying[i]; f.t += dt * 4; const k = Math.min(f.t, 1);
+    f.m.position.lerp(tmp.copy(cam.position).addScaledVector(ray, 0.4).add(new THREE.Vector3(0, -0.35, 0)), k * 0.35); f.m.position.y += Math.sin(k * Math.PI) * 0.05; f.m.scale.multiplyScalar(1 - dt * 3);
+    if (f.t >= 1) { scene.remove(f.m); flying.splice(i, 1); } }
+  // regrow: truffles come back (and may roll special)
+  for (const tr of T) if (!tr.alive && t > tr.regrow) { tr.alive = true; tr.kind = S.rollKind(G); drawTruffle(tr); }
+  for (const g of tGlow) g.visible = vision;
+  if (toastT > 0 && (toastT -= dt) <= 0) $('toast').style.opacity = 0;
   updateLeaves(dt, t, player, speed);
   composer.render(dt);
 });
-window.__truffles = { scene, cam, player, look: (y, p) => { yaw = y; pitch = p; }, keys };
+window.__truffles = { scene, cam, player, look: (y, p) => { yaw = y; pitch = p; }, keys, G, S, T, pick: () => tryPick(true), sell: trySell, setVision: v => vision = v, save };

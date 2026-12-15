@@ -9,6 +9,8 @@
     "test": "node --test src/sim/*.test.js cookies/*.test.js"
   },
   "dependencies": {
+    "@babylonjs/core": "^9.40.0",
+    "@babylonjs/materials": "^9.40.0",
     "@dgreenheck/ez-tree": "^1.1.0",
     "@dimforge/rapier3d-compat": "^0.21.0",
     "postprocessing": "^6.39.6",
