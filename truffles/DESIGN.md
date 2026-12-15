@@ -145,3 +145,10 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
 ## 16. Soundtrack & audio settings (owner, Dec 15)
 - ✅ Basic original soundtrack for the game: autumn sunset, chill, in the spirit of a BotW village theme (no copied melodies). Composed in code (`music.js`, Tone.js): soft FM electric piano, plucked guitar, upright bass, breathy flute, reverb. 2–3 minutes with generative variation so it loops without tiring, plus a quiet nature ambience layer (wind, distant birds).
 - ✅ The settings menu gets an Audio section with Master, Music and Sound effects sliders, saved.
+
+## 17. Pig roles and crates as objects (owner, Dec 15). Proposal, awaiting OK
+- (owner) **Two roles.** Pink pigs dig truffles and pack them into crates. Black pot-bellied pigs haul full crates to the cart and sell them automatically. Hauler upgrades: crates carried at once, crate capacity, walking speed.
+- (owner) **A crate is its own object.** You can pick one up, carry it to the cart and sell it as one batch.
+- (owner) A pink pig only produces a crate once it has enough truffles. Open question: where do the truffles go until then?
+  - 💡 My answer: a small **truffle pile** at the pig's home that grows visibly. When the pile reaches crate size, the pig packs it into a crate with a pop and a happy oink, and the crate is set down beside it. You can also scoop truffles from the pile by hand if you're impatient.
+- Haulers only take full crates. Carrying a crate yourself slows you down a little, and you can carry one at a time.
