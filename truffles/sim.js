@@ -9,12 +9,14 @@ export const TRUFFLES = {
 // Levels above z1 are for later zones (use zoneCap). `max` is the full ladder. See BALANCE.md.
 export const UPGRADES = {
   // Hands
-  hold:      { group: 'Hands', name: 'Steady hands', desc: 'Hold to keep digging the next truffle', base: 8, growth: 1, max: 1, z1: 1, value: l => l > 0 },
-  speed:     { group: 'Hands', name: 'Quick fingers', desc: 'Dig truffles out faster', base: 15, growth: 1.7, max: 7, z1: 3, value: l => Math.pow(0.85, l), show: v => `${(1.2 * v).toFixed(2)} s` },
+  // (owner) digging is taps: a truffle needs TRUFFLE_HP of digging; each click is one tap. Strength = fewer taps; Steady hands = hold to tap automatically.
+  hold:      { group: 'Hands', name: 'Steady hands', desc: 'Hold the click to keep tapping on its own', base: 8, growth: 1, max: 1, z1: 1, value: l => l > 0 },
+  strength:  { group: 'Hands', name: 'Strong hands', desc: 'Fewer taps to dig a truffle out', base: 14, growth: 1.9, max: 4, z1: 2, value: l => [1, 1.2, 1.5, 2, 3][l], show: v => `${(TRUFFLE_HP / v).toFixed(1)} taps` },
+  speed:     { group: 'Hands', name: 'Quick fingers', desc: 'Faster taps while holding', base: 15, growth: 1.7, max: 7, z1: 3, need: 'hold', value: l => 0.22 * Math.pow(0.85, l), show: v => `${(1 / v).toFixed(1)} taps/s` },
   reach:     { group: 'Hands', name: 'Long arms', desc: 'Pick from farther away', base: 18, growth: 1.7, max: 8, z1: 3, value: l => 3.2 + 0.8 * l, show: v => `${v.toFixed(1)} m` },
   // Tools: the truffle machete digs twice as fast; sharper blade and wide blade build on it
   machete:   { group: 'Tools', name: 'Truffle machete', desc: 'A narrow spade: dig twice as fast', base: 36, growth: 1, max: 1, z1: 1, value: l => l > 0, show: v => (v ? 'Yes' : 'No') },
-  sharp:     { group: 'Tools', name: 'Sharper blade', desc: 'Dig even faster', base: 20, growth: 1.7, max: 6, z1: 3, need: 'machete', value: l => Math.pow(0.85, l), show: v => `×${v.toFixed(2)} time` },
+  sharp:     { group: 'Tools', name: 'Sharper blade', desc: 'Stronger taps with the machete', base: 20, growth: 1.7, max: 6, z1: 3, need: 'machete', value: l => Math.pow(0.85, l), show: v => `×${(1 / v).toFixed(2)} per tap` },
   wide:      { group: 'Tools', name: 'Wide blade', desc: 'Dig out every truffle around the aimed one at once', base: 42, growth: 1.8, max: 6, z1: 3, need: 'machete', value: l => (l > 0 ? 0.6 + 0.28 * (l - 1) : 0), show: v => (v ? `${v.toFixed(1)} m` : 'No') },
   // Basket
   basket:    { group: 'Basket', name: 'Bigger basket', desc: 'Carry more truffles', base: 14, growth: 1.85, max: 10, z1: 4, value: l => Math.round(8 * Math.pow(1.26, l)), show: v => `${v}` },
@@ -49,8 +51,14 @@ export const costOf = (g, k) => Math.round(UPGRADES[k].base * Math.pow(UPGRADES[
 export const locked = (g, k) => !!UPGRADES[k].need && !level(g, UPGRADES[k].need);
 export const canBuy = (g, k) => !maxed(g, k) && !locked(g, k) && g.coins >= costOf(g, k);
 export function buy(g, k) { if (!canBuy(g, k)) return false; g.coins -= costOf(g, k); g.levels[k]++; return true; }
-// seconds to dig one truffle out (hold). hand 1.2 s, x0.85 per Quick fingers, x0.5 machete, x0.85 per Sharper blade
-export const digTime = g => 1.2 * stat(g, 'speed') * (stat(g, 'machete') ? 0.5 : 1) * stat(g, 'sharp');
+// Digging = taps. A truffle has TRUFFLE_HP; each tap removes tapPower (fractional; overkill is lost).
+// tapPower = Strong hands x2 machete x Sharper blade. Hand clicking ~CLICK_INTERVAL s per tap; holding (Steady hands) taps every stat('speed') s.
+export const TRUFFLE_HP = 6, CLICK_INTERVAL = 0.2;
+export const tapPower = g => stat(g, 'strength') * (stat(g, 'machete') ? 2 : 1) / stat(g, 'sharp');
+export const tapsNeeded = g => Math.max(1, Math.ceil(TRUFFLE_HP / tapPower(g) - 1e-9));
+export const tapInterval = g => (stat(g, 'hold') ? stat(g, 'speed') : CLICK_INTERVAL);
+// seconds to dig one truffle out (bot / pigs reference)
+export const digTime = g => tapsNeeded(g) * tapInterval(g);
 // Wide blade: radius (m) of truffles dug out together with the aimed one; 0 = not owned
 export const digRadius = g => (level(g, 'wide') > 0 ? stat(g, 'wide') : 0);
 export const room = g => stat(g, 'basket') - g.basket.length;

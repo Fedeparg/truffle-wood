@@ -195,3 +195,10 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
   - Dirt discs fixed with a height order: ground 0, path 0.006, dirt 0.009, hole 0.011, mound 0.015, plus `zOffsetUnits`.
   - Selling posts: the cart plus the grove stand at (8.3, −24.5) for 150 coins. The stand's striped awning goes up when opened.
   - Sprint: FOV 60 → 64° and a faster head-bob. The double jump makes a dust-ring puff.
+- (owner, revision) **Digging is taps, not a timer, and there's no ring.**
+  - A truffle needs several taps (6 at the start). You click each tap by hand, which is tedious on purpose.
+  - **Steady hands:** holding the click taps automatically.
+  - **Strong hands:** fewer taps per truffle (6 → 5 → 4 → 3 → 2). It can be fractional; overkill is lost.
+  - **Quick fingers:** faster automatic taps.
+  - **Machete:** doubles the power of each tap. Sharper blade adds more.
+  - **The feedback is the truffle itself:** each tap rises it out of the dirt a bit, wobbles it, throws dirt and makes a dig sound. On the last tap it pops out.

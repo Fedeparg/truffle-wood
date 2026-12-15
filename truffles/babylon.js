@@ -528,6 +528,21 @@ function updateDig(dt) {
     if (f >= 1) { digProg.delete(k); finishDig(digging); if (!S.stat(G, 'hold')) digLatch = true; digging = null; } }
   const show = digging || (aimed && digProg.get(aimed.n) ? aimed : null); showDigRing(show, show ? digProg.get(show.n) || 0 : 0);
 }
+// truffle machete in view (once owned): a narrow steel spade-blade on a wooden grip, low on the right; chops while digging
+const owned = k => S.level(G, k) > 0;
+const macheteNode = new B.TransformNode('macheteView', scene); macheteNode.parent = cam;
+{ const blade = new THREE.BoxGeometry(0.045, 0.006, 0.26); blade.translate(0, 0, -0.2); // forward is -z in camera space (right-handed)
+  const tip = new THREE.ConeGeometry(0.023, 0.06, 4); tip.rotateX(-Math.PI / 2); tip.rotateZ(Math.PI / 4); tip.scale(1, 0.13, 1); tip.translate(0, 0, -0.36);
+  const guard = new THREE.BoxGeometry(0.07, 0.016, 0.016); guard.translate(0, 0, -0.07);
+  const grip = new THREE.CylinderGeometry(0.015, 0.017, 0.13, 8); grip.rotateX(Math.PI / 2); grip.translate(0, 0, 0);
+  const steel = pbr('macheteSteel', { color: 0xc8ccd0, rough: 0.35 }), wood = pbr('macheteWood', { color: 0x6b4426 }), brass = pbr('macheteBrass', { color: 0xb08a3a, rough: 0.5 });
+  for (const [g, m] of [[blade, steel], [tip, steel], [guard, brass], [grip, wood]]) { const mesh = toMesh('machete', g); mesh.material = m; mesh.parent = macheteNode; mesh.isPickable = false; mesh.alwaysSelectAsActiveMesh = true; } }
+const MACHETE_REST = new B.Vector3(0.2, -0.2, -0.32); let chopT = 0;
+macheteNode.position.copyFrom(MACHETE_REST); macheteNode.rotation.set(-0.35, 0.25, -0.2);
+function updateMachete(dt, t) { const on = owned('machete'); macheteNode.setEnabled(on); if (!on) return;
+  chopT = digging ? chopT + dt : Math.max(0, chopT - dt * 3); const c = digging ? Math.sin(chopT * 16) : 0, k = Math.min(1, chopT * 6);
+  macheteNode.position.set(MACHETE_REST.x - 0.03 * k, MACHETE_REST.y - 0.04 * k + c * 0.03, MACHETE_REST.z - 0.04 * k);
+  macheteNode.rotation.set(-0.35 - 0.45 * k + c * 0.35, 0.25, -0.2 + Math.sin(t * 1.3) * 0.02); }
 // the ring is full: the truffle pops out (and, with the Wide blade, every alive truffle within digRadius, as room allows)
 function finishDig(target) {
   if (!target || !target.alive || S.room(G) <= 0) return;
@@ -672,7 +687,7 @@ applyGfx();
 // nothing in this scene uses pointer picking: skip Babylon's per-mousemove scene pick (it ray-tests tree meshes on every move)
 scene.skipPointerMovePicking = true; scene.skipPointerDownPicking = true; scene.skipPointerUpPicking = true;
 // static meshes: freeze world matrices (thin-instance data stays dynamic)
-for (const m of scene.meshes) if (!/^(sky|sunDisc|marker|sniffRing|flying|truffleTpl)/.test(m.name)) m.freezeWorldMatrix();
+for (const m of scene.meshes) if (!/^(sky|sunDisc|marker|sniffRing|flying|truffleTpl|machete|dig)/.test(m.name)) m.freezeWorldMatrix();
 let fpsAcc = 0, fpsN = 0, fpsT = 0, stepT = 0;
 const camTarget = new B.Vector3(), touched = new Set(), fwd = new THREE.Vector3(), side = new THREE.Vector3(), mv = new THREE.Vector3(), down = new THREE.Vector3(0, -0.35, 0);
 // ---------- truffle pigs: found asleep at spots in the wood, hired with coins, then work on their own (DESIGN §12) ----------
@@ -900,8 +915,12 @@ function digger(p, dt) {
     case 'dig': { const t = p.target; face(p, t.x, t.z, dt); p.anim = 'sniff';
       if (!t.alive) { claimed.delete(t.n); p.task = 'seek'; p.timer = 0.5; return; }
       if ((p.timer -= dt) > 0) return;
-      unearth(t, p.luck); claimed.delete(t.n); p.bag.push(t.kind); setBag(p); rec.dug++;
-      if (t.kind === 'white') { p.task = 'found'; p.timer = 0.6; p.anim = 'surprised'; squealRun(p); burst(true, p.x, 0.9, p.z, 12); ui.toast('Your pig found a white truffle!'); duckMusic(); }
+      unearth(t, p.luck); claimed.delete(t.n); p.bag.push(t.kind); rec.dug++; let gotWhite = t.kind === 'white';
+      // Double dig (sim PIG_UPGRADES.digger.multiDig): each dig also takes up to N-1 more unclaimed truffles within 1.5 m, basket allowing
+      for (const o of T.filter(o => o.alive && !claimed.has(o.n) && Math.hypot(o.x - t.x, o.z - t.z) < (S.PIG_DIG_RADIUS || 1.5)).slice(0, Math.max(0, (p.multiDig || 1) - 1))) {
+        if (p.bag.length >= p.basketCap) break; unearth(o, p.luck); p.bag.push(o.kind); rec.dug++; if (o.kind === 'white') gotWhite = true; }
+      setBag(p);
+      if (gotWhite) { p.task = 'found'; p.timer = 0.6; p.anim = 'surprised'; squealRun(p); burst(true, p.x, 0.9, p.z, 12); ui.toast('Your pig found a white truffle!'); duckMusic(); }
       else { pigSay(p, 'oink'); p.task = 'seek'; p.timer = 0.7; } return; }
     case 'home': if (!pigWalk(p, p.home.x, p.home.z, 0.3, dt)) return; p.task = 'rest'; p.timer = 0; return;
     case 'made': p.anim = 'happy'; if ((p.timer -= dt) <= 0) { p.task = p.next; p.timer = 0.6; } return;
@@ -1056,7 +1075,7 @@ scene.executeWhenReady(async () => { await Promise.race([csm.forceCompilationAsy
 addEventListener('resize', () => engine.resize());
 const api = { scene, cam, camera: cam, engine, pipe, rays, csm, player, keys, vy, G, S, T, trees, save,
   look: (y, p) => { yaw = y; pitch = p; }, setPos: (x, z) => { player.x = x; player.z = z; },
-  pick: () => finishDig(aimed), pickT: (t) => finishDig(typeof t === 'number' ? T[t] : t), digTime, digRadius, digProg, dig: () => ({ target: digging && digging.n, prog: digging ? digProg.get(digging.n) || 0 : 0 }), machete: () => macheteNode, sell: trySell, sniff: doSniff, aimed: () => aimed,
+  pick: () => finishDig(aimed), pickT: (t) => finishDig(typeof t === 'number' ? T[t] : t), digTime, digRadius, digProg, holdDig: v => { mouseDown = v; digLatch = false; }, dig: () => ({ target: digging && digging.n, prog: digging ? digProg.get(digging.n) || 0 : 0 }), machete: () => macheteNode, sell: trySell, sniff: doSniff, aimed: () => aimed,
   fps: () => engine.getFps(),
   stats: async (ms = 3000) => { const si = new B.SceneInstrumentation(scene); si.captureFrameTime = true; const f0 = scene.getFrameId(), t0 = performance.now();
     await new Promise(r => setTimeout(r, ms)); const res = { fps: +(1000 * (scene.getFrameId() - f0) / (performance.now() - t0)).toFixed(1), cpuMs: +si.frameTimeCounter.average.toFixed(2), drawCalls: si.drawCallsCounter.current };

@@ -33,5 +33,8 @@ export const sfx = {
   coin: () => { blip(988, 988, 0.08, 'square', 0.04); blip(1319, 1319, 0.2, 'square', 0.04, 0.08); },
   nope: () => blip(220, 160, 0.15, 'triangle', 0.08),
   hop: () => { blip(300, 520, 0.11, 'sine', 0.07); step('leaves'); }, // double jump: soft rising boing + a rustle
+  scratch: () => { const a = audio(), t = a.currentTime, src = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain(); // dirt scraped by hand or blade
+    src.buffer = noise(a); src.playbackRate.value = 0.6 + Math.random() * 0.3; f.type = 'bandpass'; f.frequency.value = 900 + Math.random() * 500; f.Q.value = 0.9;
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.05, t + 0.02); g.gain.exponentialRampToValueAtTime(0.001, t + 0.13); src.connect(f).connect(g).connect(sfxOut()); src.start(t); src.stop(t + 0.15); },
   buy: () => [523, 659, 784].forEach((f, i) => blip(f, f, 0.12, 'triangle', 0.08, i * 0.07)),
 };

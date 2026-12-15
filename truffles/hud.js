@@ -8,7 +8,7 @@ export function createHud({ G, S, save, sfx, onOpenShop }) {
   const hud = () => { $('coins').textContent = G.coins; $('basket').textContent = `${G.basket.length} / ${S.stat(G, 'basket')}`; };
   const toast = msg => { $('toast').textContent = msg; $('toast').style.opacity = 1; toastT = 2.5; };
   // ---- shop: tabs → grouped rows with icons; hover shows a side panel with stats and a level chart
-  const STAT = { hold: 'Hold to keep digging', speed: 'Dig time', reach: 'Reach', machete: 'Machete', sharp: 'Dig time', wide: 'Dig area', jump: 'Jump height', doubleJump: 'Double jump', sprint: 'Run speed', basket: 'Basket capacity', boots: 'Walk speed',
+  const STAT = { hold: 'Hold to keep digging', strength: 'Taps per truffle', speed: 'Taps while holding', reach: 'Reach', machete: 'Machete', sharp: 'Dig time', wide: 'Dig area', jump: 'Jump height', doubleJump: 'Double jump', sprint: 'Run speed', basket: 'Basket capacity', boots: 'Walk speed',
     vision: 'Sniff with F', sniffRadius: 'Sniff radius', sniffGlow: 'Glow time', sniffCooldown: 'Recharge time', luck: 'White truffle chance' };
   const good = (k, v) => (typeof v === 'boolean' ? +v : k === 'speed' || k === 'sniffCooldown' ? 1 / v : v); // bar height: higher = better
   const fmt = (u, v) => (u.show ? u.show(v) : v === true ? 'Yes' : v === false ? 'No' : v);
