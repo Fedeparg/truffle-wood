@@ -232,7 +232,19 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
 
 ## 22. Chests and collectibles (owner, Dec 15)
 - ✅ (owner) **Chests.** There is an opening animation, and the coins go straight to you with a visible floating "+N" showing what was inside.
-- ⏸ (owner) **Collectibles:** parked for now ("no tengo ni idea"). Only the chests are being built.
+- ✅ (owner) **Collectibles are fantasy-coloured truffles** (not black, which is the normal one). I have creative freedom here.
+  - **Zone 1 album, 8 truffles:**
+    - **Ruby:** glossy red with gold flecks.
+    - **Moonstone:** pale blue that glows softly in shade.
+    - **Amethyst swirl:** purple marbled with lilac.
+    - **Rainbow:** soft pastel bands all around.
+    - **Mossy:** green with a tiny sprout on top.
+    - **Ember:** dark orange with warm glowing cracks.
+    - **Starry:** navy with white star specks that twinkle.
+    - **Honey:** translucent amber with a bubble inside.
+  - **Where they are:** each is hidden in a nook (under roots, on a ledge, in a bush). You find it with sniff and dig it out with taps.
+  - **Where they go:** they go to a **Truffle album** in the Stall tab, never into the basket. Each one found shows its own little pop and its name.
+  - **Reward:** each one gives +2% sell price (`figBonus`). Later zones get their own sets.
 - My defaults for zone 1:
   - **3 chests,** each with a reason to look:
     1. On top of a big rock ledge reached by jumping across smaller rocks. You need Springy soles, and the double jump makes it easier. Contains 60 coins.
