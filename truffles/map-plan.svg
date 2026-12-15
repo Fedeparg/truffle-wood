@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000" font-family="Nunito, sans-serif">
-  <!-- Truffle Wood valley, top-down plan v2. 1 px = 1 m (1000 px = 1 km). DESIGN.md §23. Draft for review. -->
+  <!-- Truffle Wood valley, top-down plan v2. 1 px = 0.5 m (1000 px = 500 m). DESIGN.md §23. Draft for review. -->
   <rect width="1000" height="1000" fill="#262f22"/>
   <!-- playable valley -->
   <path d="M70 90 L520 40 L930 90 L960 470 L930 930 L520 965 L90 930 L40 520 Z" fill="#6f8f45" stroke="#141a10" stroke-width="26"/>
@@ -24,9 +24,9 @@
   <!-- Zone 1 -->
   <path d="M560 700 Q760 660 880 760 Q900 900 720 920 Q560 930 520 840 Z" fill="#7c9a4a" stroke="#f6c443" stroke-width="4" stroke-dasharray="12 7"/>
   <text x="710" y="790" fill="#fff6d8" font-size="24" font-weight="800" text-anchor="middle">1 · Truffle Wood</text>
-  <text x="710" y="814" fill="#fff6d8" font-size="14" text-anchor="middle">~350 × 250 m · start, cart, grove stand</text>
-  <circle cx="680" cy="860" r="34" fill="none" stroke="#fff" stroke-width="2" stroke-dasharray="4 4"/>
-  <text x="680" y="905" fill="#fff" font-size="12" text-anchor="middle">today's map (67 m)</text>
+  <text x="710" y="814" fill="#fff6d8" font-size="14" text-anchor="middle">~175 × 125 m · start, cart, grove stand</text>
+  <circle cx="680" cy="860" r="67" fill="none" stroke="#fff" stroke-width="2" stroke-dasharray="4 4"/>
+  <text x="680" y="942" fill="#fff" font-size="12" text-anchor="middle">today's map (67 m)</text>
 
   <!-- Zone 2 -->
   <path d="M120 560 Q260 480 330 560 Q390 700 330 860 Q240 900 190 800 Q140 700 120 560 Z" fill="#6c9a5a" stroke="#f6c443" stroke-width="4" stroke-dasharray="12 7"/>
@@ -53,6 +53,6 @@
   <!-- secrets -->
   <g fill="#ffe590" font-size="22"><text x="470" y="600">✦</text><text x="160" y="470">✦</text><text x="880" y="560">✦</text><text x="420" y="160">✦</text><text x="820" y="880">✦</text><text x="300" y="900">✦</text><text x="660" y="140">✦</text><text x="110" y="220">✦</text></g>
   <!-- scale -->
-  <rect x="740" y="955" width="200" height="6" fill="#fff"/><text x="840" y="985" fill="#fff" font-size="14" text-anchor="middle">200 m</text>
-  <text x="60" y="985" fill="#ffe590" font-size="14">✦ secrets: ledges, buried chests, 8 coloured truffles · total ≈ 1 km × 1 km</text>
+  <rect x="740" y="955" width="200" height="6" fill="#fff"/><text x="840" y="985" fill="#fff" font-size="14" text-anchor="middle">100 m</text>
+  <text x="60" y="985" fill="#ffe590" font-size="14">✦ secrets: ledges, buried chests, 8 coloured truffles · total ≈ 500 m × 500 m</text>
 </svg>

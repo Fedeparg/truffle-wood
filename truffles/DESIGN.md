@@ -259,7 +259,7 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
 ## 23. Level design: one connected map ✅ (owner, Dec 15)
 - (owner) The world is **one big connected map**, not separate levels.
 - (owner) It must not look like an infinite world: **natural barriers** close it in and separate the zones.
-- (owner) **Size: about 1 km × 1 km.** 240 m was "absolutamente enano". Design the map first; we solve the tech (streaming, LOD) after. A perf spike is running in parallel. Each zone is ~300–400 m. Today's 67 m circle is a small corner of zone 1.
+- (owner) **Size: 500 m × 500 m.** 240 m was "enano" and 1 km too much. Design the map first; the tech (streaming, LOD) comes after, and a perf spike is running in parallel. Each zone is ~150–200 m. Today's 67 m circle is a corner of zone 1.
 - 💡 My proposal: a valley closed in by cliffs and mountains on the far sides. Zones run in a loop around a central hill, each opened by a natural barrier:
   1. **Truffle Wood (zone 1)**, the current beech/oak grove. The cart and the starting area are here.
   2. **Riverside (zone 2)**: across a stream. The bridge is broken; you pay coins to repair it. That's a permanent world change, not an item. The first pigs are here.
