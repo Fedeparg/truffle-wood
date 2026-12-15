@@ -18,6 +18,20 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
 - Super cute. One kind: pink pig with a small brown patch over one eye (original design, inspired by the cartoon pigs the owner likes; not a copy of any show's character).
 - Another kind: Vietnamese pot-bellied mini pigs.
 
+## 2b2. Pigs: feel ✅ (owner)
+- Pigs have their own sound effects (oinks, sniffs, snuffles).
+- You can **pet** them and they're nice to you.
+- 💡 Later, separate feature: pick a pig up and throw it (e.g. off a ravine).
+
+## 2d. World variety ✅ (owner)
+- Not all dense forest: some areas with **clearings** for variety.
+- Truffles grow under trees, in the shade (owner's hunch, matches real truffles: on oak/hazel roots). 💡 So clearings hold fewer or no truffles; they're for the view, a path, the selling spot or a pig pen.
+- **God rays**: sunbeams through the leaves. A must-have visual.
+
+## 2e. Sound ✅ (owner)
+- Very soft footstep sound.
+- Original soundtrack, composed in-house: chill, autumn sunset, countryside. Mood reference: the calm village themes of Zelda BotW (original music, not a copy).
+
 ## 2c. Truffles ✅ (owner)
 - They are what you see most, so they need a good model; designed in-house (no free model expected).
 - Small variation in shape and size, but all the same kind (like the carrots in Quadrillion Carrots).
@@ -43,3 +57,19 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
 - What the pigs are for (see section 4).
 - Where you sell them.
 - Are pigs bought, or found and tamed in the forest?
+
+## 6. Feedback on the first truffle test (owner, Dec 15)
+- Truffle reads as "a turd the size of Mordor": too big and too low-res (blotchy). Needs finer, crisper detail and a smaller scale.
+- Ground leaves: keep them, but they should react a little when you walk (a light breeze kicks them up). Flat particles, but with a bit of volume (curled).
+- ✅ **Grass on the ground** even in autumn: the plain brown ground "ruins everything". The colours are otherwise fine.
+- ✅ Leaves translucent when the sun is behind them (subsurface scattering / translucency).
+- ✅ The sun must be visible in the sky.
+- Owner asks: is there a real engine for browser games, so we don't build everything from scratch? (see answer in chat; decision pending)
+
+## 7. Tech decisions (Dec 15)
+- ✅ Engine: stay on **Three.js** (owner left it to me). Reasons: our toon pipeline and code are already here; what was missing were effects, now added via libraries.
+- ✅ `postprocessing` (pmndrs, Zlib): god rays, bloom, vignette, ACES tone mapping.
+- ✅ `@dgreenheck/ez-tree` (MIT): real branching oak trees with wind sway; we add autumn tints and sun translucency.
+- Grass: 170k instanced blades with wind sway and translucency; cleared around each truffle so they stay visible.
+- Truffles: clustered under trees on dirt patches (owner: they were hidden and too spread out).
+- Pigs: procedural, `truffles/pig.js`, preview at `/truffles/pig.html`.
