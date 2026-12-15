@@ -319,3 +319,4 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
   - Fix: spread truffles across every zone, per biome, with roughly the same density as the grove. Keep only narrow paths between zones.
 - (owner, bugs) A tree spawns in the middle of the bridge. Grass and objects pop in late while moving; streaming needs to load ahead.
 - (owner) **No invisible walls.** Edges must be geometrically unclimbable and look it: sheer cliffs, impassable treelines with logs and boulders, deep water. The player can't climb slopes steeper than ~45°. Grass covers the whole map, streamed within a max draw distance.
+- (owner) Edges must hold against **maxed** movement upgrades: max jump, double jump and sprint can't get past them, and they must obviously look impassable. Jump-gated spots (ledge chest, cliff path) stay as designed.
