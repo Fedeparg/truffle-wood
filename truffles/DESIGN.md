@@ -215,3 +215,15 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
   - With the wide blade, several truffles come loose and you still click each one.
   - In the bot, a pickup costs 0.35 s per truffle and zone 1 takes ~19 min. Pacing cap is 20 min.
   - (owner) **Scoop** (Hands) returns as a pick-up upgrade: one click picks up every loose truffle within 0.7 → 2.5 m. With Scoop you can dig several out and gather them together.
+
+## 21. Ground look, panniers, loose truffles: built (Dec 15)
+- **Ground:** 5 noise layers (moss, dry olive, ochre bare patches, blue-green damp areas, reddish leaf litter) plus fine mottling, darker under tree canopies. Grass blades take the tint of the ground below them, as in BotW. The Low preset drops the mid-frequency detail.
+  - References: Ghibli/Kazuo Oga forest floors, the BotW grass tint, Filip Ruman's noise-multiply tutorial.
+- **Path:** 1.4× wider, with lighter worn ruts, darker damp edges, pebbles, and a soft fade into the grass with no hard border.
+- **Pigs:** ±6% fine grain applied before the toon ramp.
+- **Panniers:** two rounded wicker panniers with a rim and two-tone weave, on a leather strap with a brass buckle.
+  - References: Basque donkey panniers ("asto otarrea") and Moroccan market baskets.
+  - Sequence (~0.95 s): grab, twist sideways, drop, wiggle, alternating sides.
+- **Loose truffles:** in-house physics with restitution 0.35, rolling friction and spin, pushed out of tree trunks. Saved in `G.loose`.
+  - Flow: dig → the truffle lands loose → a separate click picks it up. Scoop picks up the nearby ones too.
+  - Pigs also fetch unowned loose truffles within their radius.
