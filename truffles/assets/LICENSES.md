@@ -10,3 +10,7 @@ All four packs are CC0 1.0 Universal (public domain; no attribution required).
 | Fantasy Town Kit 2.0 | Kenney (kenney.nl) | https://kenney.nl/assets/fantasy-town-kit | `License.txt` in the zip states CC0 |
 
 Raw sources and licence files are kept in `assets-src/<pack>/` (git-ignored).
+
+## In-house models (`models/custom/`)
+
+Mushrooms, truffles, plank bridges, pannier baskets and machete were made in-house in Blender (script and .blend in `assets-src/custom/`). Released as CC0 1.0 like the packs above.
