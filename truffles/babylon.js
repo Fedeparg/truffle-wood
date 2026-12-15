@@ -511,7 +511,7 @@ const hpOf = t => G.digHP[t.n] ?? S.TRUFFLE_HP, digFrac = t => 1 - hpOf(t) / S.T
 const digRadius = () => S.digRadius(G);
 let tapCD = 0, chopKick = 0; const wobbling = new Map(); // truffle -> wobble time left
 function liftTruffle(t, wob = 0) { // alive truffle drawn raised by its dig progress, tilted by the wobble
-  const f = digFrac(t), lift = f * t.s * 0.6, w = Math.sin(wob * 40) * wob * 1.6;
+  const f = digFrac(t), lift = f * t.s * 1.1, w = Math.sin(wob * 40) * wob * 1.6;
   o.position.set(t.x, t.s * 0.45 + lift, t.z); o.rotation.set(t.rot.x + w, t.rot.y, t.rot.z + w * 0.7); o.scale.setScalar(t.s); o.updateMatrix(); putM(tIM[t.v], t.i);
   o.scale.setScalar(t.s * 1.05); o.updateMatrix(); putM(tInk[t.v], t.i); }
 // a clod of dirt: a few brown bits from the dust pool
@@ -522,7 +522,7 @@ function tap(t) {
   if (S.room(G) <= 0) { sfx.nope(); ui.toast('Basket full: sell at the cart (E)'); return; }
   const hp = hpOf(t) - S.tapPower(G); chopKick = 1;
   if (hp <= 1e-9) { delete G.digHP[t.n]; wobbling.delete(t); finishDig(t); return; }
-  G.digHP[t.n] = hp; wobbling.set(t, 0.22); liftTruffle(t, 0.22); dirtFlick(t); if (audioStarted()) sfx.scratch(1 + digFrac(t) * 0.7);
+  G.digHP[t.n] = hp; save(); wobbling.set(t, 0.22); liftTruffle(t, 0.22); dirtFlick(t); if (audioStarted()) sfx.scratch(1 + digFrac(t) * 0.7);
 }
 T.forEach(t => { if (t.alive && G.digHP[t.n] != null) liftTruffle(t); }); // half-dug truffles stay half out after a reload
 function clickDig() { if (!aimed) return; if (tapCD > 0) return; tapCD = S.CLICK_INTERVAL; tap(aimed); }
@@ -538,15 +538,14 @@ const macheteNode = new B.TransformNode('macheteView', scene); macheteNode.paren
   const tip = new THREE.ConeGeometry(0.023, 0.06, 4); tip.rotateX(-Math.PI / 2); tip.rotateZ(Math.PI / 4); tip.scale(1, 0.13, 1); tip.translate(0, 0, -0.36);
   const guard = new THREE.BoxGeometry(0.07, 0.016, 0.016); guard.translate(0, 0, -0.07);
   const grip = new THREE.CylinderGeometry(0.015, 0.017, 0.13, 8); grip.rotateX(Math.PI / 2); grip.translate(0, 0, 0);
-  const steel = pbr('macheteSteel', { color: 0xc8ccd0, rough: 0.35 }), wood = pbr('macheteWood', { color: 0x6b4426 }), brass = pbr('macheteBrass', { color: 0xb08a3a, rough: 0.5 });
+  const steel = pbr('macheteSteel', { color: 0xa9a69e, rough: 0.5 }), wood = pbr('macheteWood', { color: 0x6b4426 }), brass = pbr('macheteBrass', { color: 0xb08a3a, rough: 0.5 });
   for (const [g, m] of [[blade, steel], [tip, steel], [guard, brass], [grip, wood]]) { const mesh = toMesh('machete', g); mesh.material = m; mesh.parent = macheteNode; mesh.isPickable = false; mesh.alwaysSelectAsActiveMesh = true; } }
-const MACHETE_REST = new B.Vector3(0.2, -0.2, -0.32);
-macheteNode.position.copyFrom(MACHETE_REST); macheteNode.rotation.set(-0.35, 0.25, -0.2);
+const MACHETE_REST = new B.Vector3(0.2, -0.2, -0.6), MACHETE_ROT = new B.Vector3(0.35, 0.7, 1.2); macheteNode.scaling.setAll(0.7); // tip up-left, flat of the blade toward you
 function updateMachete(dt, t) { const on = owned('machete'); macheteNode.setEnabled(on); if (!on) return;
   const k = chopKick, c = Math.sin((1 - chopKick) * Math.PI) ; // one quick chop per tap
   const th = Math.tan(cam.fov / 2) * -MACHETE_REST.z, rx = th * engine.getAspectRatio(cam) * 0.6, ry = -th * 0.62; // keep it in the lower right on any window shape
   macheteNode.position.set(rx - 0.03 * k, ry - 0.04 * k + c * 0.03, MACHETE_REST.z - 0.04 * k);
-  macheteNode.rotation.set(-0.35 - 0.45 * k + c * 0.35, 0.25, -0.2 + Math.sin(t * 1.3) * 0.02); }
+  macheteNode.rotation.set(MACHETE_ROT.x - 0.45 * k + c * 0.35, MACHETE_ROT.y, MACHETE_ROT.z + Math.sin(t * 1.3) * 0.02); }
 // the ring is full: the truffle pops out (and, with the Wide blade, every alive truffle within digRadius, as room allows)
 function finishDig(target) {
   if (!target || !target.alive || S.room(G) <= 0) return;
@@ -1079,7 +1078,7 @@ scene.executeWhenReady(async () => { await Promise.race([csm.forceCompilationAsy
 addEventListener('resize', () => engine.resize());
 const api = { scene, cam, camera: cam, engine, pipe, rays, csm, player, keys, vy, G, S, T, trees, save,
   look: (y, p) => { yaw = y; pitch = p; }, setPos: (x, z) => { player.x = x; player.z = z; },
-  pick: () => finishDig(aimed), pickT: (t) => finishDig(typeof t === 'number' ? T[t] : t), digRadius, hpOf, tap: () => clickDig(), holdDig: v => { mouseDown = v; }, machete: () => macheteNode, sell: trySell, sniff: doSniff, aimed: () => aimed,
+  pick: () => finishDig(aimed), pickT: (t) => finishDig(typeof t === 'number' ? T[t] : t), digRadius, hpOf, tap: () => clickDig(), holdDig: v => { mouseDown = v; }, machete: () => macheteNode, macheteRest: MACHETE_REST, macheteRot: MACHETE_ROT, sell: trySell, sniff: doSniff, aimed: () => aimed,
   fps: () => engine.getFps(),
   stats: async (ms = 3000) => { const si = new B.SceneInstrumentation(scene); si.captureFrameTime = true; const f0 = scene.getFrameId(), t0 = performance.now();
     await new Promise(r => setTimeout(r, ms)); const res = { fps: +(1000 * (scene.getFrameId() - f0) / (performance.now() - t0)).toFixed(1), cpuMs: +si.frameTimeCounter.average.toFixed(2), drawCalls: si.drawCallsCounter.current };

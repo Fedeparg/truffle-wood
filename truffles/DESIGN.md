@@ -203,3 +203,8 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
   - **Machete:** doubles the power of each tap. Sharper blade adds more.
   - **The feedback is the truffle itself:** each tap rises it out of the dirt a bit, wobbles it, throws dirt and makes a dig sound. On the last tap it pops out.
   - (owner) Hands must not be too good, or nobody uses the machete. Strong hands stops at 6 → 4 taps; the machete brings it to 2, and Sharper blade to 1.
+- Built (Dec 15):
+  - Each tap lifts the truffle out of the dirt, up to 1.1× its size, with a wobble, a dirt clod and a scratch sound whose pitch rises.
+  - Partial digs are saved in `G.digHP`.
+  - The machete is held low on the right of the view and bobs on each chop.
+  - The wide blade digs out everything within radius; Scoop is removed.
