@@ -79,3 +79,5 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
 - ✅ Grass much shorter (same density) so truffles show.
 - ✅ Footsteps sound by ground: grass swish, crunchy leaf litter under trees, muffled dirt on the new path. More ground types later.
 - ✅ Boundary is a visible bush hedge (was an invisible wall). Tree trunks block you. Jump with Space.
+- ❌ Tried: dense "truffle beds" (packed soil patches you clear for a bonus). Owner rejected: looks like rabbit droppings, too obviously game-y. Reverted.
+- Open: owner wants more volume and the satisfaction of clearing an area / visible progress, but in a natural-looking way.
