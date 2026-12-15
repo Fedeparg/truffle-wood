@@ -6,7 +6,7 @@ import * as S from '../sim.js';
 import { sfx } from '../sound.js';
 import { st } from './state.js';
 import { GLOW, WRAP, csm, lin, o, refreshShadows, scene, toMesh } from './scene.js';
-import { leafTex, pbr } from './world.js';
+import { groundAt, leafTex, pbr } from './world.js';
 import { spots, trees } from './vegetation.js';
 import { T, VARIANTS, instBuf, putM, tGeos } from './truffles.js';
 
@@ -115,16 +115,16 @@ const decorMat = pbr('decorM', { rough: 0.7, wrap: WRAP * 0.5, glow: GLOW * 0.5 
 const FLOWER_COLS = [0xf2f0ff, 0xc9a0e8, 0xf0c040, 0xf28a8a];
 const decorProto = [mushroomGeo(false), mushroomGeo(true), ...FLOWER_COLS.map(flowerGeo)].map((g, k) => { const m = toMesh('decor' + k, g); m.material = decorMat; m.receiveShadows = true; m.alwaysSelectAsActiveMesh = true; csm.addShadowCaster(m); const p = { mesh: m, items: [] }; writeDecor(p); return p; });
 const growing = [];
-function placeDecor(p, x, z, s, rot, animate) { const it = { x, z, s, rot, cur: animate ? 0.001 : s }; p.items.push(it); if (animate) growing.push({ p, it }); writeDecor(p); }
+function placeDecor(p, x, z, s, rot, animate, y = 0) { const it = { x, y, z, s, rot, cur: animate ? 0.001 : s }; p.items.push(it); if (animate) growing.push({ p, it }); writeDecor(p); }
 // an empty prototype keeps one zero-size instance and stays "visible", so its shaders compile at load
 // (making it visible for the first time mid-game cost a ~1 s shader-compile hang when the first mushrooms grew)
 function writeDecor(p) { const buf = new Float32Array(Math.max(1, p.items.length) * 16);
-  p.items.forEach((it, i) => { o.position.set(it.x, 0, it.z); o.rotation.copy(it.rot); o.scale.setScalar(it.cur); o.updateMatrix(); buf.set(o.matrix.elements, i * 16); });
+  p.items.forEach((it, i) => { o.position.set(it.x, it.y, it.z); o.rotation.copy(it.rot); o.scale.setScalar(it.cur); o.updateMatrix(); buf.set(o.matrix.elements, i * 16); });
   p.mesh.thinInstanceSetBuffer('matrix', buf, 16, false); }
 const DECOR_AT = [15, 45]; // truffles harvested under a tree -> mushrooms, then wildflowers
-function decorate(k, level, animate) { const [x, z] = spots[k];
-  if (level === 1) for (let i = 0; i < 6; i++) { const a = Math.random() * 6.28, r = 1 + Math.random() * 2.5; placeDecor(decorProto[i % 3 === 0 ? 1 : 0], x + Math.cos(a) * r, z + Math.sin(a) * r, 0.8 + Math.random() * 0.9, new THREE.Euler((Math.random() - 0.5) * 0.3, Math.random() * 6, (Math.random() - 0.5) * 0.3), animate); }
-  if (level === 2) for (let i = 0; i < 22; i++) { const a = Math.random() * 6.28, r = 1.2 + Math.random() * 3; placeDecor(decorProto[2 + i % 4], x + Math.cos(a) * r, z + Math.sin(a) * r, 1, new THREE.Euler(), animate); } }
+function decorate(k, level, animate, at = spots[k]) { const [x, z] = at, gy = at.length > 2 ? groundAt : () => 0; // at: [x, z, y] for zone clusters (zones.js): follow the terrain
+  if (level === 1) for (let i = 0; i < 6; i++) { const a = Math.random() * 6.28, r = 1 + Math.random() * 2.5; placeDecor(decorProto[i % 3 === 0 ? 1 : 0], x + Math.cos(a) * r, z + Math.sin(a) * r, 0.8 + Math.random() * 0.9, new THREE.Euler((Math.random() - 0.5) * 0.3, Math.random() * 6, (Math.random() - 0.5) * 0.3), animate, gy(x + Math.cos(a) * r, z + Math.sin(a) * r)); }
+  if (level === 2) for (let i = 0; i < 22; i++) { const a = Math.random() * 6.28, r = 1.2 + Math.random() * 3; placeDecor(decorProto[2 + i % 4], x + Math.cos(a) * r, z + Math.sin(a) * r, 1, new THREE.Euler(), animate, gy(x + Math.cos(a) * r, z + Math.sin(a) * r)); } }
 
 // ---------- the stall grows with your sales ----------
 let stallMeshes = [], stallLights = [], shownTier = -1;
@@ -149,4 +149,4 @@ function showStall(tier, announce) { if (tier === shownTier) return;
   cartFrame.remove(g); shownTier = tier; refreshShadows?.();
   if (announce) { st.ui.toast(`Your ${S.STALL[tier - 1]?.name.toLowerCase() || 'cart'} became a ${S.STALL[tier].name.toLowerCase()}! Truffles sell for +${Math.round((S.STALL[tier].mult - 1) * 100)}%`); sfx.cleared(); } }
 
-export { CART, DECOR_AT, NF, NL, bakeGroup, buildStall, cartCollide, cartFrame, decorate, drawHole, growing, lam, leafMesh, showStall, shownTier, updateLeaves, writeDecor };
+export { CART, DECOR_AT, holes, mounds, NF, NL, bakeGroup, buildStall, cartCollide, cartFrame, decorate, drawHole, growing, lam, leafMesh, showStall, shownTier, updateLeaves, writeDecor };

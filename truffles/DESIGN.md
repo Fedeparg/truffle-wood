@@ -343,3 +343,9 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
 - (owner, after seeing the pack pig) **Style: cute, round, cartoon low-poly.** The Quaternius pig is rejected; keep our own round pig. No high-detail remodelling (too slow).
   - Pack models are used only where they fit the cute look (trees, rocks, props).
   - Our own code-built models (pigs, truffles) get baked to `.glb` instead of being replaced.
+- **Truffles in every zone** (built):
+  - Clusters of 28 on a 16.6 m grid (grove density), seeded per cell, with stable ids. Streamed within 52 m.
+  - Saved per zone in `G.zones[id]`.
+  - The Wilds (the land between zones) has truffles too (~8.5k).
+  - Unlocks: Riverside after the bridge, Misty Pines once Jump is owned, Bramble Hollow closed (TBD).
+  - Clearing a zone takes thousands of digs: balance pass pending.

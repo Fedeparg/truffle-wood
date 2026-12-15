@@ -5,6 +5,7 @@ import * as S from '../sim.js';
 import { audio, audioStarted, sfx } from '../sound.js';
 import { readSlot, writeSlot, deleteSlot, slotKey, newSave, summary, exportText, exportName, parseImport, LAST, SLOTS as SAVE_SLOTS } from '../saves.js';
 import { createMenu } from '../menu.js';
+import { zoneLive } from './zones.js';
 import { st } from './state.js';
 import { cam, canvas, lin, params, scene, startMusic, toMesh } from './scene.js';
 import { time } from './world.js';
@@ -77,7 +78,7 @@ const markerGeo = new THREE.TorusGeometry(0.17, 0.018, 8, 32); markerGeo.rotateX
 const marker = toMesh('marker', markerGeo); marker.material = unlitMat('markerM', lin(0xffe066).scale(1.5)); marker.isVisible = false;
 function findAim() {
   let best = null, bestAlong = 1e9;
-  for (const t of T) { if (!t.alive) continue; tmp.set(t.x - camPos.x, t.s * 0.45 - camPos.y, t.z - camPos.z);
+  for (const L of [T, zoneLive()]) for (const t of L) { if (!t.alive) continue; tmp.set(t.x - camPos.x, t.y + t.s * 0.45 - camPos.y, t.z - camPos.z); // grove + streamed zone truffles (zones.js)
     const along = tmp.dot(ray); if (along <= 0 || along > REACH) continue; const perp = tmp.addScaledVector(ray, -along).length();
     if (perp < 0.16 + along * 0.025 && along < bestAlong) { best = t; bestAlong = along; } }
   return best;

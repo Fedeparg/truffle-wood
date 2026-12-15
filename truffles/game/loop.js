@@ -7,7 +7,8 @@ import { st } from './state.js';
 import { SUN_DIR, cam, canvas, csm, engine, music, o, refreshShadows, scene, sunDisc } from './scene.js';
 import { FOG_BASE, FOG_COL, GX, GY, GZ, MIST_COL, V, ZONE_NAME, groundAt, valley, walkable, wx, wz } from './world.js';
 import { onPath, trees, underTree } from './vegetation.js';
-import { T, flushInstances, glowMat, putM, tGlow, updateGrassLOD } from './truffles.js';
+import { MS, T, flushInstances, glowMat, putM, tGlow, updateGrassLOD } from './truffles.js';
+import { streamZones, zoneLive, zonePool, zoneProgress, zoneTotals } from './zones.js';
 import { cartCollide, growing, updateLeaves, writeDecor } from './props.js';
 import { G, SLOT, bridgeE, bridgePrompt, nearBridge, save, slotLive, ui } from './save.js';
 import { GRAV, camPos, doSniff, fc, fcSpeed, findAim, flyPath, flying, freeCam, jump, keys, marker, menu, player, ray, sniffAt, sniffRing, tmp, vy } from './input.js';
@@ -45,15 +46,15 @@ function frame() {
   if (document.pointerLockElement === canvas) G.meta.playTime += dt; // play time: only while actually playing
   updateGrassLOD(cam.position.x - GX, cam.position.z - GZ);
   { const base = FOG_BASE[gfx.preset] || 140, m = valley.mist; scene.fogEnd = base * (1 - 0.4 * m); scene.fogStart = Math.min(25, scene.fogEnd * 0.3); B.Color3.LerpToRef(FOG_COL, MIST_COL, m, scene.fogColor); }
-  V(() => valley.update(cam, dt, { instant: st.streamKick })); st.streamKick = false;
+  V(() => valley.update(cam, dt, { instant: st.streamKick })); streamZones(cam.position.x - GX, cam.position.z - GZ, st.streamKick); st.streamKick = false; // zone truffles near the camera (zones.js)
   sunDisc.position.copyFrom(cam.position).addInPlace(SUN_DIR.scale(180));
   // picking
   stepLoose(dt);
   // aim: buried vs loose, whichever is nearer; while the button is held only buried ones count (holding never picks up)
   st.aimed = findAim(); st.aimedLoose = null;
-  if (!st.mouseDown) { const fl = findLooseAim(); if (fl) { let along = 1e9; if (st.aimed) { tmp.set(st.aimed.x - camPos.x, st.aimed.s * 0.45 - camPos.y, st.aimed.z - camPos.z); along = tmp.dot(ray); } if (fl.along < along) { st.aimedLoose = fl.l; st.aimed = null; } } }
+  if (!st.mouseDown) { const fl = findLooseAim(); if (fl) { let along = 1e9; if (st.aimed) { tmp.set(st.aimed.x - camPos.x, st.aimed.y + st.aimed.s * 0.45 - camPos.y, st.aimed.z - camPos.z); along = tmp.dot(ray); } if (fl.along < along) { st.aimedLoose = fl.l; st.aimed = null; } } }
   st.aimedChest = findChestAim(st.aimed || st.aimedLoose); if (st.aimedChest) { st.aimed = null; st.aimedLoose = null; }
-  marker.isVisible = !!(st.aimed || st.aimedLoose || st.aimedChest); if (st.aimedChest) marker.position.set(st.aimedChest.p.x, 0.02, st.aimedChest.p.z); if (st.aimed) marker.position.set(st.aimed.x, 0.02, st.aimed.z); else if (st.aimedLoose) marker.position.set(st.aimedLoose.m.position.x, 0.02, st.aimedLoose.m.position.z);
+  marker.isVisible = !!(st.aimed || st.aimedLoose || st.aimedChest); if (st.aimedChest) marker.position.set(st.aimedChest.p.x, 0.02, st.aimedChest.p.z); if (st.aimed) marker.position.set(st.aimed.x, st.aimed.y + 0.02, st.aimed.z); else if (st.aimedLoose) marker.position.set(st.aimedLoose.m.position.x, st.aimedLoose.m.position.y - st.aimedLoose.r + 0.02, st.aimedLoose.m.position.z);
   updatePigs(dt, t);
   ui.setPrompt(st.aimedChest ? (S.stat(G, 'hold') ? 'Hold click to dig' : 'Click to dig') : chestPrompt() || (st.aimedLoose ? (S.room(G) > 0 ? 'Click to pick up' : 'Basket full') : st.aimed ? (S.stat(G, 'hold') ? 'Hold click to dig' : 'Click to dig') : (postPrompt() || pigPrompt() || bridgePrompt() || (atCart() && (G.basket.length || heldCrate) ? 'E: sell ' + (G.basket.length + (heldCrate?.data.truffles.length || 0)) + ' truffles' + (heldCrate ? ' (basket + crate)' : ' (' + S.basketValue(G) + ' coins)') : ''))));
   updateDig(dt); updateMachete(dt, t); updateChests(dt, t);
@@ -69,11 +70,11 @@ function frame() {
   // sniff pulse: ring expands from you, truffles inside light up, then fade
   st.sniffCD = Math.max(0, st.sniffCD - dt);
   { const sp = S.sniff(G), age = t - sniffAt, Rr = sp.radius * Math.min(1, age / 0.8), on = age < sp.glow + 0.8;
-    sniffRing.isVisible = age < 1.2; sniffRing.position.set(player.x, 0.05, player.z); sniffRing.scaling.setAll(Math.max(Rr, 0.01)); sniffRing.material.alpha = 0.7 * Math.max(0, 1 - age / 1.2);
+    sniffRing.isVisible = age < 1.2; sniffRing.position.set(player.x, groundAt(player.x, player.z) + 0.05, player.z); sniffRing.scaling.setAll(Math.max(Rr, 0.01)); sniffRing.material.alpha = 0.7 * Math.max(0, 1 - age / 1.2);
     glowMat.alpha = 0.9 * Math.min(1, Math.max(0, (sp.glow + 0.8 - age) / 0.8));
-    for (const g of tGlow) g.setEnabled(on);
-    if (on) for (const tr of T) { const inside = tr.alive && (tr.x - player.x) ** 2 + (tr.z - player.z) ** 2 < Rr * Rr;
-      o.position.set(tr.x, tr.s * 0.45, tr.z); o.rotation.copy(tr.rot); o.scale.setScalar(inside ? tr.s * 1.12 : 0); o.updateMatrix(); putM(tGlow[tr.v], tr.i); } }
+    for (const g of tGlow) g.setEnabled(on); for (const g of zonePool.glow) g.setEnabled(on);
+    if (on) for (const L of [T, zoneLive()]) for (const tr of L) { if (tr.i < 0) continue; const inside = tr.alive && (tr.x - player.x) ** 2 + (tr.z - player.z) ** 2 < Rr * Rr;
+      o.position.set(tr.x, tr.y + tr.s * 0.45, tr.z); o.rotation.copy(tr.rot); o.scale.setScalar(inside ? tr.s * 1.12 : 0); o.updateMatrix(); putM(MS(tr).glow[tr.v], tr.i); } }
   ui.tick(dt);
   updateLeaves(dt, t, player, speed);
   flushInstances();
@@ -90,7 +91,7 @@ scene.executeWhenReady(async () => { await Promise.race([csm.forceCompilationAsy
   console.log(`[babylon] shaders ready, first frame at ${performance.now() | 0} ms`); engine.runRenderLoop(frame); });
 addEventListener('resize', () => engine.resize());
 const api = { scene, cam, camera: cam, engine, pipe, rays, csm, player, keys, vy, G, S, T, trees, save,
-  look: (y, p) => { st.yaw = y; st.pitch = p; }, setPos: (x, z) => { player.x = x; player.z = z; vy.y = Math.max(vy.y, groundAt(x, z)); st.streamKick = true; }, valley, grove: { x: GX, y: GY, z: GZ }, zoneName: () => ZONE_NAME[valley.zoneAt(wx(player.x), wz(player.z))] ?? 'Zone', world: () => ({ x: wx(player.x), z: wz(player.z), y: GY + vy.y }), bridgeE: () => bridgeE(), nearBridge: () => nearBridge(),
+  look: (y, p) => { st.yaw = y; st.pitch = p; }, setPos: (x, z) => { player.x = x; player.z = z; vy.y = Math.max(vy.y, groundAt(x, z)); st.streamKick = true; }, valley, grove: { x: GX, y: GY, z: GZ }, zoneName: () => ZONE_NAME[valley.zoneAt(wx(player.x), wz(player.z))] ?? 'Zone', zoneProgress, zoneTotals, zoneLive, world: () => ({ x: wx(player.x), z: wz(player.z), y: GY + vy.y }), bridgeE: () => bridgeE(), nearBridge: () => nearBridge(),
   loose, pickUp, press: () => { st.mouseDown = true; pressAim(); }, release: () => { st.mouseDown = false; }, aimedLoose: () => st.aimedLoose, pick: () => finishDig(st.aimed), pickT: (t) => finishDig(typeof t === 'number' ? T[t] : t), digRadius, hpOf, tap: () => clickDig(), holdDig: v => { st.mouseDown = v; }, machete: () => macheteNode, macheteRest: MACHETE_REST, macheteRot: MACHETE_ROT, sell: trySell, sniff: doSniff, aimed: () => st.aimed,
   fps: () => engine.getFps(),
   stats: async (ms = 3000) => { const si = new B.SceneInstrumentation(scene); si.captureFrameTime = true; const f0 = scene.getFrameId(), t0 = performance.now();

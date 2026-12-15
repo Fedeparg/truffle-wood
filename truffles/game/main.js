@@ -10,6 +10,7 @@ import './vegetation.js';
 import './truffles.js';
 import './props.js';
 import './save.js';
+import './zones.js';
 import './input.js';
 import './dig.js';
 import './gfx.js';

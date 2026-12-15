@@ -22,7 +22,7 @@ const trng = mulberry32(12345);
 const truffleSpots = [];
 spots.forEach(([x, z], k) => { for (let i = 0; i < 28; i++) { const a = trng() * 6.28, r = 0.7 + Math.pow(trng(), 0.8) * 3.2; truffleSpots.push([x + Math.cos(a) * r, z + Math.sin(a) * r, k]); } });
 for (let i = 0; i < 14; i++) truffleSpots.push([(trng() - 0.5) * 3, 3 + trng() * 2.5, -1]);
-const T = truffleSpots.map(([x, z, tree], n) => ({ x, z, tree, n, v: n % VARIANTS, i: Math.floor(n / VARIANTS), s: 0.08 * (0.85 + trng() * 0.35), rot: new THREE.Euler(trng(), trng() * 6.28, trng()), alive: true, kind: 'black' }));
+const T = truffleSpots.map(([x, z, tree], n) => ({ x, z, y: 0, tree, n, v: n % VARIANTS, i: Math.floor(n / VARIANTS), s: 0.08 * (0.85 + trng() * 0.35), rot: new THREE.Euler(trng(), trng() * 6.28, trng()), alive: true, kind: 'black' }));
 const counts = Array(VARIANTS).fill(0); T.forEach(t => counts[t.v]++);
 const tIM = [], tInk = [], tGlow = [];
 // dynamic thin-instance buffers we keep references to; dirty ones are re-uploaded once per frame
@@ -43,14 +43,16 @@ for (let v = 0; v < VARIANTS; v++) {
 scene.setRenderingAutoClearDepthStencil(1, false); // glow group keeps the depth buffer but its material ignores it
 const WHITE_TINT = [3.4, 3.0, 2.2, 1], NORMAL_TINT = [1, 1, 1, 1], GLOW_C = (() => { const c = lin(0xffd21f); return [c.r, c.g, c.b, 1]; })(), GLOW_SPECIAL = [1, 1, 1, 1];
 const putM = (mesh, i) => { bufOf(mesh, 'matrix').set(o.matrix.elements, i * 16); dirty.add([mesh, 'matrix']); };
+// a truffle's instance meshes: the grove's, or the zone pool (zones.js) for streamed zone truffles (t.i < 0: not streamed in, nothing to draw)
+const GROVE_M = { im: tIM, ink: tInk, glow: tGlow }, MS = t => t.M || GROVE_M;
 function drawTruffle(t, grow = 1) {
-  const k = t.alive ? grow : 0;
-  o.position.set(t.x, t.s * 0.45 * k, t.z); o.rotation.copy(t.rot); o.scale.setScalar(t.s * k); o.updateMatrix(); putM(tIM[t.v], t.i);
-  o.scale.setScalar(t.s * 1.05 * k); o.updateMatrix(); putM(tInk[t.v], t.i);
-  o.scale.setScalar(0); o.updateMatrix(); putM(tGlow[t.v], t.i);
-  bufOf(tIM[t.v], 'color').set(t.kind === 'white' ? WHITE_TINT : NORMAL_TINT, t.i * 4);
-  bufOf(tGlow[t.v], 'color').set(t.kind === 'white' ? GLOW_SPECIAL : GLOW_C, t.i * 4);
-  dirty.add([tIM[t.v], 'color']); dirty.add([tGlow[t.v], 'color']);
+  if (t.i < 0) return; const M = MS(t), k = t.alive ? grow : 0;
+  o.position.set(t.x, t.y + t.s * 0.45 * k, t.z); o.rotation.copy(t.rot); o.scale.setScalar(t.s * k); o.updateMatrix(); putM(M.im[t.v], t.i);
+  o.scale.setScalar(t.s * 1.05 * k); o.updateMatrix(); putM(M.ink[t.v], t.i);
+  o.scale.setScalar(0); o.updateMatrix(); putM(M.glow[t.v], t.i);
+  bufOf(M.im[t.v], 'color').set(t.kind === 'white' ? WHITE_TINT : NORMAL_TINT, t.i * 4);
+  bufOf(M.glow[t.v], 'color').set(t.kind === 'white' ? GLOW_SPECIAL : GLOW_C, t.i * 4);
+  dirty.add([M.im[t.v], 'color']); dirty.add([M.glow[t.v], 'color']);
 }
 function flushInstances() { const done = new Set(); for (const [m, k] of dirty) { const id = m.uniqueId + k; if (!done.has(id)) { done.add(id); m.thinInstanceBufferUpdated(k); } } dirty.clear(); }
 const dirtGeo = new THREE.CircleGeometry(0.22, 14); dirtGeo.rotateX(-Math.PI / 2);
@@ -98,4 +100,4 @@ function updateGrassLOD(x, z) { for (const c of grassChunks) { const dx = Math.m
   const l = GRASS_LOD.findIndex(([, max]) => d < max); if (l !== c.lod) { c.lods[c.lod].setEnabled(false); c.lods[l].setEnabled(true); c.lod = l; } } }
 function setGrassDensity(k) { for (const c of grassChunks) { const n = Math.max(1, Math.round(c.n * k)); c.lods.forEach(m => { m.thinInstanceCount = n; }); if (c.seeds) c.seeds.thinInstanceCount = Math.max(1, Math.round(c.ns * k)); } }
 
-export { T, VARIANTS, drawTruffle, flushInstances, glowMat, instBuf, putM, setGrassDensity, tGeos, tGlow, tIM, tInk, tMat, tMatWhite, tpl, updateGrassLOD };
+export { MS, T, VARIANTS, dirt, drawTruffle, ink, flushInstances, glowMat, instBuf, putM, setGrassDensity, tGeos, tGlow, tIM, tInk, tMat, tMatWhite, tpl, updateGrassLOD };

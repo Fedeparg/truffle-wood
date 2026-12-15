@@ -137,8 +137,8 @@ export function stepBody(l, dt, trunks, onBounce) {
     v.y -= 9.8 * h; p.addInPlace(v.scale(h));
     for (const tr of trunks) { const ox = p.x - tr.x, oz = p.z - tr.z, od = Math.hypot(ox, oz), rr = tr.r + l.r;
       if (od < rr && od > 0) { const nx = ox / od, nz = oz / od, vn = v.x * nx + v.z * nz; p.x = tr.x + nx * rr; p.z = tr.z + nz * rr; if (vn < 0) { v.x -= 1.35 * vn * nx; v.z -= 1.35 * vn * nz; } } }
-    const ground = p.y <= l.r;
-    if (ground) { p.y = l.r;
+    const g0 = l.ground ? l.ground(p.x, p.z) : 0, ground = p.y <= g0 + l.r; // l.ground(x, z): terrain height (valley truffles; the grove is flat at 0)
+    if (ground) { p.y = g0 + l.r;
       if (v.y < -0.7) { v.y = -v.y * 0.35; v.x *= 0.75; v.z *= 0.75; l.w.scaleInPlace(0.6); if (onBounce) onBounce(l); }
       else { v.y = 0; const f = Math.max(0, 1 - 6 * h); v.x *= f; v.z *= f; l.w.scaleInPlace(f); } }
     const hs = Math.hypot(v.x, v.z); let ang = 0; // roll on the ground (axis perpendicular to motion), free spin in the air

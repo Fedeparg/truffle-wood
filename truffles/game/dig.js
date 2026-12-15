@@ -6,9 +6,10 @@ import { audioStarted, step, sfx } from '../sound.js';
 import { launch, stepBody } from '../pig-anims.js';
 import { st } from './state.js';
 import { cam, duckMusic, engine, o, refreshShadows, scene, toMesh } from './scene.js';
-import { GY, pbr, wx, wz } from './world.js';
+import { GY, groundAt, pbr, wx, wz } from './world.js';
 import { trees } from './vegetation.js';
-import { T, drawTruffle, putM, tIM, tInk, tMat, tMatWhite, tpl } from './truffles.js';
+import { MS, T, drawTruffle, putM, tIM, tInk, tMat, tMatWhite, tpl } from './truffles.js';
+import { zoneHP, zoneLive, zoneUnearth } from './zones.js';
 import { DECOR_AT, bakeGroup, buildStall, cartFrame, decorate, drawHole, showStall, shownTier } from './props.js';
 import { G, save, ui } from './save.js';
 import { REACH, aimed, aimedLoose, camPos, flying, mouseDown, player, ray, tmp } from './input.js';
@@ -19,22 +20,24 @@ Object.defineProperties(st, { trySell: { get: () => trySell } });
 // rises out of the dirt as it loses HP, wobbles, flicks a clod of dirt, and the scratch sound rises in pitch. Remaining HP is kept per truffle.
 // Clicking taps (rate-limited to CLICK_INTERVAL); with Steady hands, holding auto-taps every stat('speed') s and chains on to the next aimed truffle.
 G.digHP ||= {};
-const hpOf = t => G.digHP[t.n] ?? S.TRUFFLE_HP, digFrac = t => 1 - hpOf(t) / S.TRUFFLE_HP;
+const hpS = t => t.cl ? zoneHP(t) : G.digHP; // zone truffles keep their dig progress in G.zones[zone].digHP (zones.js)
+const hpOf = t => hpS(t)[t.n] ?? S.TRUFFLE_HP, digFrac = t => 1 - hpOf(t) / S.TRUFFLE_HP;
 const digRadius = () => S.digRadius(G);
 let tapCD = 0, chopKick = 0; Object.defineProperties(st, { chopKick: { get: () => chopKick, set: v => { chopKick = v; } } }); const wobbling = new Map(); // truffle -> wobble time left
 function liftTruffle(t, wob = 0) { // alive truffle drawn raised by its dig progress, tilted by the wobble
-  const f = digFrac(t), lift = f * t.s * 1.1, w = Math.sin(wob * 40) * wob * 1.6;
-  o.position.set(t.x, t.s * 0.45 + lift, t.z); o.rotation.set(t.rot.x + w, t.rot.y, t.rot.z + w * 0.7); o.scale.setScalar(t.s); o.updateMatrix(); putM(tIM[t.v], t.i);
-  o.scale.setScalar(t.s * 1.05); o.updateMatrix(); putM(tInk[t.v], t.i); }
+  if (t.i < 0) return; const M = MS(t), f = digFrac(t), lift = f * t.s * 1.1, w = Math.sin(wob * 40) * wob * 1.6;
+  o.position.set(t.x, t.y + t.s * 0.45 + lift, t.z); o.rotation.set(t.rot.x + w, t.rot.y, t.rot.z + w * 0.7); o.scale.setScalar(t.s); o.updateMatrix(); putM(M.im[t.v], t.i);
+  o.scale.setScalar(t.s * 1.05); o.updateMatrix(); putM(M.ink[t.v], t.i); }
+Object.defineProperties(st, { liftTruffle: { get: () => liftTruffle } }); // zones.js redraws half-dug truffles when they stream in
 // a clod of dirt: a few brown bits from the dust pool
 function dirtFlick(t) { let n = 4; for (const f of st.dust) { if (!n) break; if (f.life > 0) continue; n--; const a = Math.random() * 6.28;
-  f.life = f.max = 0.45; f.sp.position.set(wx(t.x + Math.cos(a) * 0.08), GY + 0.06, wz(t.z + Math.sin(a) * 0.08)); /* sprites are world-space */ f.v.set(Math.cos(a) * 0.9, 1.4 + Math.random(), Math.sin(a) * 0.9); f.small = true; } }
+  f.life = f.max = 0.45; f.sp.position.set(wx(t.x + Math.cos(a) * 0.08), GY + t.y + 0.06, wz(t.z + Math.sin(a) * 0.08)); /* sprites are world-space */ f.v.set(Math.cos(a) * 0.9, 1.4 + Math.random(), Math.sin(a) * 0.9); f.small = true; } }
 function tap(t) {
   if (!t || !t.alive) return;
   const hp = hpOf(t) - S.tapPower(G); // (owner) digging works with a full basket too: the truffle just stays loose on the ground
   chopKick = 1;
-  if (hp <= 1e-9) { delete G.digHP[t.n]; wobbling.delete(t); finishDig(t); return; }
-  G.digHP[t.n] = hp; save(); wobbling.set(t, 0.22); liftTruffle(t, 0.22); dirtFlick(t); if (audioStarted()) sfx.scratch(1 + digFrac(t) * 0.7);
+  if (hp <= 1e-9) { delete hpS(t)[t.n]; wobbling.delete(t); finishDig(t); return; }
+  hpS(t)[t.n] = hp; save(); wobbling.set(t, 0.22); liftTruffle(t, 0.22); dirtFlick(t); if (audioStarted()) sfx.scratch(1 + digFrac(t) * 0.7);
 }
 T.forEach(t => { if (t.alive && G.digHP[t.n] != null) liftTruffle(t); }); // half-dug truffles stay half out after a reload
 function pressAim() { if (st.aimedChest) { if (tapCD <= 0) { tapCD = S.CLICK_INTERVAL; st.tapChest(st.aimedChest); } } else if (aimedLoose) pickUp(aimedLoose); else clickDig(); } // a fresh press: pick up a loose truffle, else dig
@@ -64,9 +67,9 @@ function updateMachete(dt, t) { const on = owned('machete'); macheteNode.setEnab
 // digging out and picking up are separate). Each loose truffle needs its own fresh click to pick up.
 function finishDig(target) {
   if (!target || !target.alive) return 0;
-  const R = digRadius(), extra = R > 0 ? T.filter(o => o.alive && o !== target && Math.hypot(o.x - target.x, o.z - target.z) <= R) : [];
+  const R = digRadius(), extra = R > 0 ? [...T, ...zoneLive()].filter(o => o.alive && o !== target && Math.hypot(o.x - target.x, o.z - target.z) <= R) : [];
   const take = [target, ...extra];
-  for (const t of take) { delete G.digHP[t.n]; unearth(t); const a = Math.atan2(t.x - player.x, t.z - player.z) + (Math.random() - 0.5) * 1.6; // away from you, roughly
+  for (const t of take) { delete hpS(t)[t.n]; unearth(t); const a = Math.atan2(t.x - player.x, t.z - player.z) + (Math.random() - 0.5) * 1.6; // away from you, roughly
     spawnLoose(t, Math.sin(a), Math.cos(a)); }
   if (take.some(t => t.kind === 'white')) { sfx.special(); duckMusic(); ui.toast('A white truffle!'); } else if (audioStarted()) sfx.pick();
   if (take.length > 1) ui.toast(`Dug out ${take.length} truffles at once`);
@@ -80,10 +83,10 @@ const loose = [];
 function looseMesh(d) { const m = tpl[d.v].clone('loose'); m.setEnabled(true); m.material = d.kind === 'white' ? tMatWhite : tMat; m.scaling.setAll(d.s);
   m.rotationQuaternion = B.Quaternion.FromEulerAngles(Math.random() * 6, Math.random() * 6, Math.random() * 6); return m; }
 function spawnLoose(t, dx, dz, owner = null) {
-  const d = { x: t.x, z: t.z, kind: t.kind, v: t.v, s: t.s }; G.loose.push(d);
-  const l = { d, m: looseMesh(d), r: t.s * 0.45, owner }; launch(l, dx, dz);
-  l.m.position.set(t.x, l.r, t.z); loose.push(l); return l; }
-function restoreLoose() { for (const d of G.loose) { const l = { d, m: looseMesh(d), r: d.s * 0.45, owner: null, rest: true, restT: 0, vel: new B.Vector3(), w: new B.Vector3() }; l.m.position.set(d.x, l.r, d.z); loose.push(l); } }
+  const d = { x: t.x, z: t.z, y: t.y, kind: t.kind, v: t.v, s: t.s }; G.loose.push(d);
+  const l = { d, m: looseMesh(d), r: t.s * 0.45, ground: t.cl ? groundAt : null, owner }; launch(l, dx, dz); // zone truffles roll on the valley terrain
+  l.m.position.set(t.x, t.y + l.r, t.z); loose.push(l); return l; }
+function restoreLoose() { for (const d of G.loose) { const l = { d, m: looseMesh(d), r: d.s * 0.45, ground: d.y ? groundAt : null, owner: null, rest: true, restT: 0, vel: new B.Vector3(), w: new B.Vector3() }; l.m.position.set(d.x, (d.y ? groundAt(d.x, d.z) : 0) + l.r, d.z); loose.push(l); } }
 function removeLoose(l) { const i = loose.indexOf(l); if (i >= 0) loose.splice(i, 1); const j = G.loose.indexOf(l.d); if (j >= 0) G.loose.splice(j, 1); l.gone = true; }
 let trunks = null; // tree trunks as circles, for the loose-truffle integrator (pig-anims.js)
 function stepLoose(dt) { trunks ||= trees.map(tr => ({ x: tr.position.x, z: tr.position.z, r: tr.s * tr.trunkR }));
@@ -110,9 +113,10 @@ restoreLoose();
 // a truffle leaves the ground (player pick or pig dig): kind rolls now, hole, never respawns, counts toward the tree's harvest
 function unearth(t, extraLuck = 0) {
   if (t.kind !== 'white') t.kind = S.rollKind(G, Math.random() - extraLuck);
-  t.alive = false; G.picked.push(t.n); drawTruffle(t); drawHole(t, true); refreshShadows();
-  if (t.tree >= 0) { const n = ++G.treeHarvest[t.tree], lv = DECOR_AT.indexOf(n);
-    if (lv >= 0) { decorate(t.tree, lv + 1, true); sfx.cleared(); ui.toast(lv ? 'Wildflowers bloom where you harvested' : 'Mushrooms sprouted where you harvested'); } }
+  t.alive = false; drawTruffle(t); refreshShadows();
+  const h = t.cl ? zoneUnearth(t) /* zone truffle: G.zones[zone] (zones.js) */ : (G.picked.push(t.n), drawHole(t, true), t.tree >= 0 ? { n: ++G.treeHarvest[t.tree], at: undefined } : null);
+  if (h) { const n = h.n, lv = DECOR_AT.indexOf(n);
+    if (lv >= 0) { decorate(t.tree, lv + 1, true, h.at); sfx.cleared(); ui.toast(lv ? 'Wildflowers bloom where you harvested' : 'Mushrooms sprouted where you harvested'); } }
 }
 function trySell() {
   if (!st.atPost()) { if (G.basket.length) ui.toast("Walk to the cart or an open buyer's post to sell"); return; }
