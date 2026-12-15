@@ -11,6 +11,10 @@ import * as S from './sim.js';
 import { audio, audioStarted, step, sfx } from './sound.js';
 import { createHud } from './hud.js';
 
+// DEV: development-only UI (key help line at the bottom, FPS counter on by default). Set false for the final build.
+const DEV = true;
+if (!DEV) document.getElementById('help')?.remove();
+
 const canvas = document.getElementById('c');
 const engine = new B.Engine(canvas, false, { stencil: true, powerPreference: 'high-performance' }, false);
 engine.setHardwareScalingLevel(1 / Math.min(devicePixelRatio, 2));
@@ -82,10 +86,19 @@ hemi.diffuse = lin(0x9fb0e0); hemi.groundColor = lin(0x5a4a2a); hemi.specular = 
 const sun = new B.DirectionalLight('sun', SUN_DIR.scale(-1), scene);
 sun.diffuse = SUN_COL; sun.specular = SUN_COL; sun.intensity = 3.2;
 
-const csm = new B.CascadedShadowGenerator(2048, sun);
-csm.numCascades = 3; csm.lambda = 0.85; csm.shadowMaxZ = 70; csm.stabilizeCascades = true; csm.autoCalcDepthBounds = false;
+// One shadow map over the whole wood, rendered once and only refreshed when something that casts changes (pick, decor, stall, settings).
+// The sun never moves and the casters are static, so turning the camera costs no shadow work (cascades re-rendered 3 passes every frame).
+// The light sits at the wood's centre; extents fit all casters. A low sun compresses the ground ~8x along its direction, so 4096 is plenty.
+sun.position = SUN_DIR.scale(90); sun.autoUpdateExtends = false; sun.autoCalcShadowZBounds = false; sun.shadowMinZ = 20; sun.shadowMaxZ = 170;
+{ // fit the light's ortho box to the wood (|x|,|z| < 46, height < 13), projected into light space
+  const v = new THREE.Matrix4().lookAt(new THREE.Vector3(SUN_DIR.x, SUN_DIR.y, SUN_DIR.z), new THREE.Vector3(), new THREE.Vector3(0, 1, 0)).invert();
+  let mx = 0, my = 0; for (const x of [-46, 46]) for (const y of [0, 13]) for (const z of [-46, 46]) { const p = new THREE.Vector3(x, y, z).applyMatrix4(v); mx = Math.max(mx, Math.abs(p.x)); my = Math.max(my, Math.abs(p.y)); }
+  sun.orthoLeft = -mx; sun.orthoRight = mx; sun.orthoBottom = -my; sun.orthoTop = my; }
+const csm = new B.ShadowGenerator(4096, sun);
 csm.usePercentageCloserFiltering = true; csm.filteringQuality = B.ShadowGenerator.QUALITY_MEDIUM;
-csm.bias = 0.002; csm.normalBias = 0.02; csm.darkness = 0.15; csm.transparencyShadow = false;
+csm.bias = 0.0015; csm.normalBias = 0.02; csm.darkness = 0.15; csm.transparencyShadow = false;
+csm.getShadowMap().refreshRate = B.RenderTargetTexture.REFRESHRATE_RENDER_ONCE;
+let shadowDirty = 0; const refreshShadows = () => { shadowDirty = 2; };
 
 // ---------- material helper: PBR + wind sway + "sun shining through" ----------
 const timeMats = [];
@@ -153,9 +166,12 @@ const imgSrc = (t) => t?.image?.src || t?.source?.data?.src;
 const TREE_TINTS = [0xff8a3a, 0xffb347, 0xe0502e, 0xffc860], BUSH_TINTS = [0xc8a040, 0xd87a35, 0x9aa040];
 const trees3 = TREE_TINTS.map((tint, k) => { const t = new Tree(); t.loadPreset(k % 2 ? 'Oak Medium' : 'Oak Large'); t.options.seed = 1000 + k * 77;
   t.options.leaves.tint = tint; t.options.bark.tint = 0xc8b8a8; t.generate(); return t; });
+// LOD for the 40 ring trees (31-40 m away, in fog): same seed and shape, about half the leaf cards, each a bit bigger
+const farTrees3 = TREE_TINTS.map((tint, k) => { const t = new Tree(); t.loadPreset(k % 2 ? 'Oak Medium' : 'Oak Large'); t.options.seed = 1000 + k * 77;
+  t.options.leaves.tint = tint; t.options.bark.tint = 0xc8b8a8; t.options.leaves.count = Math.max(2, Math.round(t.options.leaves.count * 0.45)); t.options.leaves.size *= 1.35; t.generate(); return t; });
 const bushes3 = ['Bush 1', 'Bush 2', 'Bush 3'].map((name, k) => { const t = new Tree(); t.loadPreset(name); t.options.seed = 300 + k; t.options.leaves.tint = BUSH_TINTS[k]; t.generate(); return t; });
 // three's TextureLoader only sets texture.image once loaded: wait for the ez-tree data URLs
-await new Promise(res => { const ok = () => [...trees3, ...bushes3].every(t => imgSrc(t.leavesMesh.material.map) && imgSrc(t.branchesMesh.material.map)) ? res() : setTimeout(ok, 20); ok(); });
+await new Promise(res => { const ok = () => [...trees3, ...farTrees3, ...bushes3].every(t => imgSrc(t.leavesMesh.material.map) && imgSrc(t.branchesMesh.material.map)) ? res() : setTimeout(ok, 20); ok(); });
 function convertTree(t, name, tint, { leafEmissive, barkEmissive, barkColor, leafShadow = true, barkShadow = true }) {
   const lm3 = t.leavesMesh.material, bm3 = t.branchesMesh.material;
   const leafT = new B.Texture(imgSrc(lm3.map), scene); leafT.anisotropicFilteringLevel = 8;
@@ -171,23 +187,24 @@ function convertTree(t, name, tint, { leafEmissive, barkEmissive, barkColor, lea
   return { h: new THREE.Box3().setFromObject(t).max.y, trunkR: +(t.options.branch.radius[0] ?? t.options.branch.radius['0'] ?? 1), leaves, branches, mats: [] };
 }
 const treeVariants = trees3.map((t, k) => convertTree(t, 'tree' + k, TREE_TINTS[k], { leafEmissive: lin(TREE_TINTS[k]).scale(0.12), barkEmissive: lin(0x2a1d14), barkColor: 0xc8b8a8 }));
+const farVariants = farTrees3.map((t, k) => convertTree(t, 'treeFar' + k, TREE_TINTS[k], { leafEmissive: lin(TREE_TINTS[k]).scale(0.12), barkEmissive: lin(0x2a1d14), barkColor: 0xc8b8a8 }));
 const bushVariants = bushes3.map((t, k) => convertTree(t, 'bush' + k, BUSH_TINTS[k], { leafEmissive: lin(BUSH_TINTS[k]).scale(0.16), barkColor: t.options.bark.tint, barkShadow: false }));
 const trees = [];
-function tree(x, z, k) {
+function tree(x, z, k, far = false) {
   const v = treeVariants[k % treeVariants.length], s = (7 + Math.random() * 2.5) / v.h;
-  v.mats.push(mat4(new THREE.Vector3(x, 0, z), new THREE.Euler(0, Math.random() * 6.28, 0), s));
+  (far ? farVariants[k % farVariants.length] : v).mats.push(mat4(new THREE.Vector3(x, 0, z), new THREE.Euler(0, Math.random() * 6.28, 0), s));
   trees.push({ position: new THREE.Vector3(x, 0, z), s, trunkR: v.trunkR, crown: new THREE.Vector3(x, v.h * s * 0.72, z), crownR: v.h * s * 0.3 });
 }
 // a grove between the start point and the sun, plus a clearing behind the player
 const spots = [[-6, -10], [3, -14], [9, -8], [-12, -18], [0, -24], [14, -20], [-18, -8], [20, -4], [-4, -32], [10, -32], [-22, -26], [24, -16], [-26, 4], [26, 10]];
 spots.forEach(([x, z], i) => tree(x, z, i));
 // forest ring around the edge, plus a dense bush hedge closing the walkable area and a few bushes inside
-for (let i = 0; i < 40; i++) { const a = (i / 40) * 6.28 + Math.random() * 0.12, r = 31 + Math.random() * 9; tree(Math.cos(a) * r, Math.sin(a) * r, i + 3); }
+for (let i = 0; i < 40; i++) { const a = (i / 40) * 6.28 + Math.random() * 0.12, r = 31 + Math.random() * 9; tree(Math.cos(a) * r, Math.sin(a) * r, i + 3, true); }
 const BOUND = 33.5;
 const bush = (x, z, sz) => { const v = bushVariants[Math.floor(Math.random() * 3)]; v.mats.push(mat4(new THREE.Vector3(x, 0, z), new THREE.Euler(0, Math.random() * 6.28, 0), sz / v.h)); };
 for (let i = 0; i < 120; i++) { const a = (i / 120) * 6.28, r = BOUND + 1.2 + Math.random() * 1.5; bush(Math.cos(a) * r, Math.sin(a) * r, 1.6 + Math.random() * 0.9); }
 for (let i = 0; i < 18; i++) { const a = Math.random() * 6.28, r = 12 + Math.random() * 18; bush(Math.cos(a) * r, Math.sin(a) * r - 4, 0.9 + Math.random() * 0.7); }
-for (const v of [...treeVariants, ...bushVariants]) { setInstances(v.leaves, v.mats); setInstances(v.branches, v.mats); }
+for (const v of [...treeVariants, ...farVariants, ...bushVariants]) { setInstances(v.leaves, v.mats); setInstances(v.branches, v.mats); }
 
 // dirt path from the clearing into the wood (also its own footstep sound)
 const PATH = [[3, 15], [1, 9], [-1, 3], [-2, -4], [0, -12], [5, -20], [6, -30]];
@@ -250,6 +267,7 @@ const dirtGeo = new THREE.CircleGeometry(0.22, 14); dirtGeo.rotateX(-Math.PI / 2
 const dirt = toMesh('dirt', dirtGeo); dirt.material = pbr('dirtM', { color: 0x4a3322, wrap: WRAP }); dirt.receiveShadows = true; dirt.alwaysSelectAsActiveMesh = true; dirt.material.zOffset = -2;
 setInstances(dirt, T.map(t => mat4(new THREE.Vector3(t.x, 0.004, t.z), new THREE.Euler(), 1 + Math.random() * 0.3)));
 
+let grassTotal = 0; // blades are in random order, so lowering thinInstanceCount thins the lawn evenly
 // grass blades, skipping any within 0.3 m of a truffle (keeps them visible) or on the path
 { const cell = new Map(), key = (x, z) => `${Math.floor(x)},${Math.floor(z)}`;
   for (const [x, z] of truffleSpots) { const k = key(x, z); (cell.get(k) || cell.set(k, []).get(k)).push([x, z]); }
@@ -263,7 +281,7 @@ setInstances(dirt, T.map(t => mat4(new THREE.Vector3(t.x, 0.004, t.z), new THREE
     o.position.set(px, 0, pz); o.rotation.set(rx, ry, rz); o.scale.set(1, sy, 1); o.updateMatrix();
     mats.set(o.matrix.elements, n * 16); cols.set([tint.r, tint.g, tint.b, 1], n * 4); n++;
   }
-  grass.thinInstanceSetBuffer('matrix', mats.subarray(0, n * 16), 16, true);
+  grassTotal = n; grass.thinInstanceSetBuffer('matrix', mats.subarray(0, n * 16), 16, true);
   grass.thinInstanceSetBuffer('color', cols.subarray(0, n * 4), 4, true);
 }
 
@@ -309,10 +327,10 @@ const leafCols = [0xd9622b, 0xeaa43a, 0xc0441f, 0xd99a3c, 0x9a3a1e].map(c => new
 const NL = 3400, NF = 260;
 const leafMesh = toMesh('leaves', curled);
 leafMesh.material = pbr('leafM', { tex: leafTex, alpha: true, twoSided: true, translucent: 0.4, glow: GLOW * 1.6, wrap: WRAP });
-leafMesh.receiveShadows = true; leafMesh.alwaysSelectAsActiveMesh = true; csm.addShadowCaster(leafMesh);
+leafMesh.receiveShadows = true; leafMesh.alwaysSelectAsActiveMesh = true; // no shadow casting: the shadow map is static
 const leafCol = new Float32Array((NL + NF) * 4);
 const L = Array.from({ length: NL + NF }, (_, i) => {
-  const falling = i >= NL, a = Math.random() * 6.28, r = Math.sqrt(Math.random()) * (falling ? 14 : 22), tr = !falling && i % 3 ? spots[i % spots.length] : null;
+  const falling = i % 14 === 13, a = Math.random() * 6.28, r = Math.sqrt(Math.random()) * (falling ? 14 : 22), tr = !falling && i % 3 ? spots[i % spots.length] : null;
   const c = leafCols[i % 5].clone().offsetHSL((Math.random() - 0.5) * 0.04, (Math.random() - 0.5) * 0.2, (Math.random() - 0.5) * 0.12); leafCol.set([c.r, c.g, c.b, 1], i * 4);
   const lr = Math.sqrt(Math.random()) * 3.8;
   return { falling, p: tr ? new THREE.Vector3(tr[0] + Math.cos(a) * lr, 0.01, tr[1] + Math.sin(a) * lr) : new THREE.Vector3(Math.cos(a) * r, falling ? Math.random() * 8 : 0.01, Math.sin(a) * r - (falling ? 6 : 4)), v: new THREE.Vector3(),
@@ -322,8 +340,9 @@ const leafBuf = new Float32Array((NL + NF) * 16);
 leafMesh.thinInstanceSetBuffer('matrix', leafBuf, 16, false);
 leafMesh.thinInstanceSetBuffer('color', leafCol, 4, true);
 leafMesh.setBoundingInfo(new B.BoundingInfo(new B.Vector3(-50, -1, -60), new B.Vector3(50, 20, 40)));
+let leafCount = NL + NF;
 function updateLeaves(dt, t, feet, speed) {
-  for (let i = 0; i < L.length; i++) {
+  for (let i = 0; i < leafCount; i++) {
     const l = L[i];
     if (l.falling) {
       const sw = Math.sin(t * 2.2 + l.ph);
@@ -369,12 +388,14 @@ function flowerGeo(col) { const parts = [];
   const c = new THREE.SphereGeometry(0.015, 6, 4); c.translate(0, 0.225, 0); parts.push(colored(c, 0xffd040)); return mergeGeometries(parts); }
 const decorMat = pbr('decorM', { rough: 0.7, wrap: WRAP * 0.5, glow: GLOW * 0.5 });
 const FLOWER_COLS = [0xf2f0ff, 0xc9a0e8, 0xf0c040, 0xf28a8a];
-const decorProto = [mushroomGeo(false), mushroomGeo(true), ...FLOWER_COLS.map(flowerGeo)].map((g, k) => { const m = toMesh('decor' + k, g); m.material = decorMat; m.receiveShadows = true; m.alwaysSelectAsActiveMesh = true; csm.addShadowCaster(m); m.isVisible = false; return { mesh: m, items: [] }; });
+const decorProto = [mushroomGeo(false), mushroomGeo(true), ...FLOWER_COLS.map(flowerGeo)].map((g, k) => { const m = toMesh('decor' + k, g); m.material = decorMat; m.receiveShadows = true; m.alwaysSelectAsActiveMesh = true; csm.addShadowCaster(m); const p = { mesh: m, items: [] }; writeDecor(p); return p; });
 const growing = [];
 function placeDecor(p, x, z, s, rot, animate) { const it = { x, z, s, rot, cur: animate ? 0.001 : s }; p.items.push(it); if (animate) growing.push({ p, it }); writeDecor(p); }
-function writeDecor(p) { const buf = new Float32Array(p.items.length * 16);
+// an empty prototype keeps one zero-size instance and stays "visible", so its shaders compile at load
+// (making it visible for the first time mid-game cost a ~1 s shader-compile hang when the first mushrooms grew)
+function writeDecor(p) { const buf = new Float32Array(Math.max(1, p.items.length) * 16);
   p.items.forEach((it, i) => { o.position.set(it.x, 0, it.z); o.rotation.copy(it.rot); o.scale.setScalar(it.cur); o.updateMatrix(); buf.set(o.matrix.elements, i * 16); });
-  p.mesh.thinInstanceSetBuffer('matrix', buf, 16, false); p.mesh.isVisible = p.items.length > 0; }
+  p.mesh.thinInstanceSetBuffer('matrix', buf, 16, false); }
 const DECOR_AT = [15, 45]; // truffles harvested under a tree -> mushrooms, then wildflowers
 function decorate(k, level, animate) { const [x, z] = spots[k];
   if (level === 1) for (let i = 0; i < 6; i++) { const a = Math.random() * 6.28, r = 1 + Math.random() * 2.5; placeDecor(decorProto[i % 3 === 0 ? 1 : 0], x + Math.cos(a) * r, z + Math.sin(a) * r, 0.8 + Math.random() * 0.9, new THREE.Euler((Math.random() - 0.5) * 0.3, Math.random() * 6, (Math.random() - 0.5) * 0.3), animate); }
@@ -400,7 +421,7 @@ function showStall(tier, announce) { if (tier === shownTier) return;
   const cartMeshes = scene.meshes.filter(m => m.name.startsWith('cart') || m.name.startsWith('stall'));
   for (const l of lanterns) { const p = new THREE.Vector3().setFromMatrixPosition(l.matrixWorld), pl = new B.PointLight('lantern', new B.Vector3(p.x, p.y, p.z), scene);
     pl.diffuse = lin(0xffb050); pl.intensity = 2.5; pl.range = 5; pl.includedOnlyMeshes = cartMeshes; stallLights.push(pl); }
-  cartFrame.remove(g); shownTier = tier;
+  cartFrame.remove(g); shownTier = tier; refreshShadows?.();
   if (announce) { ui.toast(`Your ${S.STALL[tier - 1]?.name.toLowerCase() || 'cart'} became a ${S.STALL[tier].name.toLowerCase()}! Truffles sell for +${Math.round((S.STALL[tier].mult - 1) * 100)}%`); sfx.cleared(); } }
 
 // ---------- game state, save (own key, so the three.js and Babylon versions don't clobber each other) ----------
@@ -423,21 +444,23 @@ const player = new THREE.Vector3(0, 0, 8); let yaw = 0, pitch = 0.05; const keys
 const doSniff = () => { sniffAt = time; };
 addEventListener('keydown', e => { keys[e.code] = true;
   if (e.code === 'KeyB') ui.openShop(!ui.shopOpen());
-  if (e.code === 'Escape') ui.openShop(false);
+  if (e.code === 'Escape') { if (ui.shopOpen()) ui.openShop(false); else gfxMenu(!gfxOpen()); }
+  if (e.code === 'KeyO') gfxMenu(!gfxOpen());
+  if (e.code === 'KeyP') setGfx({ fps: !gfx.fps });
   if (e.code === 'KeyF') { if (!S.stat(G, 'vision')) ui.toast('Buy "Truffle sense" in the shop (B) to sniff out truffles');
     else if (sniffCD > 0) ui.toast(`Your nose needs ${Math.ceil(sniffCD)} s to recover`);
-    else { doSniff(); sniffCD = S.sniff(S.level(G, 'vision')).cooldown; sfx.sniff(); } }
+    else { doSniff(); sniffCD = S.sniff(G).cooldown; sfx.sniff(); } }
   if (e.code === 'Space' && vy.y <= 0) vy.v = 5.2;
   if (e.code === 'KeyE') trySell(); });
 addEventListener('keyup', e => keys[e.code] = false);
 canvas.addEventListener('mousedown', e => { audio(); if (document.pointerLockElement !== canvas) { canvas.requestPointerLock(); return; } if (e.button === 0) { mouseDown = true; tryPick(true); } });
 addEventListener('mouseup', () => mouseDown = false);
 $('start').addEventListener('click', () => { audio(); canvas.requestPointerLock(); });
-document.addEventListener('pointerlockchange', () => { $('start').style.display = document.pointerLockElement ? 'none' : (ui.shopOpen() ? 'none' : 'flex'); });
+document.addEventListener('pointerlockchange', () => { $('start').style.display = document.pointerLockElement ? 'none' : (ui.shopOpen() || gfxOpen() ? 'none' : 'flex'); });
 addEventListener('mousemove', e => { if (document.pointerLockElement !== canvas) return; yaw -= e.movementX * 0.0024; pitch = Math.max(-1.35, Math.min(1.35, pitch - e.movementY * 0.0024)); });
 
 // aim: the truffle closest to the view ray, within reach
-const REACH = 3.2, ray = new THREE.Vector3(), tmp = new THREE.Vector3(), camPos = new THREE.Vector3(); let aimed = null;
+let REACH = S.stat(G, 'reach'); const ray = new THREE.Vector3(), tmp = new THREE.Vector3(), camPos = new THREE.Vector3(); let aimed = null;
 const unlitMat = (name, c, alpha = 1) => { const m = new B.StandardMaterial(name, scene); m.disableLighting = true; m.emissiveColor = c; m.fogEnabled = false; m.alpha = alpha; m.backFaceCulling = false; return m; };
 const markerGeo = new THREE.TorusGeometry(0.17, 0.018, 8, 32); markerGeo.rotateX(Math.PI / 2);
 const marker = toMesh('marker', markerGeo); marker.material = unlitMat('markerM', lin(0xffe066).scale(1.5)); marker.isVisible = false;
@@ -453,13 +476,24 @@ const sniffRing = toMesh('sniffRing', ringGeo); sniffRing.material = unlitMat('s
 const flying = [];
 function tryPick(click, target = aimed) {
   if (!target) return; if (S.room(G) <= 0) { if (click) { sfx.nope(); ui.toast('Basket full: sell at the cart (E)'); } return; }
-  const t = target; S.pick(G, t.kind); t.alive = false; G.picked.push(t.n); drawTruffle(t); drawHole(t, true);
+  // Scoop: also take up to multi-1 other alive truffles within 1.2 m of the aimed one (nearest first), as room allows
+  const extra = T.filter(o => o.alive && o !== target && Math.hypot(o.x - target.x, o.z - target.z) < 1.2)
+    .sort((a, b) => Math.hypot(a.x - target.x, a.z - target.z) - Math.hypot(b.x - target.x, b.z - target.z));
+  const take = [target, ...extra].slice(0, Math.max(1, Math.min(S.stat(G, 'multi'), S.room(G))));
+  let white = false; for (const t of take) white = pickOne(t) || white;
+  if (white) { sfx.special(); ui.toast('A white truffle! Worth ' + S.TRUFFLES.white.coins + ' coins'); } else sfx.pick();
+  if (take.length > 1) ui.toast(`Scooped ${take.length} truffles`);
+  pickCD = S.stat(G, 'speed'); ui.hud(); refreshShadows();
+}
+// one truffle into the basket: kind rolls now (Keen nose applies at once); ones shown white at load stay white
+function pickOne(t) {
+  if (t.kind !== 'white') t.kind = S.rollKind(G);
+  S.pick(G, t.kind); t.alive = false; G.picked.push(t.n); drawTruffle(t); drawHole(t, true);
   if (t.tree >= 0) { const n = ++G.treeHarvest[t.tree], lv = DECOR_AT.indexOf(n);
     if (lv >= 0) { decorate(t.tree, lv + 1, true); sfx.cleared(); ui.toast(lv ? 'Wildflowers bloom where you harvested' : 'Mushrooms sprouted where you harvested'); } }
   const f = tpl[t.v].clone('flying'); f.setEnabled(true); f.material = t.kind === 'white' ? tMatWhite : tMat;
   f.position.set(t.x, t.s * 0.45, t.z); f.scaling.setAll(t.s); f.rotation.set(t.rot.x, t.rot.y, t.rot.z); flying.push({ m: f, t: 0 });
-  if (t.kind === 'white') { sfx.special(); ui.toast('A white truffle! Worth ' + S.TRUFFLES.white.coins + ' coins'); } else sfx.pick();
-  pickCD = S.stat(G, 'speed'); ui.hud();
+  return t.kind === 'white';
 }
 function trySell() {
   if (player.distanceTo(CART) > 3.6) { if (G.basket.length) ui.toast('Walk to the cart to sell'); return; }
@@ -467,11 +501,18 @@ function trySell() {
   const before = S.stallTier(G), n = G.basket.length, v = S.sell(G); sfx.coin(); setTimeout(() => showStall(S.stallTier(G), S.stallTier(G) > before), 900); ui.toast(`Sold ${n} truffle${n > 1 ? 's' : ''} for ${v} coin${v > 1 ? 's' : ''}`); ui.hud(); save();
 }
 ui.hud(); showStall(S.stallTier(G), false);
+// Pre-warm: build a hidden copy of the biggest stall with its lanterns so the lantern-lit shader variants compile at load.
+// (Reaching the market stall mid-game otherwise hung the game ~1 s on a shader compile.) Hidden again once shaders are ready.
+const warmStall = (() => { if (shownTier >= 2) return null;
+  const { g, lanterns } = buildStall(3); cartFrame.add(g); cartFrame.updateMatrixWorld(true); const ms = bakeGroup(cartFrame, 'warm'); cartFrame.remove(g);
+  const lit = scene.meshes.filter(m => /^(cart|stall|warm)/.test(m.name));
+  const ls = lanterns.map(() => { const pl = new B.PointLight('warmLantern', B.Vector3.Zero(), scene); pl.range = 5; pl.includedOnlyMeshes = lit; return pl; });
+  return { ms, ls }; })();
 
 // ---------- post: god rays, bloom, ACES, vignette, FXAA (MSAA optional) ----------
 const rays = new B.VolumetricLightScatteringPostProcess('godrays', { postProcessRatio: 1.0, passRatio: 0.5 }, cam, sunDisc, 60, B.Texture.BILINEAR_SAMPLINGMODE, engine, false, scene);
 rays.exposure = 0.32; rays.decay = 0.965; rays.weight = 0.55; rays.density = 0.95;
-rays.includedMeshes = [...treeVariants, ...bushVariants].flatMap(v => [v.leaves, v.branches]).concat(scene.meshes.filter(m => /^(cart|stall)/.test(m.name))); // only big occluders: cheaper occlusion pass
+rays.includedMeshes = [...treeVariants, ...farVariants, ...bushVariants].flatMap(v => [v.leaves, v.branches]).concat(scene.meshes.filter(m => /^(cart|stall)/.test(m.name))); // only big occluders: cheaper occlusion pass
 // god rays is the first pass, so it owns the scene buffer: make that HDR (+ MSAA with ?msaa=4; off by default to hold 60 fps at retina)
 rays._textureType = B.Constants.TEXTURETYPE_HALF_FLOAT; rays.samples = +(params.get('msaa') || 1);
 const pipe = new B.DefaultRenderingPipeline('pipe', true, scene, [cam]);
@@ -483,13 +524,97 @@ ip.vignetteEnabled = true; ip.vignetteWeight = 2.2; ip.vignetteColor = new B.Col
 
 // ---------- loop ----------
 const fpsEl = document.getElementById('fps');
+
+// ---------- graphics settings: presets + individual controls, saved, applied live; Auto steps quality to hold the refresh rate ----------
+const GFX_KEY = 'truffle-wood-bjs-gfx', DPR = Math.min(devicePixelRatio, 2);
+// Every preset keeps the look's identity (sunset sky, fog, god rays, bloom, leaf colours, outlines);
+// lower ones cut what you barely see: resolution, shadow-map size and filtering, grass count, falling-leaf count, MSAA.
+const PRESETS = {
+  low: { scale: 0.5, grass: 0.55, shadows: 'low', rays: true, bloom: true, aa: 'fxaa', leaves: 'low' },
+  medium: { scale: 0.62, grass: 0.8, shadows: 'low', rays: true, bloom: true, aa: 'fxaa', leaves: 'high' },
+  high: { scale: 0.75, grass: 1, shadows: 'high', rays: true, bloom: true, aa: 'fxaa', leaves: 'high' },
+  ultra: { scale: 1, grass: 1, shadows: 'high', rays: true, bloom: true, aa: 'msaa', leaves: 'high' },
+};
+const PRESET_NAMES = ['low', 'medium', 'high', 'ultra'];
+const gfx = Object.assign({ preset: 'auto', fps: DEV }, PRESETS.high, JSON.parse(localStorage.getItem(GFX_KEY) || '{}'));
+let autoLevel = 2, autoLocked = false, autoGood = 0, autoWarm = 6, autoLast = 0;
+const bushLeaves = bushVariants.map(v => v.leaves);
+function applyGfx() {
+  engine.setHardwareScalingLevel(1 / (DPR * gfx.scale));
+  grass.thinInstanceCount = Math.max(1, Math.round(grassTotal * gfx.grass));
+  leafCount = gfx.leaves === 'low' ? Math.round((NL + NF) / 2) : NL + NF; leafMesh.thinInstanceCount = leafCount;
+  // shadows: off / low (1 cascade, bushes don't cast) / high (3 cascades)
+  sun.shadowEnabled = gfx.shadows !== 'off';
+  // (filtering quality stays fixed: changing it recompiles every material, a mid-game hitch when Auto switches)
+  const size = gfx.shadows === 'high' ? 4096 : 2048; if (csm.getShadowMap().getSize().width !== size) csm.getShadowMap().resize(size);
+  const rl = csm.getShadowMap().renderList;
+  for (const m of bushLeaves) { const i = rl.indexOf(m); if (gfx.shadows === 'high' && i < 0) rl.push(m); if (gfx.shadows !== 'high' && i >= 0) rl.splice(i, 1); }
+  // god rays own the HDR scene buffer when on; otherwise the pipeline's first pass does
+  const attached = cam._postProcesses.includes(rays);
+  if (gfx.rays && !attached) cam.attachPostProcess(rays, 0); if (!gfx.rays && attached) cam.detachPostProcess(rays);
+  if (pipe.bloomEnabled !== gfx.bloom) pipe.bloomEnabled = gfx.bloom;
+  const msaa = gfx.aa === 'msaa' ? 4 : 1;
+  rays.samples = gfx.rays ? msaa : 1; pipe.samples = gfx.rays ? 1 : msaa;
+  if (pipe.fxaaEnabled !== (gfx.aa === 'fxaa')) pipe.fxaaEnabled = gfx.aa === 'fxaa';
+  fpsEl.style.display = gfx.fps ? 'block' : 'none'; refreshShadows();
+}
+function setGfx(change, fromAuto = false) {
+  Object.assign(gfx, change);
+  if (!fromAuto && !('preset' in change) && Object.keys(change).some(k => k !== 'fps')) gfx.preset = 'custom';
+  if (change.preset && PRESETS[change.preset]) Object.assign(gfx, PRESETS[change.preset]);
+  if (change.preset === 'auto') { autoLocked = false; autoGood = 0; autoWarm = 4; Object.assign(gfx, PRESETS[PRESET_NAMES[autoLevel]]); }
+  applyGfx(); if (!fromAuto) localStorage.setItem(GFX_KEY, JSON.stringify(gfx)); if (gfxOpen()) renderGfx();
+}
+// Auto: start at High; if the frame rate stays below 55 fps (target 60, also on 120 Hz screens), step down a preset.
+// After 20 s at full speed it probes one step up (never past High: Ultra is opt-in); if that drops, it goes back and stays.
+const autoWin = [];
+function autoTick(f, span) {
+  if (gfx.preset !== 'auto' || document.hidden) { autoWin.length = 0; return; }
+  if ((autoWarm -= span) > 0) return;
+  // judge ~4 s windows by their median, so a one-second hitch (tab switch, GC, another app) doesn't drop quality
+  autoWin.push(f); if (autoWin.length < 8) return;
+  const med = autoWin.sort((a, b) => a - b)[4]; autoWin.length = 0; autoLast = med;
+  const go = lv => { autoLevel = lv; autoWarm = 3; setGfx(PRESETS[PRESET_NAMES[lv]], true); };
+  // keep Medium or above whenever ~55 fps is reachable: only drop to Low below 50
+  if (med < (autoLevel === 1 ? 50 : 55) && autoLevel > 0) { if (autoGood < 0) autoLocked = true; autoGood = 0; go(autoLevel - 1); } // a failed probe up locks the level
+  else if (med >= 59 && !autoLocked && autoLevel < 2) { if (autoGood < 0) autoGood = 0; if ((autoGood += 4) >= 20) { autoGood = -1; go(autoLevel + 1); } }
+  else if (autoGood < 0) autoGood = 0;
+}
+const gfxOpen = () => $('gfx').style.display === 'block';
+function gfxMenu(on) { $('gfx').style.display = on ? 'block' : 'none'; if (on) { if (ui.shopOpen()) ui.openShop(false); renderGfx(); document.exitPointerLock(); $('start').style.display = 'none'; } else if (!document.pointerLockElement) $('start').style.display = 'flex'; }
+$('gear').addEventListener('click', e => { e.stopPropagation(); gfxMenu(!gfxOpen()); });
+function renderGfx() {
+  const p = $('gfx').querySelector('.presets');
+  p.innerHTML = ['auto', ...PRESET_NAMES].map(k => `<button data-p="${k}" class="${gfx.preset === k ? 'on' : ''}">${k[0].toUpperCase() + k.slice(1)}</button>`).join('');
+  const sel = (k, opts) => `<select data-k="${k}">${opts.map(([v, t]) => `<option value="${v}" ${String(gfx[k]) === String(v) ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
+  $('gfx-list').innerHTML = [
+    ['Render scale', `<input type="range" data-k="scale" min="0.5" max="1" step="0.05" value="${gfx.scale}"><small>${Math.round(gfx.scale * 100)}%</small>`],
+    ['Grass density', `<input type="range" data-k="grass" min="0.15" max="1" step="0.05" value="${gfx.grass}"><small>${Math.round(gfx.grass * 100)}%</small>`],
+    ['Shadows', sel('shadows', [['off', 'Off'], ['low', 'Low'], ['high', 'High']])],
+    ['God rays', sel('rays', [[true, 'On'], [false, 'Off']])],
+    ['Bloom', sel('bloom', [[true, 'On'], [false, 'Off']])],
+    ['Antialiasing', sel('aa', [['off', 'Off'], ['fxaa', 'FXAA'], ['msaa', 'MSAA 4x']])],
+    ['Leaf particles', sel('leaves', [['low', 'Low'], ['high', 'High']])],
+    ['FPS counter (P)', sel('fps', [[true, 'On'], [false, 'Off']])],
+  ].map(([l, c]) => `<label><span>${l}</span><span>${c}</span></label>`).join('');
+  $('gfx-note').textContent = gfx.preset === 'auto' ? `Auto is using ${PRESET_NAMES[autoLevel]} (${Math.round(engine.getRenderWidth())}×${Math.round(engine.getRenderHeight())} px)` : `${Math.round(engine.getRenderWidth())}×${Math.round(engine.getRenderHeight())} px`;
+}
+$('gfx').addEventListener('click', e => { const b = e.target.closest('button[data-p]'); if (b) setGfx({ preset: b.dataset.p }); });
+$('gfx').addEventListener('input', e => { const k = e.target.dataset.k; if (!k) return; let v = e.target.value;
+  v = e.target.type === 'range' ? +v : v === 'true' ? true : v === 'false' ? false : v; setGfx({ [k]: v }); });
+if (gfx.preset === 'auto') Object.assign(gfx, PRESETS[PRESET_NAMES[autoLevel]]);
+applyGfx();
+// nothing in this scene uses pointer picking: skip Babylon's per-mousemove scene pick (it ray-tests tree meshes on every move)
+scene.skipPointerMovePicking = true; scene.skipPointerDownPicking = true; scene.skipPointerUpPicking = true;
+// static meshes: freeze world matrices (thin-instance data stays dynamic)
+for (const m of scene.meshes) if (!/^(sky|sunDisc|marker|sniffRing|flying|truffleTpl)/.test(m.name)) m.freezeWorldMatrix();
 let fpsAcc = 0, fpsN = 0, fpsT = 0, stepT = 0;
-const fwd = new THREE.Vector3(), side = new THREE.Vector3(), mv = new THREE.Vector3(), down = new THREE.Vector3(0, -0.35, 0);
+const camTarget = new B.Vector3(), touched = new Set(), fwd = new THREE.Vector3(), side = new THREE.Vector3(), mv = new THREE.Vector3(), down = new THREE.Vector3(0, -0.35, 0);
 function frame() {
   const dt = Math.min(engine.getDeltaTime() / 1000, 0.05); time += dt; const t = time;
   fwd.set(-Math.sin(yaw), 0, -Math.cos(yaw)); side.set(-fwd.z, 0, fwd.x);
   mv.set(0, 0, 0).addScaledVector(fwd, (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0)).addScaledVector(side, (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0));
-  const speed = mv.lengthSq() ? 4.5 : 0; if (speed) { player.addScaledVector(mv.normalize(), speed * dt); if ((stepT -= dt) <= 0 && audioStarted() && vy.y <= 0) { step(onPath(player.x, player.z) ? 'path' : underTree(player.x, player.z) ? 'leaves' : 'grass'); stepT = 0.42; } }
+  REACH = S.stat(G, 'reach'); const speed = mv.lengthSq() ? S.stat(G, 'boots') : 0; if (speed) { player.addScaledVector(mv.normalize(), speed * dt); if ((stepT -= dt) <= 0 && audioStarted() && vy.y <= 0) { step(onPath(player.x, player.z) ? 'path' : underTree(player.x, player.z) ? 'leaves' : 'grass'); stepT = 0.42; } }
   const r = Math.hypot(player.x, player.z); if (r > BOUND) player.multiplyScalar(BOUND / r);
   for (const tr of trees) { const dx = player.x - tr.position.x, dz = player.z - tr.position.z, d = Math.hypot(dx, dz), rr = tr.s * tr.trunkR + 0.3;
     if (d < rr && d > 0) { player.x = tr.position.x + dx / d * rr; player.z = tr.position.z + dz / d * rr; } }
@@ -497,7 +622,7 @@ function frame() {
   if (player.distanceTo(cartCollide) < 1.6) player.add(tmp.copy(player).sub(cartCollide).setY(0).setLength(1.6 - player.distanceTo(cartCollide)));
   camPos.set(player.x, 1.6 + vy.y + (speed && !vy.y ? Math.sin(t * 9) * 0.03 : 0), player.z);
   ray.set(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
-  cam.position.set(camPos.x, camPos.y, camPos.z); cam.setTarget(new B.Vector3(camPos.x + ray.x, camPos.y + ray.y, camPos.z + ray.z));
+  cam.position.set(camPos.x, camPos.y, camPos.z); camTarget.set(camPos.x + ray.x, camPos.y + ray.y, camPos.z + ray.z); cam.setTarget(camTarget);
   sunDisc.position.copyFrom(cam.position).addInPlace(SUN_DIR.scale(180));
   // picking
   aimed = findAim(); marker.isVisible = !!aimed; if (aimed) marker.position.set(aimed.x, 0.02, aimed.z);
@@ -506,12 +631,12 @@ function frame() {
   for (let i = flying.length - 1; i >= 0; i--) { const f = flying[i]; f.t += dt * 4; const k = Math.min(f.t, 1);
     const p = tmp.copy(camPos).addScaledVector(ray, 0.4).add(down); f.m.position = B.Vector3.Lerp(f.m.position, new B.Vector3(p.x, p.y, p.z), k * 0.35); f.m.position.y += Math.sin(k * Math.PI) * 0.05; f.m.scaling.scaleInPlace(1 - dt * 3);
     if (f.t >= 1) { f.m.dispose(); flying.splice(i, 1); } }
-  const touched = new Set();
-  for (let i = growing.length - 1; i >= 0; i--) { const { p, it } = growing[i]; it.cur = Math.min(it.s, it.cur + dt * 1.5 * it.s); touched.add(p); if (it.cur >= it.s) growing.splice(i, 1); }
+  touched.clear();
+  for (let i = growing.length - 1; i >= 0; i--) { const { p, it } = growing[i]; it.cur = Math.min(it.s, it.cur + dt * 1.5 * it.s); touched.add(p); if (it.cur >= it.s) { growing.splice(i, 1); if (!growing.length) refreshShadows(); } }
   touched.forEach(writeDecor);
   // sniff pulse: ring expands from you, truffles inside light up, then fade
   sniffCD = Math.max(0, sniffCD - dt);
-  { const sp = S.sniff(S.level(G, 'vision')), age = t - sniffAt, Rr = sp.radius * Math.min(1, age / 0.8), on = age < sp.glow + 0.8;
+  { const sp = S.sniff(G), age = t - sniffAt, Rr = sp.radius * Math.min(1, age / 0.8), on = age < sp.glow + 0.8;
     sniffRing.isVisible = age < 1.2; sniffRing.position.set(player.x, 0.05, player.z); sniffRing.scaling.setAll(Math.max(Rr, 0.01)); sniffRing.material.alpha = 0.7 * Math.max(0, 1 - age / 1.2);
     glowMat.alpha = 0.9 * Math.min(1, Math.max(0, (sp.glow + 0.8 - age) / 0.8));
     for (const g of tGlow) g.setEnabled(on);
@@ -520,13 +645,17 @@ function frame() {
   ui.tick(dt);
   updateLeaves(dt, t, player, speed);
   flushInstances();
+  if (shadowDirty && --shadowDirty === 0) csm.getShadowMap().resetRefreshCounter();
   scene.render();
   fpsAcc += engine.getDeltaTime(); fpsN++; fpsT += dt;
-  if (fpsT > 0.5) { fpsEl.textContent = (1000 * fpsN / fpsAcc).toFixed(0) + ' fps'; fpsAcc = 0; fpsN = 0; fpsT = 0; }
+  if (fpsT > 0.5) { const f = 1000 * fpsN / fpsAcc; fpsEl.textContent = f.toFixed(0) + ' fps' + (gfx.preset === 'auto' ? ' · auto ' + PRESET_NAMES[autoLevel] : ''); autoTick(f, fpsT); fpsAcc = 0; fpsN = 0; fpsT = 0; }
 }
 console.log(`[babylon] scene built at ${performance.now() | 0} ms`);
 flushInstances();
-scene.executeWhenReady(() => { console.log(`[babylon] shaders ready, first frame at ${performance.now() | 0} ms`); engine.runRenderLoop(frame); });
+// compile the shadow-depth shaders up front too (they otherwise compile lazily during the first seconds of play)
+scene.executeWhenReady(async () => { await Promise.race([csm.forceCompilationAsync().catch(() => {}), new Promise(r => setTimeout(r, 4000))]); /* never let a stuck compile block the start */
+  if (warmStall) { warmStall.ms.forEach(m => m.setEnabled(false)); warmStall.ls.forEach(l => l.dispose()); }
+  console.log(`[babylon] shaders ready, first frame at ${performance.now() | 0} ms`); engine.runRenderLoop(frame); });
 addEventListener('resize', () => engine.resize());
 const api = { scene, cam, camera: cam, engine, pipe, rays, csm, player, keys, G, S, T, trees, save,
   look: (y, p) => { yaw = y; pitch = p; }, setPos: (x, z) => { player.x = x; player.z = z; },
@@ -540,5 +669,5 @@ api.bench = (n = 30) => { const gl = engine._gl, px = new Uint8Array(4); engine.
   for (let i = 0; i < 3; i++) frame(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
   const t0 = performance.now(); for (let i = 0; i < n; i++) frame(); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
   const ms = (performance.now() - t0) / n; engine.runRenderLoop(frame); return +ms.toFixed(2); };
-api.B = B;
+api.B = B; api.gfx = gfx; api.setGfx = setGfx; api.gfxMenu = gfxMenu; api.autoState = () => ({ autoLevel, autoLocked, autoLast });
 window.__truffles = window.__babylon = api;
