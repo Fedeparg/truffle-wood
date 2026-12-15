@@ -1,71 +1,54 @@
 # Grandma's Scarf (working title)
 
-Living design doc: holds the **current** thinking only. Past decisions go in `DECISIONS.md` if needed.
+Living design doc: holds the **current** thinking only. Research lives in `research/incrementals.md`.
 
 ## Pitch
-A humorous browser incremental. A grandma sets out to knit a scarf long enough to wrap around the Earth. At first it's a titanic task with two needles; by the end it's ridiculously easy.
+A humorous browser incremental. A grandma knits an ever-longer scarf and slowly builds a **granny industry**: a team of grannies who each take over one step of the work. The scarf is physical: it trails behind her and is used to wrap things up to keep them warm.
 
 ## Constraints
-- Runs in the browser, on the user's MacBook (M1 Pro). Free to play; donations maybe later.
-- **100% in-house and free**: no paid services or paid assets. Everything generated in code.
-- Length: about 1–1.5 hours to finish. Few, strong upgrades, each one changing how you play, not just "+X per second".
+- Browser, on the owner's MacBook (M1 Pro). Free; donations maybe later.
+- **100% in-house and free**: no paid services or assets, everything generated in code.
+- About 60–90 min to finish. Something new every 5–8 min. No prestige.
 - Tone: funny, absurd but grounded (no giant grandma).
-- Built in about 4 hours of work with agents.
+- Built fast, iterating with agents.
 
-## Core loop (current)
-- **Click to knit.** Each click adds scarf length.
-- **WASD to move the grandma.** The scarf is physical: it trails behind her, and she can only walk as far as the scarf she's knitted. Distance travelled = progress around the world.
-- **Camera pulls out as you progress**: living room → street → town → country → planet with the scarf wrapped around it.
-- **Sheep**: follow you as a flock; they supply wool (wool never runs out by design). Better wool (thicker or coloured) = more length per click.
-- **Cats**: show up, grab the end of the scarf and start unravelling it. You have to walk over and shoo them. Their job is to make you move, not to punish.
+## Core loop (v2)
+Three hand actions in a chain, so knitting can't be spammed:
+1. **Shear**: sheep graze in a meadow next to the cottage (3 at the start, placed, not spawned). Walk up and **hold** the action ~2 s to shear one. She's left bald (comic), and her wool regrows in ~30 s. Gives 1 wool.
+2. **Spin**: carry wool to the **spinning wheel** in the cottage and hold the action to spin it into a **yarn ball** (~1.5 s each). 1 wool = 1 ball = 2 m of yarn.
+3. **Knit**: click to knit. Each click turns 10 cm of yarn into scarf (20 clicks per ball). **No yarn, no knitting**: you have to go back to the meadow.
+4. **Wrap**: walk a closed loop around an object with the scarf. If the scarf goes all the way round, the object is wrapped and "kept warm", and pays **biscuits** (the currency). Bigger objects need longer scarves and pay more: garden gnome → armchair → shed → car → cottage → church tower …
 
-## Goal and scale (proposal, not yet confirmed)
-- **One scarf around the equator**: 40,075 km at 1:1 scale ("no refunds"). Covering the whole planet is an optional silly extra afterwards.
-- **Two numbers**: *scarf length* is progress, never spent, and is also the walking leash (she can walk ~60% of it). *Stitches* are the currency for upgrades, so buying never shortens the scarf.
-- Early: 1 click = 1 stitch = 5 cm. Each upgrade multiplies output ~3–10× for ~8–15× the previous cost, about one purchase every 3–6 min.
-- The final zone runs at a fixed rate, so the ending arrives on time instead of becoming a grind.
+**Biscuits** buy upgrades and hire grannies ("they work for biscuits").
 
-| Min | Zone (length) | Main action |
-|---|---|---|
-| 0–6 | Living room (0–20 m) | Click, first steps, first sheep |
-| 6–18 | Street (20 m–2 km) | Walk with the flock, first cats |
-| 18–35 | Town (2–200 km) | Helper grannies knit while you shoo |
-| 35–55 | Country (200–5,000 km) | Delegate, cat hotspots |
-| 55–80 | Planet (5,000–40,075 km) | Camera pulls out, wrap, finish |
+## The granny industry (automation chain)
+Each granny takes over one verb; her output is the next one's job (like pull → collect → box → carry):
+- **Shepherd granny**: shears sheep and leaves wool in a basket.
+- **Spinner granny**: spins basket wool into yarn balls.
+- **Knitter granny**: knits yarn balls into scarf on her own.
+- **Porter granny** (later): carries balls and wool between stations.
+Each kind has its own small upgrades (speed, capacity). Joke idea: grannies go on strike without biscuits.
 
-## Upgrades (draft)
-Knitting creates metres, walking spends them, so the two branches need each other.
+## Tools (each changes behaviour, none makes the others redundant)
+- Electric shears (shear faster, several sheep in a row).
+- Pedal spinning wheel (spin while you hold, faster).
+- Chunky needles (more cm per click).
+- More sheep (bought, not spawned).
 
-**Tools**: Bigger Needles (stitch ×4) · Crochet Hook (hold to knit while walking) · Cable Stitch (every 10th click is double) · Knitting Machine (passive stitches, clicking still ×2).
+## Cats
+A cat arrives every so often, sits on the scarf and unravels it until you walk over and shoo it. Small helps only: a **saucer of milk** that distracts cats for a while, a **bell** that shows where they come from. (Earlier "max 8% loss" rule dropped: owner found it arbitrary. Loss rule to be tuned in play.)
 
-**Getting around (speed)**: house slippers → walker with tennis balls → mobility scooter → pensioners' coach-trip bus (removes the leash, ×4 speed).
+## Camera and controls (to test)
+- WASD + mouse look, **jump** (Space), so things can be hidden around the map (collectibles).
+- Default camera: close third person over the shoulder, so the trailing scarf is visible. **First-person toggle** (C) to try how it feels; the owner is considering first person.
+- Click = knit; hold E = shear / spin / interact.
 
-**Helpers**: Granny Circle (grannies knit sections that are sewn on) · Tea Break (active ability, all grannies ×3 for 20 s) · Wool tiers (better sheep, better multiplier) · Cat Bell (arrow to the nearest cat, slows it).
+## Goal and ending: open
+- "Wrap the whole world" is in doubt: moving around a whole planet in first/third person isn't practical.
+- Current candidate: wrap ever-bigger things in the valley, with a gag finale. To decide after playing v2.
 
-**Late game**: Cat Bed Outpost (cats nap 60 s) · Ball of Yarn rolling downhill (the scarf runs ahead, you chase it) · Satellite Spool (passive from orbit, triggers the finale).
-
-## Cats and sheep (rules)
-- **Sheep**: a following flock (starts at 2, max 12, hats and colours). Wool never runs out; sheep only raise the stitch multiplier. Stragglers wander back.
-- **Cats**: one appears every max(40 s, 120 s − zone×15 s) at the scarf's tail and unravels it. Losses are capped at the last 8% of length, so it never wipes progress. Walk over and click to shoo; it stays away 90 s and you get +5 s of auto-knit. Later zones bring 2–3 at once.
-
-## Ending
-The scarf meets itself on the far side; the camera shows the planet in a cosy knot. "Done. It was a bit too long, honestly." Then: "Now she can only knit the matching hat." Credits in stitches, sheep cameo.
-
-## Scale model (architecture)
-Length spans 5 cm to 40,075 km, so one world space can't hold it literally.
-- **Zone-relative units**: each zone has its own metres-per-world-unit. The camera pull-out at a zone change *is* the rescale.
-- The sim keeps the true length in metres, separate from world positions (pure modules, no THREE).
-- The scarf is drawn as a bounded, resampled polyline of the current zone's stretch.
-- Cats spawn on the visible stretch, not the true tail.
-
-## Aesthetic and tech
-Simple 3D, low poly but reasonably detailed, all built in code from primitives.
-- Three.js + Vite (npm, project-local). Flat or toon shading, a fixed 8–12 colour palette, hemisphere + one shadowed directional light, fog, blob shadows.
-- Scarf: verlet rope for the live tail, rendered as a striped ribbon.
-- Planet view later: single scene, detail toggled by camera distance.
-- Checked in the app's Browser pane with screenshots; Playwright only if needed later.
-
-## Open questions
-- How to do the 3D for free in the browser (engine, procedural models).
-- Confirm: one scarf around the equator as the goal.
-- Tune the numbers with a dev speed multiplier once it's playable.
+## Scale and tech
+- Three.js + Vite. Toon shading, fixed palette, all models from primitives. Aim for **more detail** than v1 (faces, clothing folds, wool tufts, props).
+- World: a small valley map (cottage, meadow, village bits). World units = metres. The scarf is drawn as a bounded polyline laid along her path.
+- Logic in pure modules (`src/sim/`, no THREE) with node tests.
+- Pacing: costs `base × r^owned`, r ≈ 1.07–1.12; ×2 milestones; final purchase cheaper than the one before.
