@@ -1,6 +1,28 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><title>Truffle Wood: Babylon.js look test</title>
-<style>html,body{margin:0;height:100%;overflow:hidden;background:#000}canvas{width:100%;height:100%;display:block;touch-action:none;outline:none}
-#info{position:fixed;left:12px;bottom:10px;color:#fff8;font:13px system-ui}#fps{position:fixed;right:12px;top:10px;color:#fffa;font:12px ui-monospace,monospace}</style>
-</head><body><canvas id="c"></canvas><div id="info">Babylon.js · WASD to walk · drag to look</div><div id="fps"></div>
+<html lang="en"><head><meta charset="utf-8"><title>Truffle Wood (Babylon.js)</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#000;font-family:Georgia,serif;color:#fff8ec}
+#hud{position:fixed;top:14px;left:14px;display:flex;gap:10px}
+.chip{background:rgba(60,32,18,.55);backdrop-filter:blur(4px);border:1px solid rgba(255,220,170,.35);border-radius:14px;padding:7px 14px;font-size:18px;text-shadow:0 1px 2px #0008}
+.chip small{opacity:.75;font-size:13px;margin-right:6px}
+#cross{position:fixed;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:#fff;box-shadow:0 0 4px #000a;pointer-events:none}
+#prompt{position:fixed;left:50%;top:calc(50% + 28px);transform:translateX(-50%);font-size:16px;text-shadow:0 1px 3px #000c;pointer-events:none}
+#toast{position:fixed;left:50%;top:22%;transform:translateX(-50%);font-size:22px;text-shadow:0 2px 6px #000c;opacity:0;transition:opacity .4s;pointer-events:none;text-align:center}
+#help{position:fixed;left:14px;bottom:12px;font-size:13px;opacity:.75;text-shadow:0 1px 2px #000c}
+#start{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;background:rgba(40,20,10,.35);cursor:pointer}
+#start h1{font-size:54px;margin:0 0 8px;text-shadow:0 3px 10px #000a}#start p{margin:4px;font-size:18px}
+#shop{display:none;position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:440px;background:rgba(70,38,20,.92);border:2px solid #e8b878;border-radius:18px;padding:18px 20px;box-shadow:0 10px 40px #0009}
+#shop h2{margin:0 0 10px;font-size:26px}#shop .x{float:right;opacity:.7;font-size:14px}
+#shop-list button{display:grid;grid-template-columns:1fr auto;width:100%;text-align:left;margin:7px 0;padding:10px 12px;border-radius:12px;border:1px solid #e8b87888;background:#8a5a32;color:#fff8ec;font:inherit;cursor:pointer}
+#shop-list button:hover:not(:disabled){background:#a46c3c}#shop-list button:disabled{opacity:.5;cursor:default}
+#shop-list span{grid-column:1;font-size:13px;opacity:.8}#shop-list em{grid-row:1/3;grid-column:2;align-self:center;font-style:normal;font-weight:bold}#shop-list i{font-size:12px;opacity:.7}
+canvas#c{width:100%;height:100%;display:block;touch-action:none;outline:none}#fps{position:fixed;right:12px;top:10px;color:#fffa;font:12px ui-monospace,monospace}
+</style>
+</head><body>
+<canvas id="c"></canvas><div id="fps"></div>
+<div id="hud"><div class="chip"><small>Coins</small><span id="coins">0</span></div><div class="chip"><small>Basket</small><span id="basket">0 / 8</span></div></div>
+<div id="cross"></div><div id="prompt"></div><div id="toast"></div>
+<div id="help">WASD walk · mouse look · click pick · E sell at the cart · B shop · F sniff (truffle sense) · Space jump</div>
+<div id="start"><h1>Truffle Wood</h1><p>Click to play</p><p style="opacity:.7;font-size:14px">Pick truffles, fill your basket, sell them at the cart behind you</p></div>
+<div id="shop"><span class="x">B / Esc to close</span><h2>Upgrades</h2><div id="shop-list"></div></div>
 <script type="module" src="./babylon.js"></script></body></html>
