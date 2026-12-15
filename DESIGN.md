@@ -1,5 +1,7 @@
 # Grandma's Scarf (working title)
 
+> ⏸️ **Paused (owner, Dec 15):** no satisfying payment loop found yet. The yarn-bombing pay rate isn't satisfying, and neither are biscuits tossed at you or plates on windowsills. The last idea floated: unravel ugly jumpers into yarn balls you vacuum up. Meanwhile we're learning with `cookies/DESIGN.md`.
+
 The current design only. Old versions live in git history; research lives in `research/incrementals.md`.
 Every point is marked ✅ **decided** (by the owner) or 💡 **proposal** (not confirmed yet).
 
