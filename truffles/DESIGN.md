@@ -103,6 +103,7 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
 
 ## 12. Pigs in the game ✅ (owner): must go in next
 - Ported to Babylon (`truffles/pig-bjs.js`, preview `pig-bjs.html`).
+- ✅ (owner) Pigs already stand in **predefined spots** on the map. Hired pigs are **autonomous** and can be petted. They have **pig sounds**: oink, snort while sniffing, contented grunt, happy double-oink when petted, a squeal on finding a truffle, and a snore when asleep. These are synthesized procedurally in `pig-sound.js`. 💡 Later idea (owner, not now): picking pigs up.
 - ✅ (owner) **Pigs are found, not bought from a menu.** You meet a pig in the forest (asleep under a tree, snuffling around) and **hire it by paying truffles from your basket**, not coins. Pigs are truffle pigs, so truffles are their wage. This keeps you in the manual-picking loop: to hire you must go pick.
 - Defaults (mine, to judge in play):
   - The first pig is asleep near the edge of zone 1 and costs 10 truffles. More pigs appear as you progress, each costing more, alternating pink and potbelly.
