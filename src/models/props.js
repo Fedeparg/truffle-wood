@@ -1,13 +1,13 @@
 // Props and buildings. Metres, origin on ground, front faces +Z.
 import * as THREE from 'three';
-import { PALETTE, Builder, mesh, blobShadow } from './palette.js';
+import { PALETTE, Builder, mesh, blobShadow, glowMat } from './palette.js';
 
 const P = PALETTE;
 const PI = Math.PI;
 const box = (w, h, d) => new THREE.BoxGeometry(w, h, d);
-const cyl = (rt, rb, h, n = 8) => new THREE.CylinderGeometry(rt, rb, h, n);
+const cyl = (rt, rb, h, n = 20) => new THREE.CylinderGeometry(rt, rb, h, Math.max(n, 12));
 const ico = (r, d = 1) => new THREE.IcosahedronGeometry(r, d);
-const sph = (r, a = 7, b = 5) => new THREE.SphereGeometry(r, a, b);
+const sph = (r) => new THREE.SphereGeometry(r, 28, 18);
 
 function rng(seed) {
   let s = seed * 9301 + 49297;
@@ -373,128 +373,379 @@ export function makeCar() {
   return g;
 }
 
-function roofSlab(b, length, rows, a, side, ridgeY, colors) {
-  // slab plane in group-local space; side=+1 front (+z), -1 back
-  const run = (2.5 + 0.4);
-  const L = run / Math.cos(a);
-  const cz = side * (run / 2);
-  const cy = ridgeY - Math.tan(a) * (run / 2) + 0.04;
-  b.add(box(length, 0.1, L), P.woodDark, { y: cy, z: cz, rx: side * a });
-  for (let r = 0; r < rows; r++) {
-    const t = -L / 2 + (r + 0.5) * (L / rows);
-    const segs = 8;
-    for (let s = 0; s < segs; s++) {
-      const x = -length / 2 + (s + 0.5) * (length / segs);
-      // position along slab: rotate (0, 0.07, t) by side*a about x
-      const ang = side * a;
-      const ly = 0.07 + (r % 2) * 0.012, lz = t;
-      const py = ly * Math.cos(ang) - lz * Math.sin(ang);
-      const pz = ly * Math.sin(ang) + lz * Math.cos(ang);
-      b.add(box(length / segs - 0.01, 0.05, L / rows + 0.04), colors[(s + r) % 2], { x, y: cy + py, z: cz + pz, rx: ang, j: 0.008, seed: r * 11 + s });
+// ------------------------------------------------------------------ the cottage (exterior + walk-in interior)
+const keep = (g) => { g.userData.keep = true; return g; };
+const stoneGeo = () => keep(new THREE.IcosahedronGeometry(0.5, 2));
+const tileGeo = () => keep(new THREE.CapsuleGeometry(0.1, 0.3, 3, 8));
+const GLASS = glowMat(0xcfe8ef);
+const WARM = glowMat(0xffe39a);
+const FLAME = glowMat(0xffa23a);
+const FLAME2 = glowMat(0xffd25a);
+
+/** A wall run with rectangular openings. ax 'x' => runs along x at z=at; 'z' => along z at x=at. */
+function wallRun(b, { ax, at, a, bb, T, y0 = 0.12, H, color, holes = [] }) {
+  const piece = (u0, u1, v0, v1) => {
+    if (u1 - u0 < 0.01 || v1 - v0 < 0.01) return;
+    const u = (u0 + u1) / 2, v = (v0 + v1) / 2;
+    if (ax === 'x') b.add(box(u1 - u0, v1 - v0, T), color, { x: u, y: v, z: at });
+    else b.add(box(T, v1 - v0, u1 - u0), color, { x: at, y: v, z: u });
+  };
+  let cur = a;
+  for (const h of [...holes].sort((p, q) => p.c - q.c)) {
+    piece(cur, h.c - h.w / 2, y0, H);
+    if (h.y0 > y0) piece(h.c - h.w / 2, h.c + h.w / 2, y0, h.y0);
+    piece(h.c - h.w / 2, h.c + h.w / 2, h.y1, H);
+    cur = h.c + h.w / 2;
+  }
+  piece(cur, bb, y0, H);
+}
+
+/** Window with frame, cross mullions, glowing pane. (x,z) centre of the wall; ax run axis; out = +1/-1 outward side. */
+function windowAt(b, { ax, at, c, out, w = 1.2, y0 = 1.0, y1 = 2.0, T, shutters = true, flowers = true, seed = 1 }) {
+  const cy = (y0 + y1) / 2, h = y1 - y0;
+  const put = (u, v, su, sv, sd, off, col, o = {}) => { // su along wall, sd across wall
+    if (ax === 'x') b.add(box(su, sv, sd), col, { x: c + u, y: v, z: at + out * off, ...o });
+    else b.add(box(sd, sv, su), col, { x: at + out * off, y: v, z: c + u, ...o });
+  };
+  put(0, cy, w, h, 0.06, 0, GLASS); // pane
+  for (const s of [-1, 1]) {
+    put(s * (w / 2 + 0.05), cy, 0.12, h + 0.2, T + 0.1, 0, P.apron);
+    put(0, s > 0 ? y1 + 0.05 : y0 - 0.05, w + 0.22, 0.12, T + 0.1, 0, P.apron);
+  }
+  put(0, cy, 0.06, h, 0.1, 0, P.apron); // mullions
+  put(0, cy, w, 0.06, 0.1, 0, P.apron);
+  put(0, y0 - 0.1, w + 0.4, 0.07, 0.3, T / 2 + 0.08, P.stone); // sill
+  if (shutters) for (const s of [-1, 1]) {
+    put(s * (w / 2 + 0.36), cy, 0.34, h + 0.12, 0.07, T / 2 + 0.05, P.leafDark, { ry: 0 });
+    for (let i = 0; i < 4; i++) put(s * (w / 2 + 0.36), y0 + 0.2 + i * (h - 0.2) / 3, 0.2, 0.035, 0.09, T / 2 + 0.06, P.leaf);
+  }
+  if (flowers) { // flower box with blooms
+    put(0, y0 - 0.22, w + 0.1, 0.22, 0.26, T / 2 + 0.2, P.wood);
+    const cols = [P.scarfA, P.scarfB, P.dressRose, 0xffffff, P.scarfC];
+    for (let i = 0; i < 7; i++) {
+      const u = -w / 2 + 0.1 + i * ((w - 0.2) / 6);
+      const o = T / 2 + 0.2;
+      const pos = ax === 'x' ? { x: c + u, z: at + out * o } : { x: at + out * o, z: c + u };
+      b.add(sph(0.1), i % 2 ? P.leaf : P.leafLight, { ...pos, y: y0 - 0.06, s: [1, 0.8, 1] });
+      b.add(sph(0.055), cols[(i + seed) % cols.length], { ...pos, y: y0 + 0.04 + (i % 3) * 0.03 });
     }
   }
 }
 
 export function makeCottage() {
   const g = new THREE.Group();
-  const W = 6, D = 5, H = 2.4, T = 0.25;
-  const wall = P.cream;
-  const b = new Builder();
-  b.add(box(W + 0.2, 0.15, D + 0.2), P.stone, { y: 0.075 }); // plinth
-  b.add(box(W - 0.2, 0.06, D - 0.2), P.woodLight, { y: 0.16 }); // floor
-  for (let i = 0; i < 6; i++) b.add(box(W - 0.2, 0.012, 0.02), P.wood, { y: 0.195, z: -D / 2 + 0.6 + i * 0.75 }); // plank lines
-  // back wall and two side walls with gable tops
-  b.add(box(W, H, T), wall, { y: H / 2 + 0.1, z: -D / 2 + T / 2, j: 0.005 });
-  // front wall with a door gap
-  const doorW = 1.1, fz = D / 2 - T / 2;
-  const sideLen = (W - doorW) / 2;
-  b.add(box(sideLen, H, T), wall, { x: -(doorW / 2 + sideLen / 2), y: H / 2 + 0.1, z: fz, j: 0.005, seed: 1 });
-  b.add(box(sideLen, H, T), wall, { x: doorW / 2 + sideLen / 2, y: H / 2 + 0.1, z: fz, j: 0.005, seed: 2 });
-  b.add(box(doorW, H - 2.0, T), wall, { y: 2.0 + (H - 2.0) / 2 + 0.1, z: fz });
-  // gable end walls (triangle prism)
-  const shape = new THREE.Shape();
-  shape.moveTo(-D / 2, 0); shape.lineTo(D / 2, 0); shape.lineTo(0, H * 0.54 + 0.2); shape.lineTo(-D / 2, 0);
-  const gableGeo = new THREE.ExtrudeGeometry(shape, { depth: T, bevelEnabled: false });
-  for (const s of [-1, 1]) {
-    b.add(box(T, H, D), wall, { x: (W / 2 - T / 2) * s, y: H / 2 + 0.1, j: 0.005, seed: 5 });
-    b.add(gableGeo, wall, { x: s > 0 ? W / 2 : -W / 2 + T, y: H + 0.1, ry: -PI / 2 });
-  }
-  // timber beams
-  for (const x of [-W / 2 + 0.1, W / 2 - 0.1]) b.add(box(0.2, H, 0.2), P.wood, { x, y: H / 2 + 0.1, z: D / 2 - 0.1 });
-  b.add(box(W, 0.14, 0.12), P.wood, { y: H + 0.1, z: D / 2 + 0.02 });
-  // door frame, open door
-  b.add(box(0.1, 2.05, 0.3), P.wood, { x: -doorW / 2 - 0.05, y: 1.125, z: fz });
-  b.add(box(0.1, 2.05, 0.3), P.wood, { x: doorW / 2 + 0.05, y: 1.125, z: fz });
-  b.add(box(doorW + 0.2, 0.1, 0.3), P.wood, { y: 2.15, z: fz });
-  b.add(box(1.6, 0.14, 0.7), P.stone, { y: 0.07, z: D / 2 + 0.45, j: 0.01 }); // doorstep
-  // windows with frames, panes, mullions, flower boxes
-  const winXs = [[-2.0, D / 2 + 0.01, 0, 1]];
-  const windows = [[-2.1, fz + 0.05, 0], [2.1, fz + 0.05, 0]];
-  for (const [x, z] of windows) {
-    b.add(box(1.0, 0.9, 0.06), P.glass, { x, y: 1.5, z });
-    b.add(box(1.2, 0.1, 0.14), P.apron, { x, y: 2.0, z: z + 0.02 });
-    b.add(box(1.2, 0.1, 0.14), P.apron, { x, y: 1.0, z: z + 0.02 });
-    b.add(box(0.1, 1.0, 0.14), P.apron, { x: x - 0.55, y: 1.5, z: z + 0.02 });
-    b.add(box(0.1, 1.0, 0.14), P.apron, { x: x + 0.55, y: 1.5, z: z + 0.02 });
-    b.add(box(0.05, 0.9, 0.1), P.apron, { x, y: 1.5, z: z + 0.03 });
-    b.add(box(1.0, 0.05, 0.1), P.apron, { x, y: 1.5, z: z + 0.03 });
-    b.add(box(0.14, 1.1, 0.06), P.leafDark, { x: x - 0.7, y: 1.5, z: z + 0.04 }); // shutters
-    b.add(box(0.14, 1.1, 0.06), P.leafDark, { x: x + 0.7, y: 1.5, z: z + 0.04 });
-    b.add(box(1.1, 0.2, 0.25), P.wood, { x, y: 0.88, z: z + 0.15 }); // flower box
-    const r = rng(Math.round(x * 3));
-    for (let i = 0; i < 6; i++) {
-      b.add(ico(0.09, 0), P.leaf, { x: x - 0.45 + i * 0.18, y: 1.03, z: z + 0.15, j: 0.01, seed: i });
-      b.add(sph(0.05, 5, 4), [P.scarfA, P.scarfB, P.dressRose][i % 3], { x: x - 0.45 + i * 0.18 + (r() - 0.5) * 0.06, y: 1.12, z: z + 0.17 });
+  const W = 7, D = 6, H = 2.7, T = 0.28, FY = 0.16; // floor top at FY
+  const RIDGE = H + 1.9;
+  const cream = 0xf3e3c6;
+  const fz = D / 2 - T / 2, sx = W / 2 - T / 2; // wall centre-lines
+  const doorW = 1.2, doorH = 2.15;
+  const win = { w: 1.2, y0: 1.0, y1: 2.0 };
+
+  // ---- foundation + floor
+  const base = new Builder();
+  base.add(box(W + 0.5, 0.16, D + 0.5), P.stoneDark, { y: 0.08 });
+  base.add(box(W - 0.1, 0.1, D - 0.1), P.woodLight, { y: FY - 0.05 });
+  for (let i = 1; i < 12; i++) base.add(box(0.025, 0.012, D - 0.3), P.wood, { x: -W / 2 + i * (W / 12), y: FY + 0.005 }); // plank seams
+  // lumpy stone footing outside (all around, a gap for the door)
+  const stones = (ax, at, a, bb, out, gap) => {
+    for (let row = 0; row < 2; row++) for (let u = a + 0.3 + row * 0.24; u < bb - 0.2; u += 0.5) {
+      if (gap !== undefined && Math.abs(u - gap) < doorW / 2 + 0.3) continue;
+      const sd = 0.22 + (Math.sin(u * 7.1 + row) * 0.5 + 0.5) * 0.06;
+      const col = ((Math.round(u * 2) + row) % 3 === 0) ? P.stoneDark : P.stone;
+      const o = { y: 0.3 + row * 0.33, s: [0.3 + sd * 0.4, 0.17, 0.12], j: 0.012, seed: Math.round(u * 10) + row };
+      if (ax === 'x') base.add(stoneGeo(), col, { ...o, x: u, z: at + out * 0.0, s: [0.3 + sd * 0.4, 0.17, 0.2] });
+      else base.add(stoneGeo(), col, { ...o, x: at, z: u, s: [0.2, 0.17, 0.3 + sd * 0.4] });
     }
+  };
+  stones('x', D / 2 + 0.02, -W / 2, W / 2, 1, 0);
+  stones('x', -D / 2 - 0.02, -W / 2, W / 2, -1);
+  stones('z', W / 2 + 0.02, -D / 2, D / 2, 1);
+  stones('z', -W / 2 - 0.02, -D / 2, D / 2, -1);
+  g.add(base.build());
+
+  // ---- interior floor decor (room dressing)
+  const room = new Builder();
+  // oval rug (round, striped in scarf colours)
+  const rug = [[1.55, P.rugTrim], [1.4, P.scarfA], [1.28, P.rug], [1.15, P.scarfB], [1.03, P.rug], [0.9, P.scarfC], [0.78, P.rugTrim]];
+  rug.forEach(([r, c], i) => room.add(cyl(r, r, 0.022, 36), c, { x: 0.3, y: FY + 0.012 + i * 0.0035, z: 0.55, s: [1.45, 1, 1] }));
+  // a sleeping cat blob on the rug edge? (kept as a soft orange cushion)
+  room.add(sph(0.22), P.cat, { x: 1.7, y: FY + 0.08, z: 0.9, s: [1.4, 0.55, 1], j: 0.01 });
+  room.add(sph(0.12), P.cat, { x: 2.0, y: FY + 0.1, z: 0.95, s: [1, 0.8, 1] });
+  room.add(new THREE.ConeGeometry(0.04, 0.08, 4), P.catDark, { x: 1.96, y: FY + 0.2, z: 0.9 });
+  room.add(new THREE.ConeGeometry(0.04, 0.08, 4), P.catDark, { x: 2.06, y: FY + 0.2, z: 1.0 });
+  // wainscot panels inside
+  const wain = (ax, at, a, bb, inward) => { // one run, skip door gap handled by caller
+    const L = bb - a, u = (a + bb) / 2;
+    if (ax === 'x') room.add(box(L, 0.9, 0.05), P.woodLight, { x: u, y: FY + 0.45, z: at });
+    else room.add(box(0.05, 0.9, L), P.woodLight, { x: at, y: FY + 0.45, z: u });
+  };
+  const innerX = W / 2 - T, innerZ = D / 2 - T;
+  wain('x', -innerZ + 0.025, -innerX, innerX);
+  wain('x', innerZ - 0.025, -innerX, -doorW / 2 - 0.05);
+  wain('x', innerZ - 0.025, doorW / 2 + 0.05, innerX);
+  wain('z', -innerX + 0.025, -innerZ, innerZ);
+  wain('z', innerX - 0.025, -innerZ, innerZ);
+  for (const [ax, at, a, bb] of [['x', -innerZ + 0.04, -innerX, innerX], ['z', -innerX + 0.04, -innerZ, innerZ], ['z', innerX - 0.04, -innerZ, innerZ]]) { // chair rail
+    if (ax === 'x') room.add(box(bb - a, 0.07, 0.09), P.wood, { y: FY + 0.92, z: at });
+    else room.add(box(0.09, 0.07, bb - a), P.wood, { x: at, y: FY + 0.92, z: (a + bb) / 2 });
   }
-  // side windows
-  for (const s of [-1, 1]) {
-    b.add(box(0.06, 0.8, 0.8), P.glass, { x: (W / 2 - 0.1) * s + 0.03 * s, y: 1.5, z: 0.4 });
-    b.add(box(0.14, 0.08, 1.0), P.apron, { x: (W / 2) * s, y: 1.95, z: 0.4 });
-    b.add(box(0.14, 0.08, 1.0), P.apron, { x: (W / 2) * s, y: 1.05, z: 0.4 });
-    b.add(box(0.14, 0.9, 0.08), P.apron, { x: (W / 2) * s, y: 1.5, z: 0.4 });
+  g.add(room.build());
+
+  // ---- walls: separate groups so the game can cut away the ones facing the camera
+  const walls = {};
+  const mk = (name) => { walls[name] = new THREE.Group(); walls[name].name = 'wall_' + name; g.add(walls[name]); return new Builder({ ink: 0.035 }); };
+  const timber = (b, ax, at, out, a, bb, openings) => {
+    const put = (u, v, su, sv, sd, off, o = {}) => {
+      if (ax === 'x') b.add(box(su, sv, sd), P.wood, { x: u, y: v, z: at + out * off, ...o });
+      else b.add(box(sd, sv, su), P.wood, { x: at + out * off, y: v, z: u, ...o });
+    };
+    put((a + bb) / 2, H - 0.08, bb - a + 0.1, 0.18, T + 0.12, 0); // top plate
+    put((a + bb) / 2, 0.82, bb - a, 0.12, T + 0.1, 0); // sill beam above stone base
+    for (const u of [a + 0.06, bb - 0.06]) put(u, (H + 0.8) / 2, 0.16, H - 0.8 + 0.1, T + 0.12, 0);
+    for (const o of openings) for (const s of [-1, 1]) {
+      const u = o.c + s * (o.w / 2 + 0.7);
+      if (u > a + 0.3 && u < bb - 0.3) put(u, (H + 0.8) / 2, 0.12, H - 0.8, T + 0.1, 0);
+    }
+  };
+
+  // FRONT (+z): door + 2 windows
+  {
+    const b = mk('front');
+    const holes = [{ c: 0, w: doorW, y0: 0, y1: doorH }, { c: -2.1, w: win.w, y0: win.y0, y1: win.y1 }, { c: 2.1, w: win.w, y0: win.y0, y1: win.y1 }];
+    wallRun(b, { ax: 'x', at: fz, a: -W / 2, bb: W / 2, T, H, color: cream, holes });
+    timber(b, 'x', fz, 1, -W / 2, W / 2, holes);
+    for (const c of [-2.1, 2.1]) windowAt(b, { ax: 'x', at: fz, c, out: 1, T, seed: c > 0 ? 2 : 0 });
+    // door frame, arch of beams, open door leaf swung inward, step, lantern, mat
+    for (const s of [-1, 1]) b.add(box(0.14, doorH + 0.1, T + 0.14), P.wood, { x: s * (doorW / 2 + 0.07), y: doorH / 2 + 0.05, z: fz });
+    b.add(box(doorW + 0.5, 0.18, T + 0.2), P.wood, { y: doorH + 0.1, z: fz });
+    b.add(box(doorW + 0.9, 0.12, 0.5), P.roofRed2, { y: doorH + 0.5, z: fz + 0.3, rx: 0.35 }); // little porch hood
+    for (const s of [-1, 1]) b.add(box(0.1, 0.5, 0.1), P.wood, { x: s * (doorW / 2 + 0.4), y: doorH + 0.2, z: fz + 0.15, rx: -0.5 });
+    b.add(box(doorW + 0.8, 0.14, 0.8), P.stone, { y: 0.07, z: D / 2 + 0.4 }); // step
+    b.add(box(0.85, 0.03, 0.55), P.scarfA, { y: 0.16, z: D / 2 + 0.55 }); // welcome mat
+    b.add(box(0.85, 0.032, 0.08), P.scarfB, { y: 0.16, z: D / 2 + 0.55 });
+    const leaf = new Builder({ ink: 0.035 });
+    leaf.add(box(doorW - 0.05, doorH - 0.05, 0.1), P.woodLight, { x: (doorW - 0.05) / 2, y: (doorH - 0.05) / 2 });
+    for (let i = 0; i < 4; i++) leaf.add(box(doorW - 0.4, 0.03, 0.12), P.wood, { x: (doorW - 0.05) / 2, y: 0.4 + i * 0.5 }); // planks lines
+    leaf.add(sph(0.045), P.mustard, { x: doorW - 0.2, y: 1.05, z: 0.08 });
+    leaf.add(box(0.5, 0.38, 0.12), GLASS, { x: (doorW - 0.05) / 2, y: 1.6, z: 0.0 });
+    const door = leaf.build();
+    door.position.set(-doorW / 2, 0, fz);
+    door.rotation.y = 1.25; // swung open into the room
+    door.position.z = fz - 0.05;
+    walls.front.add(door);
+    // lantern by the door
+    b.add(box(0.14, 0.2, 0.14), WARM, { x: 1.0, y: 1.9, z: fz + 0.3 });
+    b.add(box(0.06, 0.06, 0.25), P.charcoal, { x: 1.0, y: 2.05, z: fz + 0.15 });
+    // ivy climbing the right corner
+    const rnd = rng(9);
+    for (let i = 0; i < 14; i++) b.add(sph(0.14 + rnd() * 0.08), i % 3 ? P.leaf : P.leafDark, { x: W / 2 - 0.15 + (rnd() - 0.5) * 0.25, y: 0.9 + i * 0.13 + rnd() * 0.2, z: fz + 0.16, s: [1, 1, 0.6], j: 0.02, seed: i });
+    walls.front.add(b.build());
   }
-  // chimney
-  const chim = new THREE.Group();
-  chim.position.set(-1.8, 0, -0.9);
-  const cb = new Builder();
-  cb.add(box(0.7, 2.4, 0.7), P.stone, { y: 3.3, j: 0.015 });
-  for (let i = 0; i < 6; i++) cb.add(box(0.74, 0.05, 0.74), P.stoneDark, { y: 2.3 + i * 0.4 });
-  cb.add(box(0.85, 0.12, 0.85), P.stoneDark, { y: 4.55 });
-  for (const [x, z] of [[-0.28, -0.28], [0.28, 0.28]]) cb.add(box(0.12, 0.2, 0.12), P.stoneDark, { x, y: 4.7, z });
-  chim.add(cb.build());
-  g.add(chim);
-  // roof (separate group so the game can hide it)
+  // BACK (-z): window; fireplace stack is separate
+  {
+    const b = mk('back');
+    const holes = [{ c: 1.4, w: win.w, y0: win.y0, y1: win.y1 }];
+    wallRun(b, { ax: 'x', at: -fz, a: -W / 2, bb: W / 2, T, H, color: cream, holes });
+    timber(b, 'x', -fz, -1, -W / 2, W / 2, holes);
+    windowAt(b, { ax: 'x', at: -fz, c: 1.4, out: -1, T, shutters: true, flowers: false });
+    walls.back.add(b.build());
+  }
+  // LEFT (-x) and RIGHT (+x)
+  for (const [name, s] of [['left', -1], ['right', 1]]) {
+    const b = mk(name);
+    const holes = [{ c: s < 0 ? 0.4 : 1.2, w: win.w, y0: win.y0, y1: win.y1 }];
+    wallRun(b, { ax: 'z', at: s * sx, a: -D / 2, bb: D / 2, T, H, color: cream, holes });
+    timber(b, 'z', s * sx, s, -D / 2, D / 2, holes);
+    windowAt(b, { ax: 'z', at: s * sx, c: holes[0].c, out: s, T, seed: 1 });
+    walls[name].add(b.build());
+  }
+
+  // ---- fireplace + chimney stack (stone), glowing fire
+  const fp = new Builder({ ink: 0.035 });
+  const fx = -1.7, fzc = -D / 2 + 0.28 + 0.38; // stack centre
+  fp.add(box(1.5, 0.12, 0.95), P.stoneDark, { x: fx, y: FY + 0.06, z: fzc + 0.02 }); // hearth slab
+  fp.add(box(1.3, 1.5, 0.8), P.stone, { x: fx, y: FY + 0.75, z: fzc }); // breast
+  fp.add(box(1.0, H - FY - 1.5, 0.78), P.stone, { x: fx, y: (FY + 1.5 + H) / 2, z: fzc }); // lower stack (the upper part is in the roof group)
+  for (let i = 0; i < 5; i++) fp.add(box(1.06, 0.04, 0.84), P.stoneDark, { x: fx, y: FY + 0.4 + i * 0.5, z: fzc }); // coursing bands
+  fp.add(box(1.7, 0.1, 1.05), P.wood, { x: fx, y: FY + 1.5, z: fzc + 0.1 }); // mantel shelf
+  fp.add(box(0.7, 0.6, 0.05), P.charcoal, { x: fx, y: FY + 0.45, z: fzc + 0.4 }); // firebox opening
+  fp.add(new THREE.CylinderGeometry(0.36, 0.36, 0.04, 20, 1, false, -PI / 2, PI), P.charcoal, { x: fx, y: FY + 0.75, z: fzc + 0.4, rx: PI / 2 }); // arch top
+  for (let i = 0; i < 3; i++) fp.add(cyl(0.05, 0.05, 0.5, 12), P.woodDark, { x: fx - 0.1 + i * 0.1, y: FY + 0.2 + (i % 2) * 0.07, z: fzc + 0.32, rz: PI / 2, ry: 0.2 * (i - 1) }); // logs
+  fp.add(new THREE.ConeGeometry(0.17, 0.5, 14), FLAME, { x: fx - 0.05, y: FY + 0.5, z: fzc + 0.36, ink: false });
+  fp.add(new THREE.ConeGeometry(0.1, 0.32, 14), FLAME2, { x: fx + 0.1, y: FY + 0.42, z: fzc + 0.4 });
+  // mantel objects: candlesticks, a framed photo, a clock, scarf drying
+  fp.add(cyl(0.04, 0.05, 0.26, 12), P.mustard, { x: fx - 0.6, y: FY + 1.68, z: fzc + 0.15 });
+  fp.add(cyl(0.012, 0.012, 0.07, 6), WARM, { x: fx - 0.6, y: FY + 1.85, z: fzc + 0.15 });
+  fp.add(box(0.4, 0.5, 0.05), P.woodDark, { x: fx + 0.05, y: FY + 1.86, z: fzc + 0.25, rx: -0.1 });
+  fp.add(box(0.32, 0.42, 0.02), 0xf5cf8a, { x: fx + 0.05, y: FY + 1.86, z: fzc + 0.28, rx: -0.1 });
+  fp.add(cyl(0.12, 0.12, 0.12, 20), P.apron, { x: fx + 0.58, y: FY + 1.62, z: fzc + 0.15, rx: PI / 2 });
+  fp.add(sph(0.045), P.charcoal, { x: fx + 0.58, y: FY + 1.62, z: fzc + 0.22 });
+  g.add(fp.build());
+  const fireLight = new THREE.PointLight(0xffa050, 6, 7, 1.6);
+  fireLight.position.set(fx, FY + 0.9, fzc + 0.9);
+  g.add(fireLight);
+
+  // ---- furniture
+  const chair = makeArmchair();
+  chair.position.set(-0.55, FY, -0.7);
+  chair.rotation.y = PI + 0.5;
+  g.add(chair);
+  const basket = makeWoolBasket();
+  basket.position.set(0.4, FY, -1.5);
+  g.add(basket);
+  const yarnBalls = [[0.1, -1.2, P.scarfA], [0.75, -1.55, P.scarfB], [-0.1, -1.7, P.scarfC]].map(([x, z, c], i) => {
+    const y = makeYarnBall(c); y.position.set(x, FY, z); y.rotation.y = i; g.add(y); return y;
+  });
+  const wheel = makeSpinningWheel();
+  wheel.position.set(-2.55, FY, 0.4);
+  wheel.rotation.y = -0.45 + PI / 2 * 0; // faces into the room
+  g.add(wheel);
+  const decor = new Builder();
+  // stool beside the wheel
+  decor.add(cyl(0.2, 0.22, 0.04, 20), P.woodLight, { x: -1.9, y: FY + 0.38, z: 0.75 });
+  for (const [x, z] of [[-0.1, -0.1], [0.1, -0.1], [0, 0.12]]) decor.add(cyl(0.025, 0.03, 0.38, 10), P.wood, { x: -1.9 + x, y: FY + 0.19, z: 0.75 + z });
+  // shelves on the right wall (back part)
+  const sxw = W / 2 - T - 0.02;
+  for (const y of [1.25, 1.85]) {
+    decor.add(box(0.3, 0.06, 1.7), P.wood, { x: sxw - 0.15, y, z: -1.9 });
+    for (const s of [-1, 1]) decor.add(box(0.06, 0.2, 0.2), P.woodDark, { x: sxw - 0.03, y: y - 0.12, z: -1.9 + s * 0.7 }); // brackets
+  }
+  [[-2.5, P.scarfA], [-2.2, P.scarfB], [-1.9, P.scarfC], [-1.6, P.dressRose], [-1.35, P.leaf]].forEach(([z, c], i) => decor.add(sph(0.11), c, { x: sxw - 0.15, y: 1.25 + 0.14, z, j: 0.006, seed: i })); // yarn balls
+  [[-2.4, P.dressTeal, 0.3], [-2.05, P.scarfA, 0.24], [-1.8, P.mustard, 0.28], [-1.5, P.woodDark, 0.26]].forEach(([z, c, h]) => decor.add(box(0.2, h, 0.1), c, { x: sxw - 0.15, y: 1.85 + 0.03 + h / 2, z })); // books
+  decor.add(cyl(0.1, 0.08, 0.2, 20), P.glass, { x: sxw - 0.15, y: 1.98, z: -1.15 }); // jar
+  decor.add(sph(0.1), P.leafDark, { x: sxw - 0.15, y: 2.14, z: -1.15 });
+  // small round table with teapot, under the back window
+  decor.add(cyl(0.38, 0.38, 0.05, 28), P.woodLight, { x: 1.4, y: FY + 0.72, z: -2.3 });
+  decor.add(cyl(0.05, 0.08, 0.7, 14), P.wood, { x: 1.4, y: FY + 0.35, z: -2.3 });
+  decor.add(cyl(0.2, 0.2, 0.025, 20), P.wood, { x: 1.4, y: FY + 0.03, z: -2.3 });
+  decor.add(cyl(0.38, 0.38, 0.015, 28), P.apron, { x: 1.4, y: FY + 0.755, z: -2.3 }); // doily
+  decor.add(sph(0.11), P.dressTeal, { x: 1.35, y: FY + 0.85, z: -2.3, s: [1, 0.85, 1] }); // teapot
+  decor.add(sph(0.03), P.apron, { x: 1.35, y: FY + 0.97, z: -2.3 });
+  decor.add(cyl(0.05, 0.04, 0.07, 14), P.apron, { x: 1.6, y: FY + 0.8, z: -2.2 });
+  // pictures and a clock on the back wall, hanging lamp on the left
+  const bz = -D / 2 + T + 0.03;
+  [[0.3, 1.9, 0.5, 0.4, P.leafLight], [0.95, 2.0, 0.34, 0.44, P.scarfC], [-0.2, 2.15, 0.3, 0.3, P.dressRose]].forEach(([x, y, w, h, c]) => {
+    decor.add(box(w + 0.1, h + 0.1, 0.05), P.woodDark, { x, y, z: bz });
+    decor.add(box(w, h, 0.03), c, { x, y, z: bz + 0.02 });
+  });
+  // floor lamp (soft glow) beside the armchair
+  decor.add(cyl(0.12, 0.14, 0.04, 16), P.woodDark, { x: -1.0, y: FY + 0.02, z: -1.9 });
+  decor.add(cyl(0.02, 0.02, 1.4, 8), P.woodDark, { x: -1.0, y: FY + 0.7, z: -1.9 });
+  decor.add(new THREE.CylinderGeometry(0.1, 0.2, 0.28, 20, 1, true), WARM, { x: -1.0, y: FY + 1.5, z: -1.9 });
+  // coat hooks by the door with a spare scarf
+  decor.add(box(0.7, 0.07, 0.07), P.wood, { x: 2.3, y: 1.7, z: D / 2 - T - 0.04 });
+  for (let i = 0; i < 3; i++) decor.add(sph(0.04), P.mustard, { x: 2.05 + i * 0.25, y: 1.7, z: D / 2 - T - 0.1 });
+  decor.add(box(0.12, 0.7, 0.04), P.scarfA, { x: 2.3, y: 1.3, z: D / 2 - T - 0.09 });
+  decor.add(box(0.12, 0.1, 0.045), P.scarfB, { x: 2.3, y: 1.22, z: D / 2 - T - 0.09 });
+  decor.add(box(0.12, 0.1, 0.045), P.scarfC, { x: 2.3, y: 1.02, z: D / 2 - T - 0.09 });
+  // hanging herbs / dried flowers
+  for (let i = 0; i < 5; i++) decor.add(sph(0.06), [P.dressRose, P.scarfB, P.leaf][i % 3], { x: 2.9 - (i % 2) * 0.1, y: 2.0 - i * 0.04, z: bz + 0.05 + (i - 2) * 0.0 + (i % 2) * 0.04 });
+  g.add(decor.build());
+
+  // ---- window light on the floor (soft warm patches)
+  const lightMat = new THREE.MeshBasicMaterial({ color: 0x6a5420, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+  for (const [x, z, rot, sw, sd] of [[-2.0, 0.5, 0, 1.4, 1.2], [2.0, 1.4, 0, 1.4, 1.2], [1.4, -1.7, 0, 1.2, 1.4]]) {
+    const m = new THREE.Mesh(new THREE.CircleGeometry(0.6, 28), lightMat);
+    m.rotation.x = -PI / 2;
+    m.position.set(x, FY + 0.026, z);
+    m.scale.set(sw, sd, 1);
+    m.userData.noInk = true;
+    m.renderOrder = 2;
+    g.add(m);
+  }
+
+  // ---- roof (hideable): gables, slopes with rounded tile rows, ridge, barge boards
   const roof = new THREE.Group();
-  const rb = new Builder();
-  const a = Math.atan(1.3 / 2.5);
-  const ridgeY = H + 0.1 + 1.3 * 2.9 / 2.5 - 0.1;
-  roofSlab(rb, W + 0.6, 7, a, 1, ridgeY, [P.roofRed, P.roofRed2]);
-  roofSlab(rb, W + 0.6, 7, a, -1, ridgeY, [P.roofRed2, P.roofRed]);
-  rb.add(cyl(0.12, 0.12, W + 0.7, 5), P.roofRed2, { y: ridgeY + 0.08, rz: PI / 2 });
+  roof.name = 'roof';
+  const rb = new Builder({ ink: 0.035 });
+  const gableGeo = (() => {
+    const sh = new THREE.Shape();
+    sh.moveTo(-D / 2, 0); sh.lineTo(D / 2, 0); sh.lineTo(0, RIDGE - H); sh.lineTo(-D / 2, 0);
+    return new THREE.ExtrudeGeometry(sh, { depth: T, bevelEnabled: true, bevelSize: 0.03, bevelThickness: 0.03, bevelSegments: 2 });
+  })();
+  rb.add(gableGeo, cream, { x: W / 2, y: H, ry: -PI / 2 });
+  rb.add(gableGeo, cream, { x: -W / 2, y: H, ry: PI / 2 });
+  const run = D / 2 + 0.5, rise = (RIDGE - H) / (D / 2) * run;
+  const L = Math.hypot(run, rise), ang = Math.atan2(rise, run);
+  const dirY = -Math.sin(ang), dirZ = Math.cos(ang);
+  const rowsN = 9, per = 14, length = W + 1.0;
+  for (const s of [-1, 1]) {
+    rb.add(box(length, 0.14, L), P.woodDark, { y: RIDGE - rise / 2 - 0.02, z: s * run / 2, rx: s * ang });
+    for (let r = 0; r < rowsN; r++) {
+      const t = (r + 0.35) * (L / rowsN) + 0.05;
+      for (let i = 0; i < per; i++) {
+        const x = -length / 2 + (i + 0.5 + (r % 2) * 0.5) * (length / per);
+        if (x > length / 2 - 0.1 || x < -length / 2 + 0.1) continue;
+        rb.add(tileGeo(), (i + r) % 2 ? P.roofRed : P.roofRed2, { x, y: RIDGE + dirY * t + Math.cos(ang) * 0.07, z: s * (dirZ * t + Math.sin(ang) * 0.07), rz: PI / 2, rx: s * ang, s: [1, 1, 1.6] });
+      }
+    }
+    for (const e of [-1, 1]) rb.add(box(0.12, 0.2, L + 0.12), P.wood, { x: e * (length / 2 + 0.02), y: RIDGE - rise / 2 + 0.03, z: s * run / 2, rx: s * ang }); // barge boards
+  }
+  rb.add(cyl(0.16, 0.16, length + 0.3, 18), P.roofRed2, { y: RIDGE + 0.08, rz: PI / 2 }); // ridge
+  for (const s of [-1, 1]) rb.add(sph(0.2), P.roofRed2, { x: s * (length / 2 + 0.15), y: RIDGE + 0.08, s: [0.6, 1, 1] });
+  // upper chimney stack (visible above the roof only)
+  rb.add(box(1.0, 3.1, 0.78), P.stone, { x: fx, y: H + 1.55, z: fzc });
+  for (let i = 0; i < 6; i++) rb.add(box(1.06, 0.04, 0.84), P.stoneDark, { x: fx, y: H + 0.3 + i * 0.5, z: fzc });
+  rb.add(box(1.14, 0.18, 0.92), P.stoneDark, { x: fx, y: H + 3.15, z: fzc }); // chimney cap
+  for (const s of [-1, 1]) rb.add(box(0.2, 0.28, 0.2), P.stoneDark, { x: fx + s * 0.3, y: H + 3.38, z: fzc });
   roof.add(rb.build());
   g.add(roof);
-  g.add(b.build());
-  // interior: rug, wheel, shelf, lamp
-  const inside = new Builder();
-  inside.add(cyl(1.0, 1.0, 0.02, 14), P.rugTrim, { x: 1.0, y: 0.2, z: -0.3 });
-  inside.add(cyl(0.8, 0.8, 0.025, 14), P.rug, { x: 1.0, y: 0.2, z: -0.3 });
-  inside.add(box(1.4, 0.06, 0.35), P.wood, { x: 1.7, y: 1.5, z: -D / 2 + 0.45 }); // shelf
-  for (const [x, c] of [[1.2, P.scarfA], [1.5, P.scarfB], [1.8, P.scarfC], [2.1, P.dressRose]]) inside.add(ico(0.1, 1), c, { x, y: 1.65, z: -D / 2 + 0.45 });
-  g.add(inside.build());
-  const wheel = makeSpinningWheel();
-  wheel.position.set(-1.8, 0.19, 0.6);
-  wheel.rotation.y = 0.6;
-  g.add(wheel);
-  g.add(blobShadow(4.2));
+
+  // ---- garden (outside the front door)
+  const garden = new THREE.Group();
+  garden.name = 'garden';
+  const gb = new Builder();
+  const rnd = rng(21);
+  for (let i = 0; i < 6; i++) gb.add(cyl(0.42, 0.45, 0.07, 22), i % 2 ? P.stone : P.stoneDark, { x: Math.sin(i * 1.7) * 0.22, y: 0.035, z: D / 2 + 1.1 + i * 0.85, s: [1, 1, 0.8] }); // stepping stones
+  gb.add(cyl(0.4, 0.4, 0.45, 20), P.woodDark, { x: -3.3, y: 0.22, z: D / 2 - 0.1 }); // rain barrel
+  gb.add(new THREE.TorusGeometry(0.4, 0.03, 8, 24), P.mustard, { x: -3.3, y: 0.15, z: D / 2 - 0.1, rx: PI / 2 });
+  gb.add(new THREE.TorusGeometry(0.4, 0.03, 8, 24), P.mustard, { x: -3.3, y: 0.38, z: D / 2 - 0.1, rx: PI / 2 });
+  // vegetable patch right
+  gb.add(box(2.6, 0.18, 1.6), P.wood, { x: 3.5, y: 0.09, z: D / 2 + 2.2 });
+  gb.add(box(2.4, 0.2, 1.4), 0x7a5640, { x: 3.5, y: 0.11, z: D / 2 + 2.2 });
+  for (let i = 0; i < 8; i++) { const x = 2.7 + (i % 4) * 0.55, z = D / 2 + 1.8 + Math.floor(i / 4) * 0.7;
+    gb.add(sph(0.2), i % 3 ? P.leafLight : P.leaf, { x, y: 0.32, z, s: [1, 0.8, 1], j: 0.02, seed: i });
+    gb.add(sph(0.12), i % 3 ? P.leaf : P.leafLight, { x, y: 0.4, z, j: 0.02, seed: i + 9 }); }
+  // mailbox
+  gb.add(cyl(0.04, 0.04, 0.9, 10), P.wood, { x: -1.9, y: 0.45, z: D / 2 + 4.0 });
+  gb.add(box(0.3, 0.2, 0.2), P.scarfA, { x: -1.9, y: 0.95, z: D / 2 + 4.0 });
+  gb.add(cyl(0.1, 0.1, 0.3, 14), P.scarfA, { x: -1.9, y: 1.05, z: D / 2 + 4.0, rz: PI / 2, s: [0.9, 1, 1] });
+  g.add(gb.build());
+  const gnome = makeGardenGnome();
+  gnome.position.set(1.9, 0, D / 2 + 1.5);
+  gnome.rotation.y = -0.5;
+  gnome.scale.setScalar(1.6);
+  garden.add(gnome);
+  for (const [x, z, sd] of [[-2.2, D / 2 + 1.6, 3], [-1.3, D / 2 + 2.2, 5], [2.5, D / 2 + 0.9, 7], [-3.6, D / 2 + 1.5, 9]]) {
+    const f = makeFlowers(sd); f.position.set(x, 0, z); f.scale.setScalar(1.25); garden.add(f);
+  }
+  const bushL = makeBush(2); bushL.position.set(-W / 2 + 0.2, 0, D / 2 + 0.55); garden.add(bushL);
+  const bushR = makeBush(5); bushR.position.set(W / 2 - 0.3, 0, D / 2 + 0.6); bushR.scale.setScalar(1.2); garden.add(bushR);
+  const fenceB = makeFence(4.2); fenceB.position.set(-2.0, 0, D / 2 + 5.0); garden.add(fenceB);
+  const fenceC = makeFence(4.2); fenceC.position.set(2.8, 0, D / 2 + 5.0); garden.add(fenceC);
+  for (const s of [-1, 1]) { const f = makeFence(5); f.position.set(s * 4.5, 0, D / 2 + 2.5); f.rotation.y = PI / 2; garden.add(f); }
+  g.add(garden);
+  void rnd;
+
+  g.add(blobShadow(4.6));
+
+  // ---- API for the game
+  function setInside(inside) {
+    roof.visible = !inside;
+    walls.front.scale.y = inside ? 0.16 : 1;
+  }
+  function cutaway(name, on) { walls[name].scale.y = on ? 0.16 : 1; }
   g.userData = {
-    roof,
-    spinningWheel: wheel,
-    wheelSpot: new THREE.Vector3(-1.8, 0, 0.6),
+    roof, walls, garden, fireLight, spinningWheel: wheel, chair, basket, yarnBalls,
+    setInside, cutaway,
+    wheelSpot: new THREE.Vector3(-1.75, FY, 0.55),
     doorway: new THREE.Vector3(0, 0, D / 2),
-    size: { w: W, d: D, h: H + 1.4 },
-    interior: { minX: -W / 2 + T, maxX: W / 2 - T, minZ: -D / 2 + T, maxZ: D / 2 - T },
-    smokePoint: new THREE.Vector3(-1.8, 4.9, -0.9),
+    doorOutside: new THREE.Vector3(0, 0, D / 2 + 1.2),
+    floorY: FY,
+    size: { w: W, d: D, h: RIDGE },
+    interior: { minX: -W / 2 + T + 0.2, maxX: W / 2 - T - 0.2, minZ: -D / 2 + T + 0.2, maxZ: D / 2 - T - 0.2 },
+    door: { x: 0, z: D / 2, width: doorW },
+    smokePoint: new THREE.Vector3(fx, H + 3.6, fzc),
   };
   return g;
 }
@@ -550,58 +801,74 @@ export function makeChurchTower() {
   return g;
 }
 
-/** Mobility scooter with a wicker-basket trailer. Faces +Z. Seat top at ~0.5 m, seat centre z=-0.15. userData.wheels, trailer. */
+/**
+ * Chelo's turquoise mobility scooter with a wicker trailer, tall red pennant and horn.
+ * Built at 1.25x so it reads from the diorama camera. Faces +Z. Seat top ~0.62 m (after scale), seat centre z=-0.25.
+ * userData: wheels[], trailer, seat (Vector3, already scaled).
+ */
 export function makeMobilityScooter() {
   const g = new THREE.Group();
+  const inner = new THREE.Group();
+  g.add(inner);
   const b = new Builder();
-  const C = P.dressTeal;
-  b.add(box(0.5, 0.1, 1.1), C, { y: 0.2, z: 0.05, j: 0.01 }); // chassis
-  b.add(box(0.46, 0.03, 0.5), P.charcoal, { y: 0.27, z: 0.25 }); // footplate
-  b.add(box(0.5, 0.2, 0.4), C, { y: 0.32, z: -0.4, j: 0.01 }); // rear motor cover
-  b.add(box(0.42, 0.1, 0.4), P.roofRed, { y: 0.46, z: -0.15, j: 0.01 }); // seat
-  b.add(box(0.42, 0.4, 0.08), P.roofRed, { y: 0.7, z: -0.38, rx: -0.1, j: 0.01 }); // backrest
-  b.add(cyl(0.035, 0.04, 0.55, 6), P.stoneDark, { y: 0.55, z: 0.45, rx: 0.25 }); // steering column
-  b.add(box(0.5, 0.04, 0.06), P.stoneDark, { y: 0.85, z: 0.38 }); // handlebars
-  for (const s of [-1, 1]) {
-    b.add(sph(0.035, 5, 4), P.charcoal, { x: 0.25 * s, y: 0.85, z: 0.38 });
-    b.add(box(0.16, 0.025, 0.2), C, { x: 0.3 * s, y: 0.4, z: -0.2 }); // armrests
-  }
-  b.add(sph(0.05, 6, 4), P.scarfA, { y: 0.86, z: 0.36 }); // bell
-  b.add(sph(0.06, 6, 5), P.apron, { y: 0.45, z: 0.72, s: [1, 1, 0.6] }); // headlamp
-  b.add(box(0.45, 0.04, 0.3), P.stone, { y: 0.52, z: 0.6 }); // front shelf
-  b.add(cyl(0.015, 0.015, 0.5, 3), P.mustard, { x: 0.2, y: 1.15, z: -0.4 }); // flag pole
-  b.add(box(0.2, 0.14, 0.01), P.scarfA, { x: 0.3, y: 1.35, z: -0.4 }); // flag
-  // front wicker basket
-  b.add(cyl(0.2, 0.16, 0.18, 8), P.woodLight, { y: 0.66, z: 0.62 });
-  b.add(new THREE.TorusGeometry(0.2, 0.015, 3, 10), P.woodDark, { y: 0.75, z: 0.62, rx: PI / 2 });
-  b.add(ico(0.1, 1), P.scarfB, { y: 0.78, z: 0.62 });
-  g.add(b.build());
+  const C = 0x3fb5b0, C2 = 0x2e8f8c;
+  b.add(box(0.56, 0.14, 1.2), C, { y: 0.24, z: 0.05 }); // chassis
+  b.add(sph(0.3), C, { y: 0.36, z: 0.5, s: [1.0, 0.7, 1.5] }); // front cowl
+  b.add(sph(0.3), C2, { y: 0.34, z: -0.45, s: [1.05, 0.8, 1.25] }); // rear motor cover
+  b.add(box(0.5, 0.03, 0.5), P.charcoal, { y: 0.33, z: 0.25 }); // footplate
+  b.add(box(0.46, 0.14, 0.44), P.roofRed, { y: 0.55, z: -0.25 }); // seat cushion
+  b.add(box(0.46, 0.5, 0.12), P.roofRed, { y: 0.88, z: -0.52, rx: -0.12 }); // backrest
+  b.add(sph(0.12), P.roofRed, { y: 1.15, z: -0.54, s: [1.8, 0.6, 0.6] }); // headrest roll
+  for (const s of [-1, 1]) b.add(box(0.07, 0.04, 0.34), C2, { x: 0.28 * s, y: 0.76, z: -0.26 }); // armrests
+  b.add(cyl(0.035, 0.045, 0.62, 12), P.stoneDark, { y: 0.68, z: 0.45, rx: 0.3 }); // steering column
+  b.add(cyl(0.025, 0.025, 0.56, 12), P.stoneDark, { y: 1.0, z: 0.35, rz: PI / 2 }); // handlebar
+  for (const s of [-1, 1]) b.add(sph(0.045), P.charcoal, { x: 0.3 * s, y: 1.0, z: 0.35 }); // grips
+  b.add(sph(0.085), P.scarfB, { x: -0.18, y: 1.06, z: 0.34, s: [1, 1, 1.4] }); // horn bulb
+  b.add(cyl(0.025, 0.07, 0.15, 14), P.scarfB, { x: -0.18, y: 1.08, z: 0.46, rx: PI / 2 });
+  b.add(sph(0.09), glowMat(0xfff2b0), { y: 0.5, z: 0.82, s: [1, 1, 0.6], ink: false }); // headlamp
+  // pennant on a very tall pole (readable from far above)
+  b.add(cyl(0.015, 0.02, 1.7, 8), P.stoneDark, { x: 0.22, y: 1.2, z: -0.52 });
+  b.add(box(0.5, 0.26, 0.02), P.scarfA, { x: 0.47, y: 1.95, z: -0.52 });
+  b.add(box(0.5, 0.07, 0.025), P.scarfB, { x: 0.47, y: 1.95, z: -0.52 });
+  b.add(sph(0.035), P.mustard, { x: 0.22, y: 2.06, z: -0.52 });
+  // front wicker basket with wool
+  b.add(cyl(0.22, 0.17, 0.2, 20), P.woodLight, { y: 0.72, z: 0.74 });
+  b.add(new THREE.TorusGeometry(0.22, 0.025, 8, 24), P.woodDark, { y: 0.82, z: 0.74, rx: PI / 2 });
+  b.add(ico(0.13, 2), P.wool, { y: 0.86, z: 0.74, j: 0.012 });
+  b.add(ico(0.09, 2), P.scarfA, { x: 0.1, y: 0.9, z: 0.8, j: 0.01 });
+  inner.add(b.build());
   const wheels = [];
   const wheel = (x, z, r) => {
     const w = new THREE.Group();
     w.position.set(x, r, z);
     const wb = new Builder();
-    wb.add(cyl(r, r, 0.08, 10), P.charcoal, { rz: PI / 2 });
-    wb.add(cyl(r * 0.5, r * 0.5, 0.09, 6), P.stone, { rz: PI / 2 });
+    wb.add(new THREE.TorusGeometry(r * 0.78, r * 0.3, 12, 28), P.charcoal, { ry: PI / 2 });
+    wb.add(cyl(r * 0.55, r * 0.55, r * 0.34, 20), P.stone, { rz: PI / 2 });
+    wb.add(cyl(r * 0.22, r * 0.22, r * 0.4, 12), P.mustard, { rz: PI / 2 });
     w.add(wb.build());
-    g.add(w);
+    inner.add(w);
     wheels.push(w);
   };
-  for (const s of [-1, 1]) { wheel(0.27 * s, 0.5, 0.14); wheel(0.27 * s, -0.4, 0.17); }
-  // trailer with basket
+  for (const s of [-1, 1]) { wheel(0.32 * s, 0.62, 0.16); wheel(0.34 * s, -0.5, 0.2); }
+  // trailer
   const trailer = new THREE.Group();
   const tb = new Builder();
-  tb.add(cyl(0.012, 0.012, 0.55, 4), P.stoneDark, { y: 0.25, z: 0.0, rx: PI / 2 + 0.2 }); // hitch
-  tb.add(box(0.6, 0.05, 0.6), P.wood, { y: 0.2, z: -0.55 });
-  tb.add(box(0.6, 0.3, 0.04), P.woodLight, { y: 0.37, z: -0.85 });
-  tb.add(box(0.6, 0.3, 0.04), P.woodLight, { y: 0.37, z: -0.25 });
-  for (const s of [-1, 1]) tb.add(box(0.04, 0.3, 0.6), P.woodLight, { x: 0.3 * s, y: 0.37, z: -0.55 });
-  for (const [x, z, c] of [[-0.12, -0.45, P.scarfA], [0.12, -0.6, P.scarfC], [-0.1, -0.72, P.wool], [0.1, -0.4, P.scarfB], [0, -0.55, P.wool]]) tb.add(ico(0.14, 1), c, { x, y: 0.42, z, j: 0.015 });
-  for (const s of [-1, 1]) tb.add(cyl(0.14, 0.14, 0.05, 8), P.charcoal, { x: 0.33 * s, y: 0.14, z: -0.55, rz: PI / 2 });
+  tb.add(cyl(0.02, 0.02, 0.7, 8), P.stoneDark, { y: 0.28, z: 0.25, rx: PI / 2 });
+  tb.add(box(0.74, 0.07, 0.8), P.wood, { y: 0.28, z: -0.55 });
+  tb.add(box(0.74, 0.36, 0.06), P.woodLight, { y: 0.5, z: -0.95 });
+  tb.add(box(0.74, 0.36, 0.06), P.woodLight, { y: 0.5, z: -0.15 });
+  for (const s of [-1, 1]) tb.add(box(0.06, 0.36, 0.86), P.woodLight, { x: 0.37 * s, y: 0.5, z: -0.55 });
+  for (const [x, z, c, r] of [[-0.15, -0.4, P.scarfA, 0.2], [0.14, -0.62, P.scarfC, 0.2], [-0.12, -0.8, P.wool, 0.22], [0.15, -0.35, P.scarfB, 0.17], [0, -0.58, P.wool, 0.22], [-0.2, -0.6, P.dressRose, 0.16]]) tb.add(ico(r, 2), c, { x, y: 0.62 + (x > 0 ? 0.04 : 0), z, j: 0.02, seed: Math.round(z * 10) });
+  for (const s of [-1, 1]) {
+    tb.add(new THREE.TorusGeometry(0.14, 0.05, 12, 24), P.charcoal, { x: 0.43 * s, y: 0.16, z: -0.55, ry: PI / 2 });
+    tb.add(cyl(0.09, 0.09, 0.07, 14), P.stone, { x: 0.43 * s, y: 0.16, z: -0.55, rz: PI / 2 });
+  }
   trailer.add(tb.build());
-  trailer.position.z = -0.9;
-  g.add(trailer);
-  g.add(blobShadow(0.9));
-  g.userData = { wheels, trailer, seat: new THREE.Vector3(0, 0.5, -0.15) };
+  trailer.position.z = -0.95;
+  inner.add(trailer);
+  inner.scale.setScalar(1.25);
+  g.add(blobShadow(1.2));
+  g.scale.setScalar(1);
+  g.userData = { wheels, trailer, seat: new THREE.Vector3(0, 0.78, -0.31), scale: 1.25 };
   return g;
 }

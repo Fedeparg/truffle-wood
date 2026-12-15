@@ -3,10 +3,11 @@
 <style>
 html,body{margin:0;height:100%;overflow:hidden;background:#cfe6ef;font-family:system-ui,sans-serif}
 canvas{display:block}
-#ui{position:fixed;top:8px;left:8px;background:#fffa;padding:8px 10px;border-radius:8px;font-size:13px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;max-width:90vw}
+#ui{position:fixed;top:8px;left:8px;background:#fffc;padding:8px 10px;border-radius:8px;font-size:13px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;max-width:92vw}
+#ui button.on{background:#3b3340;color:#fff}
 button,select{font:inherit}
-#info{position:fixed;bottom:8px;left:8px;background:#fffa;padding:4px 8px;border-radius:6px;font-size:12px}
+#info{position:fixed;bottom:8px;left:8px;background:#fffc;padding:4px 8px;border-radius:6px;font-size:12px;max-width:90vw}
 </style></head>
-<body><div id="ui"><select id="focus"></select><button id="all">Overview</button><label><input type="checkbox" id="anim" checked> animate</label></div>
+<body><div id="ui"></div>
 <div id="info"></div>
 <script type="module" src="./preview.js"></script></body></html>

@@ -117,6 +117,53 @@ const WR_POS = {
 for (const w of Object.values(WR_POS)) if (w.make) { w.obj = place(w.make(), w.x, w.z, w.ry || 0); if (w.occlude) occluder(w.obj); }
 const WR_DEF = Object.fromEntries(G.WRAPPABLES.map((w) => [w.id, w]));
 
+// markers: a dashed scarf-coloured ring on the ground + a floating label for each unwrapped object
+const markers = {};
+const labelLayer = document.getElementById('labels');
+for (const [id, w] of Object.entries(WR_POS)) {
+  if (id === 'village') continue;
+  const ring = new THREE.Group();
+  const n = Math.max(12, Math.round(w.r * 14));
+  const cols = [0xe0565b, 0xf2c14e, 0x4f9da6];
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2;
+    const dash = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.03, 0.12), new THREE.MeshBasicMaterial({ color: cols[i % 3] }));
+    dash.position.set(Math.cos(a) * (w.r + 0.5), 0.05, Math.sin(a) * (w.r + 0.5));
+    dash.rotation.y = -a;
+    dash.userData.noInk = true;
+    ring.add(dash);
+  }
+  ring.position.set(w.x, 0, w.z);
+  scene.add(ring);
+  const el = document.createElement('div');
+  el.className = 'label';
+  labelLayer.appendChild(el);
+  markers[id] = { ring, el, h: w.obj ? Math.min(new THREE.Box3().setFromObject(w.obj).max.y, 7) + 0.6 : 1.5 };
+}
+function updateMarkers(t) {
+  const next = G.nextWrappable(state);
+  const v = new THREE.Vector3();
+  for (const [id, m] of Object.entries(markers)) {
+    const done = !!state.wrapped[id];
+    const w = WR_POS[id];
+    m.ring.visible = !done;
+    const isNext = next && next.id === id;
+    m.ring.rotation.y = t * 0.2;
+    m.ring.scale.setScalar(isNext ? 1 + Math.sin(t * 4) * 0.05 : 1);
+    v.set(w.x, m.h, w.z).project(camera);
+    const d = Math.hypot(pos.x - w.x, pos.z - w.z);
+    const show = !done && v.z < 1 && (isNext || d < w.r + 8);
+    m.el.style.display = show ? 'block' : 'none';
+    if (!show) continue;
+    m.el.style.left = ((v.x + 1) / 2) * innerWidth + 'px';
+    m.el.style.top = ((1 - v.y) / 2) * innerHeight + 'px';
+    const need = G.neededM(WR_DEF[id]);
+    m.el.classList.toggle('next', !!isNext);
+    m.el.classList.toggle('ready', state.scarf >= need);
+    m.el.textContent = `${WR_DEF[id].name} · ${fmtM(need)} → ${WR_DEF[id].biscuits} biscuits`;
+  }
+}
+
 // scenery
 for (let i = 0; i < 46; i++) {
   const a = i * 2.39996, r = 20 + ((i * 13.7) % 14);
@@ -297,6 +344,7 @@ $('shop-btn').onclick = () => toggleShop();
 // ---------- loop ----------
 const clock = new THREE.Clock();
 let saveT = 0, shopT = 0, catAnchor = 0.5;
+const shortT = {};
 const camPos = new THREE.Vector3();
 const tmp = new THREE.Vector3();
 
@@ -362,6 +410,16 @@ function frame() {
       if (p >= 1) pop('+2 m yarn', pos.clone().setY(1.9), '#c2413f');
     }
   } else if (n && n.type === 'wheel') prompt = 'Spinning wheel: bring wool from the sheep';
+  if (!prompt) {
+    for (const [id, w] of Object.entries(WR_POS)) {
+      if (state.wrapped[id] || id === 'village') continue;
+      if (Math.hypot(pos.x - w.x, pos.z - w.z) < w.r + 2) {
+        const need = G.neededM(WR_DEF[id]);
+        prompt = state.scarf >= need ? `Walk a loop around the ${WR_DEF[id].name.toLowerCase()} to wrap it!` : `${WR_DEF[id].name}: needs ${fmtM(need)} of scarf (you have ${fmtM(state.scarf)})`;
+        break;
+      }
+    }
+  }
   $('prompt').textContent = prompt;
   $('prompt').style.opacity = prompt ? 1 : 0;
 
@@ -372,15 +430,21 @@ function frame() {
   // scarf follows; loops round things wrap them
   scarf.setLength(state.scarf);
   const wrappables = Object.entries(WR_POS)
-    .filter(([id]) => !state.wrapped[id] && G.canWrap(state, id))
-    .map(([id, w]) => ({ id, x: w.x, z: w.z, radius: w.r }));
+    .filter(([id]) => !state.wrapped[id])
+    .map(([id, w]) => ({ id, x: w.x, z: w.z, radius: w.r, tooShort: !G.canWrap(state, id) }));
   const hit = scarf.follow(pos, wrappables);
-  if (hit && G.canWrap(state, hit.id)) {
+  if (hit && hit.tooShort) {
+    if (t - (shortT[hit.id] || -99) > 4) {
+      shortT[hit.id] = t;
+      toast(`Not enough scarf to wrap the ${WR_DEF[hit.id].name.toLowerCase()}: you have ${fmtM(state.scarf)}, it needs ${fmtM(G.neededM(WR_DEF[hit.id]))}. Knit more!`, 4);
+    }
+  } else if (hit && G.canWrap(state, hit.id)) {
     const b = G.wrap(state, hit.id);
     addWrapped(hit.id, hit.loop);
     toast(`${WR_DEF[hit.id].name} wrapped! +${b} biscuits. ${WR_DEF[hit.id].joke}`, 5);
     pop('+' + b + ' biscuits', new THREE.Vector3(WR_POS[hit.id].x, 2, WR_POS[hit.id].z), '#b8742c');
     if (G.isFinished(state)) $('end').classList.add('show');
+    if (hit.id === 'gnome' && !state.grannies.shepherd) setTimeout(() => toast('Biscuits wake up the grannies! Remedios is snoozing on the bench by the meadow: walk up and press E. The shop (B) has more.', 7), 5200);
   }
   scarf.update(pos);
 
@@ -436,6 +500,7 @@ function frame() {
   updateOccluders(occluders, camPos, pos);
   house.userData.flame.scale.y = 1.3 + Math.sin(t * 9) * 0.15;
   look.follow(pos);
+  updateMarkers(t);
 
   // HUD
   const next = G.nextWrappable(state);
@@ -443,7 +508,9 @@ function frame() {
   $('yarn').textContent = fmtM(state.yarn);
   $('scarf').textContent = fmtM(state.scarf);
   $('biscuits').textContent = Math.floor(state.biscuits);
-  $('goal').textContent = next ? `Next: wrap the ${next.name.toLowerCase()} (needs ${fmtM(G.neededM(next))} of scarf). Walk a loop around it.` : 'Everything is wrapped!';
+  const sleepy = Object.entries(GRANNY_SPOTS).find(([k]) => !state.grannies[k] && G.isAvailable(state, k) && state.biscuits >= G.costOf(state, k));
+  if (sleepy) $('goal').textContent = `You can wake ${sleepy[1].name} (${G.costOf(state, sleepy[0])} biscuits), ${sleepy[1].where}. Walk up and press E.`;
+  else $('goal').textContent = next ? `Next: wrap the ${next.name.toLowerCase()} (needs ${fmtM(G.neededM(next))} of scarf). Walk a loop around it.` : 'Everything is wrapped!';
   if ((toastT -= rdt) <= 0) $('toast').classList.remove('show');
   if ((shopT -= rdt) <= 0 && $('shop').classList.contains('open')) { renderShop(); shopT = 0.5; }
   if ((saveT -= rdt) <= 0) { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); saveT = 5; }

@@ -18,7 +18,7 @@ Browser 3D incremental (Three.js + Vite). The living design doc is `DESIGN.md`: 
 
 ## Practical
 - Dev server: `npm run dev` (http://localhost:5173, hot-reloads on every edit).
-- **Owner's play copy:** a frozen build on http://localhost:5174 (`npx vite build --outDir <dir>` then `npx vite preview --outDir <dir> --port 5174`), so agents editing files don't reload or reset the owner's game. Rebuild it only when handing over a new version.
+- **Owner's play copy:** a frozen build on http://localhost:5174 (`npx vite build --outDir <dir>` then `npx vite preview --outDir <dir> --port 5174`), so agents editing files don't reload or reset the owner's game. **Never update it automatically:** when a new version is ready, tell the owner and update only when they say so.
 - Save is in localStorage (`grandmas-scarf-v2`); `?reset` wipes it once.
 - Logic is pure in `src/sim/` with `node --test`; tests: `npm test`.
 - Everything free and in-house: no paid services or assets.

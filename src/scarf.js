@@ -66,6 +66,7 @@ export class Scarf {
       const loop = pts.slice(i);
       for (const w of wrappables) {
         if (encloses(loop, w)) {
+          if (w.tooShort) return { id: w.id, tooShort: true }; // loop stays as it is: nothing wrapped
           // the loop stays around the object; the rest of the scarf carries on
           const loopLength = (loop.length - 1) * SEG;
           pts.length = i + 1;

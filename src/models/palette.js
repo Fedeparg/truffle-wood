@@ -1,6 +1,8 @@
-// Shared palette, toon material cache and geometry helpers for the v2 models.
+// Shared palette and geometry helpers for the v2 models. Toon material + ink live in ../render/look.js.
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { mat, inkMesh, LOOK } from '../render/look.js';
 
 export const PALETTE = {
   // --- warm neutrals
@@ -54,24 +56,37 @@ export const PALETTE = {
   lampShade: 0xffe2a8,
 };
 
-let gradient;
-function toonGradient() {
-  if (!gradient) {
-    const data = new Uint8Array([90, 170, 255]);
-    gradient = new THREE.DataTexture(data, data.length, 1, THREE.RedFormat);
-    gradient.minFilter = gradient.magFilter = THREE.NearestFilter;
-    gradient.needsUpdate = true;
-  }
-  return gradient;
-}
+export { mat, glowMat, addInk } from '../render/look.js';
 
-const matCache = new Map();
-/** Cached 3-step toon material. */
-export function mat(color) {
-  if (!matCache.has(color)) {
-    matCache.set(color, new THREE.MeshToonMaterial({ color, gradientMap: toonGradient() }));
+// ---------------------------------------------------------------- soften
+// Every primitive is upgraded to a round, soft version (the approved look is
+// "round and soft, not faceted"). Pyramids (<=4 radial segments) stay pointy on purpose.
+function soften(geo) {
+  const p = geo.parameters;
+  if (!p || geo.userData.keep) return geo;
+  switch (geo.type) {
+    case 'BoxGeometry': {
+      const r = Math.min(Math.min(p.width, p.height, p.depth) * 0.32, 0.07);
+      return r < 0.004 ? geo : new RoundedBoxGeometry(p.width, p.height, p.depth, 2, r);
+    }
+    case 'SphereGeometry':
+      return p.widthSegments >= 20 ? geo : new THREE.SphereGeometry(p.radius, 28, 18, p.phiStart, p.phiLength, p.thetaStart, p.thetaLength);
+    case 'IcosahedronGeometry':
+      return p.detail >= 3 ? geo : new THREE.IcosahedronGeometry(p.radius, p.radius < 0.06 ? 2 : 3);
+    case 'CylinderGeometry':
+      return p.radialSegments < 5 || p.radialSegments >= 16 ? geo
+        : new THREE.CylinderGeometry(p.radiusTop, p.radiusBottom, p.height, 20, p.heightSegments, p.openEnded, p.thetaStart, p.thetaLength);
+    case 'ConeGeometry':
+      return p.radialSegments < 5 || p.radialSegments >= 16 ? geo
+        : new THREE.ConeGeometry(p.radius, p.height, 20, p.heightSegments, p.openEnded, p.thetaStart, p.thetaLength);
+    case 'TorusGeometry':
+      return p.tubularSegments >= 24 && p.radialSegments >= 8 ? geo
+        : new THREE.TorusGeometry(p.radius, p.tube, Math.max(p.radialSegments, 8), Math.max(p.tubularSegments, 28), p.arc);
+    case 'CapsuleGeometry':
+      return p.capSegments >= 6 ? geo : new THREE.CapsuleGeometry(p.radius, p.height ?? p.length, 8, 16);
+    default:
+      return geo;
   }
-  return matCache.get(color);
 }
 
 // ---------------------------------------------------------------- jitter
@@ -80,9 +95,18 @@ function hash(x, y, z, seed) {
   return v - Math.floor(v);
 }
 
-/** Move vertices by up to `amt` metres; coincident vertices move together. Returns flat-shaded geometry. */
+/**
+ * Move vertices by up to `amt` metres; coincident vertices move together (no cracks).
+ * Spheres and blobs get recomputed smooth normals, boxes keep their own.
+ */
 export function jitterGeometry(geo, amt, seed = 1) {
-  const g = geo.index ? geo.toNonIndexed() : geo.clone();
+  let g = geo.clone();
+  const smooth = geo.type === 'SphereGeometry' || geo.type === 'IcosahedronGeometry';
+  if (smooth) {
+    g.deleteAttribute('normal');
+    g.deleteAttribute('uv');
+    g = mergeVertices(g, 1e-4);
+  }
   const p = g.attributes.position;
   for (let i = 0; i < p.count; i++) {
     const x = Math.round(p.getX(i) * 1e4) / 1e4;
@@ -95,7 +119,7 @@ export function jitterGeometry(geo, amt, seed = 1) {
       z + (hash(z, x, y, seed + 2) - 0.5) * 2 * amt,
     );
   }
-  g.computeVertexNormals();
+  if (smooth) g.computeVertexNormals();
   return g;
 }
 
@@ -112,29 +136,36 @@ function localMatrix({ x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, s } = {}) {
   else _s.set(s[0], s[1], s[2]);
   return _m.compose(_v.set(x, y, z), _q, _s);
 }
+const matOf = (c) => (c && c.isMaterial ? c : mat(c));
 
-/** Single mesh with the cached toon material. opts: x y z rx ry rz s (number|[x,y,z]) j (jitter) seed shadow */
+/** Single mesh with the cached toon material (+ ink). opts: x y z rx ry rz s (number|[x,y,z]) j (jitter) seed shadow ink(false|thickness) */
 export function mesh(geo, color, opts = {}) {
+  geo = soften(geo);
   const g = opts.j ? jitterGeometry(geo, opts.j, opts.seed ?? 1) : geo;
-  const m = new THREE.Mesh(g, mat(color));
+  const m = new THREE.Mesh(g, matOf(color));
   m.position.set(opts.x || 0, opts.y || 0, opts.z || 0);
   m.rotation.set(opts.rx || 0, opts.ry || 0, opts.rz || 0);
   if (opts.s !== undefined) typeof opts.s === 'number' ? m.scale.setScalar(opts.s) : m.scale.set(...opts.s);
   m.castShadow = opts.shadow !== false;
   m.receiveShadow = true;
+  if (opts.ink === false) m.userData.noInk = true;
+  else inkMesh(m, opts.ink || LOOK.inkThickness);
   return m;
 }
 
 /**
  * Collects many primitives and merges them into ONE mesh per colour
- * (keeps mesh counts tiny). Same options as mesh().
+ * (keeps mesh counts tiny). Same options as mesh(). `color` may be a hex number or a THREE material.
+ * new Builder({ ink: 0.03 | false }) sets the outline for the built meshes.
  */
 export class Builder {
-  constructor() {
+  constructor({ ink = LOOK.inkThickness, shadow = true } = {}) {
     this.parts = new Map();
-    this.shadow = true;
+    this.shadow = shadow;
+    this.ink = ink;
   }
   add(geo, color, opts = {}) {
+    geo = soften(geo);
     let g = opts.j ? jitterGeometry(geo, opts.j, opts.seed ?? 1) : geo.clone();
     if (g.index) g = g.toNonIndexed();
     g.applyMatrix4(localMatrix(opts));
@@ -146,9 +177,11 @@ export class Builder {
   build() {
     const grp = new THREE.Group();
     for (const [color, list] of this.parts) {
-      const m = new THREE.Mesh(mergeGeometries(list, false), mat(color));
+      const m = new THREE.Mesh(mergeGeometries(list, false), matOf(color));
       m.castShadow = this.shadow;
       m.receiveShadow = true;
+      if (this.ink === false) m.userData.noInk = true;
+      else inkMesh(m, this.ink);
       grp.add(m);
       list.forEach((g) => g.dispose());
     }

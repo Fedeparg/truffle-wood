@@ -1,293 +1,449 @@
-// Characters: grandma (+ helper variants), sheep, cat. Metres, origin on ground, facing +Z.
+// Characters: the player grandma, 4 named helper grannies, sheep, cat. Metres, origin on ground, facing +Z.
+// Every granny has a deliberately different silhouette (height, body shape, posture, hair, prop, dominant
+// colour) so she is recognisable from the ~30 m diorama camera.
 import * as THREE from 'three';
 import { PALETTE, Builder, mesh, blobShadow } from './palette.js';
 import { makeMobilityScooter } from './props.js';
 
 const P = PALETTE;
+const PI = Math.PI;
+const sph = (r) => new THREE.SphereGeometry(r, 28, 18);
+const cyl = (rt, rb, h, n = 20) => new THREE.CylinderGeometry(rt, rb, h, n);
+const tor = (r, t, arc = PI * 2) => new THREE.TorusGeometry(r, t, 10, 32, arc);
+const cap = (r, len) => new THREE.CapsuleGeometry(r, len, 8, 16);
 
-/** Small floating "Z" from three boxes. */
+/** Smooth surface of revolution from [radius, y] points, bottom to top. phi: [start, length] for partial (front = 0). */
+function lathe(pts, phi = [0, PI * 2], seg = 32) {
+  const curve = new THREE.SplineCurve(pts.map(([r, y]) => new THREE.Vector2(r, y)));
+  return new THREE.LatheGeometry(curve.getPoints(pts.length * 8), seg, phi[0], phi[1]);
+}
+
+/** Small floating "Z" from three rounded bars. */
 function makeZ(size, color) {
   const b = new Builder();
-  const t = size * 0.22;
+  const t = size * 0.24;
   b.add(new THREE.BoxGeometry(size, t, t), color, { y: size / 2 });
   b.add(new THREE.BoxGeometry(size, t, t), color, { y: -size / 2 });
   b.add(new THREE.BoxGeometry(size * 1.35, t, t), color, { rz: 0.9 });
   return b.build();
 }
 
-/**
- * opts: dress, hair, cardigan, apron, accessory ('needles'|'crook'|'spindle'|'basket'|'none'), awake
- * userData: body, head, armL, armR, legL, legR, accessory, needles?, bun, zzz, setAwake(bool)
- */
-export function makeGrandma({ dress = P.dress, hair = P.hair, cardigan = P.cardigan, apron = P.apron, accessory = 'needles', awake = true, legColor = P.apron, decorate } = {}) {
+const SPECS = {};
+
+// ---------------------------------------------------------------------------------------------------------
+// Generic granny skeleton. S = spec (see SPECS below).
+// ---------------------------------------------------------------------------------------------------------
+function buildGranny(S, awake = true) {
   const g = new THREE.Group();
   const body = new THREE.Group();
   g.add(body);
+  const k = S.headR / 0.2; // face scale
 
-  // legs (stockings + shoes), pivot at hip
+  // legs, pivot at the hip
   const legs = [];
   for (const side of [-1, 1]) {
     const leg = new THREE.Group();
-    leg.position.set(0.09 * side, 0.34, 0);
+    leg.position.set(S.hipX * side, S.hipY, 0);
     const b = new Builder();
-    b.add(new THREE.CylinderGeometry(0.045, 0.04, 0.3, 6), legColor, { y: -0.17 });
-    b.add(new THREE.SphereGeometry(0.075, 7, 5), P.woodDark, { y: -0.31, z: 0.04, s: [1, 0.6, 1.5] }); // shoe
-    b.add(new THREE.BoxGeometry(0.1, 0.02, 0.05), P.woodDark, { y: -0.335, z: -0.03 }); // heel
+    const L = S.hipY - 0.07;
+    b.add(cap(S.legR, Math.max(0.02, L - 2 * S.legR)), S.legColor, { y: -L / 2 - 0.02 });
+    b.add(sph(S.shoeR), S.shoe, { y: -S.hipY + S.shoeR * 0.75, z: S.shoeR * 0.6, s: [1, 0.7, 1.6] });
+    if (S.legExtra) S.legExtra(b, side);
     leg.add(b.build());
     body.add(leg);
     legs.push(leg);
   }
 
-  // dress, cardigan, apron, buttons
+  // torso layers (lathe profiles)
   const torso = new Builder();
-  torso.add(new THREE.CylinderGeometry(0.21, 0.4, 0.58, 9), dress, { y: 0.6, j: 0.012, seed: 3 }); // skirt
-  torso.add(new THREE.TorusGeometry(0.39, 0.02, 4, 12), P.apron, { y: 0.31, rx: Math.PI / 2, s: [1, 1, 1] }); // hem trim
-  torso.add(new THREE.CylinderGeometry(0.19, 0.23, 0.34, 9), cardigan, { y: 0.97, j: 0.01, seed: 5 }); // cardigan torso
-  torso.add(new THREE.SphereGeometry(0.22, 8, 6), cardigan, { y: 1.1, s: [1.05, 0.55, 0.85] }); // shoulders
-  torso.add(new THREE.CylinderGeometry(0.2, 0.33, 0.5, 9, 1, false, -0.85, 1.7), apron, { y: 0.55, s: [1.04, 1, 1.04] });
-  torso.add(new THREE.BoxGeometry(0.2, 0.02, 0.1), apron, { y: 0.86, z: 0.2 }); // apron bib hem
-  torso.add(new THREE.BoxGeometry(0.14, 0.12, 0.03), P.mustard, { y: 0.5, z: 0.35 }); // apron pocket
-  for (let i = 0; i < 3; i++) torso.add(new THREE.SphereGeometry(0.018, 5, 4), P.woodDark, { y: 1.06 - i * 0.1, z: 0.2 - i * 0.004 });
-  torso.add(new THREE.TorusGeometry(0.12, 0.03, 5, 10), P.apron, { y: 1.2, z: 0.02, rx: Math.PI / 2, s: [1, 1, 0.8] }); // collar
+  for (const L of S.layers) torso.add(lathe(L.pts, L.phi), L.color, { s: L.s, y: L.y || 0, z: L.z || 0 });
   body.add(torso.build());
 
-  // arms: pivot at shoulder, hand at local (0,-0.38,0)
+  // arms, pivot at the shoulder; hand sits at local (0, -armLen, 0)
   const arms = [];
   for (const side of [-1, 1]) {
     const arm = new THREE.Group();
-    arm.position.set(0.24 * side, 1.12, 0);
+    arm.position.set(S.shoulderX * side, S.shoulderY, 0);
     const b = new Builder();
-    b.add(new THREE.CapsuleGeometry(0.052, 0.26, 3, 6), cardigan, { y: -0.17 });
-    b.add(new THREE.TorusGeometry(0.052, 0.015, 4, 8), apron, { y: -0.3, rx: Math.PI / 2 }); // cuff
-    b.add(new THREE.SphereGeometry(0.05, 6, 5), P.skin, { y: -0.37 });
+    b.add(cap(S.armR, S.armLen - 2 * S.armR), S.sleeve, { y: -S.armLen / 2 + 0.02 });
+    b.add(tor(S.armR * 0.98, S.armR * 0.3), S.cuff, { y: -S.armLen + 0.12, rx: PI / 2 });
+    b.add(sph(S.armR * 1.0), P.skin, { y: -S.armLen + 0.03 });
+    if (S.armExtra) S.armExtra(b, side);
     arm.add(b.build());
-    arm.rotation.set(-0.75, 0, 0.12 * side);
+    arm.rotation.set(S.armPose[0], 0, S.armPose[1] * side);
     body.add(arm);
     arms.push(arm);
   }
 
   // head
   const head = new THREE.Group();
-  head.position.y = 1.33;
+  head.position.y = S.headY;
   body.add(head);
   const hb = new Builder();
-  hb.add(new THREE.IcosahedronGeometry(0.17, 1), P.skin, { s: [1, 1.05, 1] });
-  hb.add(new THREE.SphereGeometry(0.033, 6, 5), P.skin, { y: -0.015, z: 0.17 }); // nose
+  hb.add(sph(S.headR), P.skin, { s: [1, 1.04, 1] });
+  hb.add(sph(0.034 * k), S.noseColor || P.skin, { y: -0.02 * k, z: S.headR * 0.97, s: [1, 1, 1.1] });
   for (const s of [-1, 1]) {
-    hb.add(new THREE.SphereGeometry(0.03, 5, 4), P.skin, { x: 0.17 * s, y: -0.01, s: [0.6, 1.2, 0.9] }); // ears
-    hb.add(new THREE.SphereGeometry(0.032, 6, 4), P.blush, { x: 0.095 * s, y: -0.05, z: 0.13, s: [1.2, 0.8, 0.5] }); // cheeks
-    hb.add(new THREE.TorusGeometry(0.052, 0.01, 5, 12), P.glasses, { x: 0.075 * s, y: 0.025, z: 0.155 }); // glasses
-    hb.add(new THREE.CylinderGeometry(0.006, 0.006, 0.17, 4), P.glasses, { x: 0.155 * s, y: 0.03, z: 0.08, rx: Math.PI / 2 }); // arms
-    hb.add(new THREE.SphereGeometry(0.075, 6, 5), hair, { x: 0.1 * s, y: -0.04, z: -0.07, s: [0.7, 1, 0.9] }); // side hair
-    hb.add(new THREE.SphereGeometry(0.03, 5, 4), hair, { x: 0.065 * s, y: 0.1, z: 0.14, s: [1.4, 0.7, 0.8] }); // fringe
+    hb.add(sph(0.036 * k), P.skin, { x: S.headR * 0.98 * s, y: -0.01 * k, s: [0.55, 1.2, 0.9] }); // ears
+    hb.add(sph(0.04 * k), P.blush, { x: 0.1 * k * s, y: -0.06 * k, z: S.headR * 0.84, s: [1.3, 0.8, 0.45] }); // cheeks
   }
-  hb.add(new THREE.CylinderGeometry(0.008, 0.008, 0.04, 4), P.glasses, { y: 0.03, z: 0.16, rz: Math.PI / 2 }); // bridge
-  hb.add(new THREE.IcosahedronGeometry(0.18, 1), hair, { y: 0.05, z: -0.045, s: [1, 0.85, 1.02] }); // hair cap
-  hb.add(new THREE.IcosahedronGeometry(0.085, 1), hair, { y: 0.2, z: -0.1, j: 0.01 }); // bun
-  hb.add(new THREE.TorusGeometry(0.075, 0.012, 4, 10), P.dressRose, { y: 0.17, z: -0.09, rx: 1.0 }); // hair tie
   head.add(hb.build());
-  // face parts that swap with sleep
-  const eyes = new Builder();
-  const closed = new Builder();
+  const eyes = new Builder({ ink: false });
+  const closed = new Builder({ ink: false });
   for (const s of [-1, 1]) {
-    eyes.add(new THREE.SphereGeometry(0.013, 5, 4), P.charcoal, { x: 0.075 * s, y: 0.025, z: 0.168 });
-    closed.add(new THREE.TorusGeometry(0.02, 0.005, 3, 6, Math.PI), P.charcoal, { x: 0.075 * s, y: 0.03, z: 0.168, rz: Math.PI });
+    eyes.add(sph(0.017 * k), P.charcoal, { x: 0.075 * k * s, y: 0.03 * k, z: S.headR * 0.93 });
+    closed.add(tor(0.022 * k, 0.005 * k, PI), P.charcoal, { x: 0.075 * k * s, y: 0.035 * k, z: S.headR * 0.95, rz: PI });
   }
-  const smile = new THREE.Group();
-  const sb = new Builder();
-  sb.add(new THREE.TorusGeometry(0.03, 0.006, 3, 8, Math.PI), P.dressRose, { rz: Math.PI });
-  smile.add(sb.build());
-  smile.position.set(0, -0.055, 0.165);
   const eyesOpen = eyes.build();
   const eyesClosed = closed.build();
-  head.add(eyesOpen, eyesClosed, smile);
   eyesClosed.visible = false;
+  const sb = new Builder({ ink: false });
+  sb.add(tor(0.034 * k, 0.0065 * k, PI), S.lip || P.dressRose, { y: -0.065 * k, z: S.headR * 0.92, rz: PI });
+  head.add(eyesOpen, eyesClosed, sb.build());
 
-  // accessory
-  let acc = null;
-  let needles = null;
-  const armR = arms[1];
-  if (accessory === 'needles') {
-    needles = new THREE.Group();
-    needles.position.set(0, 0.78, 0.3);
-    const b = new Builder();
-    for (const s of [-1, 1]) b.add(new THREE.CylinderGeometry(0.011, 0.007, 0.4, 5), P.woodLight, { x: 0.06 * s, rz: 0.8 * s, rx: 0.3 });
-    b.add(new THREE.BoxGeometry(0.15, 0.1, 0.04), P.scarfA, { y: -0.07 });
-    b.add(new THREE.BoxGeometry(0.15, 0.025, 0.045), P.scarfB, { y: -0.03 });
-    needles.add(b.build());
-    body.add(needles);
-    acc = needles;
-  } else if (accessory === 'crook') {
-    acc = new THREE.Group();
-    acc.position.set(0.3, 0, 0.27);
-    const b = new Builder();
-    b.add(new THREE.CylinderGeometry(0.02, 0.025, 1.6, 6), P.wood, { y: 0.8, j: 0.004 });
-    b.add(new THREE.TorusGeometry(0.1, 0.02, 5, 10, Math.PI * 1.3), P.wood, { y: 1.64, x: -0.1, rz: -0.2 });
-    acc.add(b.build());
-    body.add(acc);
-    armR.rotation.set(-0.6, 0, -0.1);
-  } else if (accessory === 'spindle') {
-    acc = new THREE.Group();
-    acc.position.set(0, -0.37, 0.02);
-    const b = new Builder();
-    b.add(new THREE.CylinderGeometry(0.01, 0.01, 0.34, 4), P.woodLight, { y: -0.1 });
-    b.add(new THREE.ConeGeometry(0.05, 0.12, 6), P.wool, { y: -0.12, j: 0.006 }); // wool on spindle
-    b.add(new THREE.CylinderGeometry(0.06, 0.06, 0.02, 8), P.wood, { y: -0.28 }); // whorl
-    b.add(new THREE.CylinderGeometry(0.005, 0.005, 0.25, 3), P.wool, { y: 0.1 }); // thread
-    acc.add(b.build());
-    armR.add(acc);
-    armR.rotation.set(-1.0, 0, -0.1);
-  } else if (accessory === 'basket') {
-    acc = new THREE.Group();
-    acc.position.set(0.02, -0.4, 0.04);
-    const b = new Builder();
-    b.add(new THREE.CylinderGeometry(0.13, 0.1, 0.12, 8, 1, true), P.woodLight, { y: -0.08 });
-    b.add(new THREE.CylinderGeometry(0.1, 0.1, 0.01, 8), P.wood, { y: -0.14 });
-    b.add(new THREE.TorusGeometry(0.13, 0.01, 4, 10, Math.PI), P.wood, { y: -0.02, rz: 0 });
-    for (const [x, z, c] of [[0, 0, P.scarfA], [0.06, 0.03, P.scarfC], [-0.05, 0.04, P.scarfB]]) b.add(new THREE.IcosahedronGeometry(0.06, 1), c, { x, y: -0.02, z });
-    acc.add(b.build());
-    armR.add(acc);
-    armR.rotation.set(-0.2, 0, -0.15);
-  }
-  if (acc && accessory !== 'needles') acc.userData.kind = accessory;
+  // everything unique to this granny
+  const ctx = { g, body, head, arms, legs, torso, k, S };
+  const out = S.extra ? S.extra(ctx) || {} : {};
 
-  // sleepy "Z"s
   const zzz = new THREE.Group();
-  const z1 = makeZ(0.1, P.scarfC);
-  const z2 = makeZ(0.07, P.scarfC);
-  z2.position.set(0.12, 0.14, 0);
-  z1.position.set(0, 0, 0);
+  const z1 = makeZ(0.12, P.scarfC);
+  const z2 = makeZ(0.08, P.scarfC);
+  z2.position.set(0.14, 0.16, 0);
   zzz.add(z1, z2);
-  zzz.position.set(0.3, 1.62, 0.1);
+  zzz.position.set(S.headR + 0.15, S.headY + S.headR + 0.1 + (S.zzzUp || 0), 0.1);
   zzz.visible = false;
   g.add(zzz);
-
-  g.add(blobShadow(0.5));
+  g.add(blobShadow(S.shadowR));
 
   const armPose = arms.map((a) => a.rotation.clone());
+  const bodyRot0 = S.lean || 0;
+  body.rotation.x = bodyRot0;
   function setAwake(a) {
     g.userData.awake = a;
     eyesOpen.visible = a;
     eyesClosed.visible = !a;
     zzz.visible = !a;
     head.rotation.x = a ? 0 : 0.5;
-    head.position.set(0, a ? 1.33 : 1.28, a ? 0 : 0.06);
-    body.rotation.x = a ? 0 : 0.1;
+    head.position.set(0, a ? S.headY : S.headY - 0.06, a ? 0 : 0.08);
+    body.rotation.x = a ? bodyRot0 : bodyRot0 + 0.12;
     arms.forEach((arm, i) => {
       if (a) arm.rotation.copy(armPose[i]);
       else arm.rotation.set(-0.3, 0, 0.2 * (i ? 1 : -1));
     });
-    if (needles) needles.visible = a;
+    for (const f of out.sleepHide || []) f.visible = a;
   }
-  const parts = { g, body, head, arms, legs, needles, accessory: acc, hair, dress, cardigan };
-  if (decorate) decorate(parts);
-  g.userData = { body, head, armL: arms[0], armR: arms[1], legL: legs[0], legR: legs[1], accessory: acc, needles, bun: null, zzz, eyesOpen, eyesClosed, setAwake, awake: true };
+  g.userData = {
+    body, head, armL: arms[0], armR: arms[1], legL: legs[0], legR: legs[1],
+    accessory: out.accessory || null, needles: out.needles || null, bun: out.bun || null,
+    zzz, eyesOpen, eyesClosed, setAwake, awake: true, ...(out.userData || {}),
+  };
   if (!awake) setAwake(false);
   return g;
 }
 
-/** Named helper grannies, each with a distinct silhouette. */
+// ---------------------------------------------------------------------------------------------------------
+// 0. The player: the classic granny. Medium height, round pear body, PURPLE dress, white apron, white bun,
+//    big red/yellow/blue striped scarf around the neck with a long tail, knitting needles.
+// ---------------------------------------------------------------------------------------------------------
+SPECS.player = {
+  hipY: 0.3, hipX: 0.1, legR: 0.05, legColor: P.apron, shoe: P.woodDark, shoeR: 0.085,
+  shoulderX: 0.25, shoulderY: 1.1, armLen: 0.44, armR: 0.06, sleeve: 0xa393d4, cuff: P.apron, armPose: [-0.8, 0.12],
+  headR: 0.2, headY: 1.38, shadowR: 0.5, lean: 0.03,
+  layers: [
+    { pts: [[0.001, 0.31], [0.41, 0.28], [0.43, 0.34], [0.36, 0.55], [0.25, 0.8], [0.27, 0.98], [0.2, 1.13], [0.1, 1.2], [0.001, 1.22]], color: P.dress },
+    { pts: [[0.28, 0.3], [0.405, 0.38], [0.34, 0.58], [0.2, 0.8], [0.15, 0.95]], color: P.apron, phi: [-0.95, 1.9], s: [1.04, 1, 1.05] },
+  ],
+  extra({ body, head, arms, k }) {
+    // white hair cap, big bun
+    const h = new Builder();
+    h.add(new THREE.SphereGeometry(0.212, 28, 18, 0, PI * 2, 0, 1.85), P.hair, { y: 0.015, z: -0.03 });
+    h.add(sph(0.1), P.hair, { y: 0.215, z: -0.1, j: 0.006 });
+    h.add(sph(0.06), P.hair, { y: 0.27, z: -0.1, j: 0.006 });
+    h.add(tor(0.095, 0.014), P.dressRose, { y: 0.19, z: -0.1, rx: 1.2 });
+    for (const s of [-1, 1]) {
+      h.add(sph(0.075), P.hair, { x: 0.14 * s, y: -0.04, z: -0.06, s: [0.7, 1, 0.9] });
+      h.add(sph(0.04), P.hair, { x: 0.07 * s, y: 0.15, z: 0.11, s: [1.4, 0.7, 0.8] });
+    }
+    head.add(h.build());
+    // round glasses
+    const gl = new Builder({ ink: false });
+    for (const s of [-1, 1]) gl.add(tor(0.058, 0.01), P.glasses, { x: 0.076 * s, y: 0.03, z: 0.19 });
+    gl.add(cyl(0.007, 0.007, 0.04, 8), P.glasses, { y: 0.04, z: 0.195, rz: PI / 2 });
+    head.add(gl.build());
+    // THE scarf: chunky striped ring + a long tail down the front
+    const sc = new Builder();
+    const cols = [P.scarfA, P.scarfB, P.scarfC];
+    const N = 12;
+    for (let i = 0; i < N; i++) {
+      const a0 = (i / N) * PI * 2;
+      sc.add(new THREE.TorusGeometry(0.2, 0.075, 12, 8, PI * 2 / N), cols[i % 3], { y: 1.2, rx: PI / 2, rz: a0, s: [1, 1, 1] });
+    }
+    for (let i = 0; i < 7; i++) sc.add(new THREE.BoxGeometry(0.15, 0.1, 0.07), cols[i % 3], { x: 0.13, y: 1.1 - i * 0.09, z: 0.24 + i * 0.012, rz: -0.06 * i, j: 0.004 });
+    for (let i = 0; i < 4; i++) sc.add(cyl(0.012, 0.012, 0.09, 6), cols[i % 3], { x: 0.07 + i * 0.04, y: 0.42, z: 0.28 }); // fringe
+    body.add(sc.build());
+    // knitting needles + work in progress
+    const needles = new THREE.Group();
+    needles.position.set(0, 0.82, 0.3);
+    const nb = new Builder();
+    for (const s of [-1, 1]) {
+      nb.add(cyl(0.013, 0.008, 0.5, 8), P.woodLight, { x: 0.07 * s, rz: 0.75 * s, rx: 0.3 });
+      nb.add(sph(0.025), P.scarfA, { x: 0.07 * s + 0.17 * s, y: 0.17, rz: 0 });
+    }
+    nb.add(new THREE.BoxGeometry(0.2, 0.12, 0.05), P.scarfA, { y: -0.07 });
+    nb.add(new THREE.BoxGeometry(0.2, 0.03, 0.055), P.scarfB, { y: -0.03 });
+    needles.add(nb.build());
+    body.add(needles);
+    return { needles, accessory: needles, bun: head, sleepHide: [needles] };
+  },
+};
+
+// ---------------------------------------------------------------------------------------------------------
+// 1. REMEDIOS the shepherd: very TALL and lanky, green tracksuit/cardigan, ENORMOUS straw hat, long crook,
+//    whistle. Upright, long stride.
+// ---------------------------------------------------------------------------------------------------------
+SPECS.shepherd = {
+  hipY: 0.85, hipX: 0.1, legR: 0.07, legColor: 0x3f7a55, shoe: P.apron, shoeR: 0.1,
+  legExtra(b, side) { b.add(new THREE.BoxGeometry(0.018, 0.72, 0.05), P.apron, { x: 0.065 * side, y: -0.42 }); },
+  shoulderX: 0.22, shoulderY: 1.62, armLen: 0.72, armR: 0.055, sleeve: 0x7fae5a, cuff: P.apron, armPose: [-0.5, 0.1],
+  headR: 0.19, headY: 1.9, shadowR: 0.55, zzzUp: 0.25, noseColor: 0xf0b898,
+  layers: [
+    { pts: [[0.001, 0.72], [0.2, 0.7], [0.215, 0.95], [0.18, 1.25], [0.23, 1.55], [0.17, 1.66], [0.09, 1.74], [0.001, 1.76]], color: 0x7fae5a }, // long cardigan
+    { pts: [[0.205, 0.71], [0.22, 0.73], [0.22, 0.745]], color: P.apron }, // hem trim
+  ],
+  extra({ body, head, arms, k }) {
+    // WIDE straw hat, brim almost 1.1 m across
+    const hat = new Builder();
+    hat.add(lathe([[0.17, 0.1], [0.4, 0.075], [0.62, 0.04], [0.66, 0.07], [0.62, 0.095], [0.4, 0.125], [0.17, 0.15]]), 0xe6c87a, { y: 0.1 });
+    hat.add(lathe([[0.17, 0.12], [0.18, 0.26], [0.15, 0.36], [0.08, 0.4], [0.001, 0.4]]), 0xe6c87a, { y: 0.1 });
+    hat.add(tor(0.185, 0.032), P.scarfA, { y: 0.26, rx: PI / 2 });
+    hat.add(tor(0.64, 0.012), 0xc9a24e, { y: 0.16, rx: PI / 2 });
+    head.add(hat.build());
+    const hair = new Builder();
+    for (const s of [-1, 1]) hair.add(cap(0.04, 0.3), 0xe8e4de, { x: 0.15 * s, y: -0.2, z: -0.06, rz: 0.1 * s }); // pigtails
+    head.add(hair.build());
+    // whistle on a red cord
+    const w = new Builder();
+    w.add(new THREE.TorusGeometry(0.15, 0.01, 6, 24, PI * 1.2), P.scarfA, { y: 1.6, z: 0.02, rx: -1.3, rz: PI * 1.1, s: [1, 1.5, 1] });
+    w.add(cyl(0.028, 0.028, 0.1, 14), P.scarfB, { y: 1.42, z: 0.22, rz: PI / 2 });
+    w.add(sph(0.034), P.scarfB, { x: -0.04, y: 1.42, z: 0.22 });
+    body.add(w.build());
+    // long crook in the right hand: 2.5 m, taller than she is
+    const crook = new THREE.Group();
+    const cb = new Builder();
+    cb.add(cyl(0.028, 0.034, 2.3, 14), P.wood, { y: 1.15, j: 0.004 });
+    cb.add(new THREE.TorusGeometry(0.22, 0.03, 12, 28, PI * 1.45), P.wood, { y: 2.3, x: -0.2, rz: -0.3 });
+    cb.add(sph(0.042), P.wood, { y: 2.3 - 0.0, x: -0.45, z: 0, rz: 0 });
+    crook.add(cb.build());
+    crook.position.set(0.56, 0, 0.3);
+    body.add(crook);
+    arms[1].rotation.set(-0.5, 0, 0.55);
+    // a little bell at the crook
+    return { accessory: crook, userData: { crook }, sleepHide: [] };
+  },
+};
+
+// ---------------------------------------------------------------------------------------------------------
+// 2. DOÑA PURA the spinner: slim, upright and posh (leans back), long flared PINK dress, extremely tall silver
+//    bun tower, big pearl necklace, little pillbox hat, pink fan, glasses on a chain.
+// ---------------------------------------------------------------------------------------------------------
+SPECS.spinner = {
+  hipY: 0.42, hipX: 0.08, legR: 0.04, legColor: P.apron, shoe: 0xb04a6a, shoeR: 0.075,
+  shoulderX: 0.2, shoulderY: 1.28, armLen: 0.5, armR: 0.045, sleeve: 0xf4e4ea, cuff: P.apron, armPose: [-0.9, 0.2],
+  headR: 0.185, headY: 1.55, shadowR: 0.6, lean: -0.07, lip: 0xc0405a,
+  layers: [
+    { pts: [[0.001, 0.12], [0.5, 0.08], [0.54, 0.16], [0.44, 0.4], [0.28, 0.72], [0.16, 0.95]], color: 0xe8a0b4 }, // big bell skirt
+    { pts: [[0.5, 0.1], [0.53, 0.13], [0.5, 0.17]], color: P.apron }, // lace hem
+    { pts: [[0.16, 0.9], [0.13, 1.0], [0.17, 1.18], [0.2, 1.3], [0.1, 1.4], [0.001, 1.42]], color: 0xf4e4ea }, // bodice
+    { pts: [[0.15, 0.95], [0.13, 1.0], [0.15, 1.04]], color: 0xc0405a, s: [1.3, 1, 1.3] }, // sash
+  ],
+  extra({ body, head, arms, k }) {
+    // tower of silver bun
+    const h = new Builder();
+    h.add(new THREE.SphereGeometry(0.2, 28, 18, 0, PI * 2, 0, 1.7), 0xc8c6d4, { y: 0.02, z: -0.02 });
+    const stack = [[0.13, 0.22], [0.115, 0.34], [0.095, 0.45], [0.07, 0.54]];
+    stack.forEach(([r, y], i) => h.add(sph(r), 0xc8c6d4, { y, z: -0.02, s: [1, 0.85, 1], j: 0.004, seed: i }));
+    h.add(tor(0.11, 0.016), P.mustard, { y: 0.28, z: -0.02, rx: PI / 2 });
+    h.add(tor(0.08, 0.014), P.mustard, { y: 0.5, z: -0.02, rx: PI / 2 });
+    h.add(new THREE.ConeGeometry(0.03, 0.1, 10), P.scarfA, { y: 0.63, z: -0.02 }); // hairpin jewel
+    // a rose pin and a feather on the tower
+    for (let i = 0; i < 5; i++) h.add(sph(0.04), P.dressRose, { x: 0.1 + Math.cos(i * 1.26) * 0.04, y: 0.3 + Math.sin(i * 1.26) * 0.04, z: 0.07, s: [1, 1, 0.8] });
+    h.add(new THREE.CapsuleGeometry(0.012, 0.22, 4, 8), P.scarfC, { x: 0.14, y: 0.42, z: 0.04, rz: -0.7 });
+    head.add(h.build());
+    // glasses on a chain
+    const gl = new Builder({ ink: false });
+    for (const s of [-1, 1]) gl.add(tor(0.044, 0.007), P.charcoal, { x: 0.07 * s, y: 0.03, z: 0.178 });
+    gl.add(new THREE.TorusGeometry(0.16, 0.005, 6, 24, PI * 1.1), P.mustard, { y: 1.5, z: 0.02, rx: -1.1, rz: PI * 1.0, s: [1, 1.2, 1] });
+    head.add(gl.build());
+    // pearl necklace (two drooping ropes) + brooch
+    const n = new Builder();
+    for (let r = 0; r < 2; r++) for (let i = 0; i < 20; i++) {
+      const a = (i / 20) * PI * 2; // 0 = front
+      const rad = 0.215 + r * 0.03, front = Math.max(0, Math.cos(a));
+      n.add(sph(0.034), P.apron, { x: Math.sin(a) * rad, y: 1.3 - front * (0.1 + r * 0.09), z: Math.cos(a) * rad });
+    }
+    n.add(sph(0.055), P.scarfC, { y: 1.1, z: 0.26 });
+    body.add(n.build());
+    // pink fan held out to the side, fully visible
+    const fan = new THREE.Group();
+    const fb = new Builder();
+    for (let i = 0; i < 7; i++) fb.add(new THREE.CylinderGeometry(0.36, 0.36, 0.014, 14, 1, false, PI - 1.26 + i * 0.36, 0.36), i % 2 ? 0xf08fa6 : P.apron, { rx: PI / 2 });
+    fb.add(new THREE.CapsuleGeometry(0.018, 0.12, 4, 8), P.woodDark, { y: -0.06 });
+    fan.add(fb.build());
+    fan.position.set(0.6, 1.22, 0.34);
+    fan.rotation.set(0, -0.35, -0.25);
+    body.add(fan);
+    arms[1].rotation.set(-1.3, 0, 0.9);
+    arms[0].rotation.set(-0.8, 0, 0.3);
+    return { accessory: fan, userData: { fan }, sleepHide: [fan] };
+  },
+};
+
+// ---------------------------------------------------------------------------------------------------------
+// 3. MARUJA the knitter: short, wide and ROUND like a yellow bowling pin, hunched forward, a gigantic blue-rinse
+//    perm with a red sports headband, huge needles, gold medal, wristbands.
+// ---------------------------------------------------------------------------------------------------------
+SPECS.knitter = {
+  hipY: 0.24, hipX: 0.15, legR: 0.07, legColor: 0xf2e6d2, shoe: P.scarfA, shoeR: 0.12,
+  shoulderX: 0.42, shoulderY: 0.98, armLen: 0.42, armR: 0.085, sleeve: 0xf2b632, cuff: P.scarfA, armPose: [-1.0, 0.0],
+  headR: 0.25, headY: 1.3, shadowR: 0.75, lean: 0.14, zzzUp: 0.3, lip: P.scarfA,
+  layers: [
+    { pts: [[0.001, 0.2], [0.34, 0.16], [0.52, 0.38], [0.6, 0.65], [0.5, 0.92], [0.3, 1.08], [0.15, 1.13], [0.001, 1.15]], color: 0xf2b632 },
+    { pts: [[0.3, 0.17], [0.47, 0.3], [0.54, 0.42]], color: 0x2f8f8f, s: [1.0, 1, 1.0] }, // teal skirt peeking out
+  ],
+  extra({ body, head, arms, k }) {
+    // GIANT blue-rinse perm: ring behind/at the sides of the face, big dome on top
+    const h = new Builder();
+    for (let i = 0; i < 22; i++) { // ring (skip the face side)
+      const a = (i / 22) * PI * 2;
+      const x = Math.cos(a) * 0.3, z = Math.sin(a) * 0.3 - 0.04;
+      if (z > 0.06) continue;
+      h.add(sph(0.15), 0x8fb0f2, { x, y: 0.03 + (i % 2) * 0.08, z, j: 0.01, seed: i });
+    }
+    for (let i = 0; i < 9; i++) { // top dome
+      const a = (i / 9) * PI * 2;
+      h.add(sph(0.15), 0xa6c0f7, { x: Math.cos(a) * 0.15, y: 0.2 + (i % 2) * 0.04, z: Math.sin(a) * 0.14 - 0.05, j: 0.01, seed: 40 + i });
+    }
+    h.add(sph(0.19), 0xa6c0f7, { y: 0.33, z: -0.06, j: 0.01, seed: 90 });
+    for (const s of [-1, 1]) h.add(sph(0.14), 0x8fb0f2, { x: 0.28 * s, y: 0.02, z: 0.04, j: 0.01, seed: 70 + s }); // side curls by the ears
+    head.add(h.build());
+    // sports headband + sweat bead
+    const hb = new Builder();
+    hb.add(tor(0.255, 0.04), P.scarfA, { y: 0.1, z: 0, rx: PI / 2 + 0.1 });
+    hb.add(new THREE.BoxGeometry(0.1, 0.04, 0.02), P.apron, { y: 0.1, z: 0.265 });
+    head.add(hb.build());
+    // glasses (sporty, round)
+    const gl = new Builder({ ink: false });
+    for (const s of [-1, 1]) gl.add(tor(0.065, 0.011), P.charcoal, { x: 0.095 * s, y: 0.035, z: 0.235 });
+    gl.add(cyl(0.008, 0.008, 0.05, 8), P.charcoal, { y: 0.045, z: 0.24, rz: PI / 2 });
+    head.add(gl.build());
+    // gold medal on a ribbon (round, big), on the chest
+    const m = new Builder();
+    m.add(cyl(0.12, 0.12, 0.035, 28), P.mustard, { y: 0.78, z: 0.5, rx: PI / 2 - 0.3 });
+    m.add(tor(0.12, 0.02), 0xc9962a, { y: 0.78, z: 0.51, rx: -0.3 });
+    m.add(new THREE.BoxGeometry(0.1, 0.3, 0.02), P.scarfA, { x: -0.05, y: 0.98, z: 0.42, rz: 0.3, rx: -0.9 });
+    m.add(new THREE.BoxGeometry(0.1, 0.3, 0.02), P.scarfC, { x: 0.05, y: 0.98, z: 0.42, rz: -0.3, rx: -0.9 });
+    body.add(m.build());
+    // ENORMOUS needles (1.2 m) crossed low in front, with a knitted scarf growing below
+    const needles = new THREE.Group();
+    needles.position.set(0, 0.55, 0.62);
+    const nb = new Builder();
+    for (const s of [-1, 1]) {
+      nb.add(cyl(0.025, 0.016, 1.3, 12), s > 0 ? P.scarfC : P.dressRose, { x: 0.12 * s, rz: 0.62 * s, rx: 0.1 });
+      nb.add(sph(0.055), s > 0 ? P.scarfC : P.dressRose, { x: 0.12 * s - 0.38 * s * 0.99 + 0.0, y: 0.53, z: 0.065 });
+    }
+    nb.add(new THREE.BoxGeometry(0.46, 0.1, 0.09), P.scarfA, { y: -0.02, z: 0.04 });
+    nb.add(new THREE.BoxGeometry(0.46, 0.1, 0.09), P.scarfB, { y: -0.12, z: 0.04 });
+    nb.add(new THREE.BoxGeometry(0.46, 0.1, 0.09), P.scarfA, { y: -0.22, z: 0.04 });
+    needles.add(nb.build());
+    body.add(needles);
+    const ball = new Builder();
+    ball.add(sph(0.14), P.scarfA, { x: 0.6, y: 0.18, z: 0.5 });
+    ball.add(tor(0.145, 0.012, PI * 2), 0xe97878, { x: 0.6, y: 0.18, z: 0.5, rx: 1.2 });
+    ball.add(tor(0.145, 0.012, PI * 2), 0xe97878, { x: 0.6, y: 0.18, z: 0.5, ry: 1.0 });
+    body.add(ball.build());
+    return { needles, accessory: needles, userData: { ball }, sleepHide: [needles] };
+  },
+};
+
+// ---------------------------------------------------------------------------------------------------------
+// 4. CHELO the porter: rides a mobility scooter with a trailer (a long horizontal silhouette), big sunglasses,
+//    polka-dot headscarf with long tails, coral jacket, the scooter is turquoise with a tall red pennant.
+// ---------------------------------------------------------------------------------------------------------
+SPECS.porter = {
+  hipY: 0.3, hipX: 0.12, legR: 0.07, legColor: 0x2f6f9a, shoe: P.apron, shoeR: 0.1,
+  shoulderX: 0.25, shoulderY: 1.05, armLen: 0.5, armR: 0.065, sleeve: 0xe8714a, cuff: P.apron, armPose: [-1.1, 0.1],
+  headR: 0.2, headY: 1.35, shadowR: 0.0001, lean: 0.08, lip: P.scarfA,
+  layers: [
+    { pts: [[0.001, 0.3], [0.3, 0.28], [0.34, 0.5], [0.3, 0.8], [0.28, 1.0], [0.2, 1.12], [0.1, 1.18], [0.001, 1.2]], color: 0xe8714a },
+    { pts: [[0.3, 0.6], [0.31, 0.8], [0.26, 1.0]], color: P.apron, phi: [-0.3, 0.6], s: [1.03, 1, 1.03] },
+  ],
+  extra({ body, head, arms }) {
+    // polka headscarf with two long tails streaming back
+    const k = new Builder();
+    k.add(new THREE.SphereGeometry(0.215, 28, 18, 0, PI * 2, 0, 1.55), P.scarfA, { y: 0.02, z: -0.015 });
+    for (let i = 0; i < 16; i++) {
+      const th = 0.2 + (i % 4) * 0.28, ph = (i / 16) * PI * 2 * 1.3;
+      k.add(sph(0.026), P.apron, { x: Math.sin(th) * Math.sin(ph) * 0.222, y: 0.02 + Math.cos(th) * 0.222, z: Math.sin(th) * Math.cos(ph) * 0.222 - 0.015, s: [1, 1, 0.5] });
+    }
+    k.add(sph(0.06), P.scarfA, { y: 0.0, z: -0.23 });
+    for (const s of [-1, 1]) k.add(new THREE.CapsuleGeometry(0.035, 0.45, 6, 12), P.scarfA, { x: 0.06 * s, y: -0.06, z: -0.4, rx: PI / 2 + 0.15 * s, rz: 0.2 * s });
+    head.add(k.build());
+    // sunglasses
+    const sg = new Builder();
+    for (const s of [-1, 1]) sg.add(new THREE.SphereGeometry(0.075, 20, 14), P.charcoal, { x: 0.085 * s, y: 0.035, z: 0.185, s: [1.15, 0.9, 0.35] });
+    sg.add(cyl(0.01, 0.01, 0.06, 8), P.mustard, { y: 0.05, z: 0.2, rz: PI / 2 });
+    for (const s of [-1, 1]) sg.add(cyl(0.008, 0.008, 0.2, 8), P.mustard, { x: 0.19 * s, y: 0.04, z: 0.1, rx: PI / 2 });
+    head.add(sg.build());
+    // gold hoops + bracelets
+    const e = new Builder();
+    for (const s of [-1, 1]) e.add(tor(0.035, 0.007), P.mustard, { x: 0.2 * s, y: -0.07, ry: PI / 2 });
+    head.add(e.build());
+    // seated pose
+    return { userData: { seated: true } };
+  },
+};
+
+/** The player grandma. userData: body, head, armL, armR, legL, legR, needles, zzz, setAwake(bool). */
+export function makeGrandma({ awake = true } = {}) {
+  const g = buildGranny(SPECS.player, awake);
+  g.userData.kind = 'player';
+  return g;
+}
+
+/** Display names and one-line looks (used by the preview and the game's UI). */
 export const GRANNY_VARIANTS = {
-  shepherd: {
-    name: 'Remedios',
-    dress: P.leafDark, hair: 0xd8d4cc, accessory: 'crook', cardigan: 0xc9a27a, legColor: 0x3f5f8a,
-    decorate({ body, head, legs }) {
-      // wide-brimmed straw hat
-      const h = new Builder();
-      h.add(new THREE.CylinderGeometry(0.34, 0.34, 0.025, 14), 0xe0c27a, { y: 0.14, j: 0.01 });
-      h.add(new THREE.CylinderGeometry(0.15, 0.18, 0.15, 10), 0xe0c27a, { y: 0.22, j: 0.008 });
-      h.add(new THREE.TorusGeometry(0.17, 0.02, 4, 12), P.scarfA, { y: 0.17, rx: Math.PI / 2 });
-      head.add(h.build());
-      // whistle on a cord
-      const w = new Builder();
-      w.add(new THREE.TorusGeometry(0.11, 0.006, 3, 12), P.apron, { y: 1.12, z: 0.06, rx: 1.35, s: [1, 1.2, 1] });
-      w.add(new THREE.CylinderGeometry(0.015, 0.015, 0.06, 5), P.stone, { y: 0.97, z: 0.22, rz: Math.PI / 2 });
-      w.add(new THREE.SphereGeometry(0.02, 5, 4), P.stone, { x: 0.03, y: 0.97, z: 0.22 });
-      body.add(w.build());
-      // tracksuit stripe on the legs
-      legs.forEach((leg, i) => {
-        const s = i ? 1 : -1;
-        const stripe = new Builder();
-        stripe.add(new THREE.BoxGeometry(0.012, 0.3, 0.02), P.apron, { x: 0.044 * s, y: -0.17 });
-        leg.add(stripe.build());
-      });
-    },
-  },
-  spinner: {
-    name: 'Doña Pura',
-    dress: 0x8b8aa8, hair: 0xaeacb6, accessory: 'spindle', cardigan: 0xe6dcea, legColor: P.apron,
-    decorate({ body, head }) {
-      const h = new Builder();
-      h.add(new THREE.IcosahedronGeometry(0.07, 1), 0xaeacb6, { y: 0.31, z: -0.1, j: 0.006 }); // tall perfect bun
-      h.add(new THREE.CylinderGeometry(0.05, 0.075, 0.1, 8), 0xaeacb6, { y: 0.26, z: -0.1 });
-      h.add(new THREE.TorusGeometry(0.06, 0.008, 3, 10), P.mustard, { y: 0.24, z: -0.1, rx: Math.PI / 2 }); // hair pin
-      head.add(h.build());
-      const n = new Builder();
-      for (let i = 0; i < 14; i++) { // pearls
-        const a = Math.PI * 0.1 + (i / 13) * Math.PI * 0.8;
-        n.add(new THREE.SphereGeometry(0.018, 5, 4), P.apron, { x: Math.cos(a) * 0.13, y: 1.17 - Math.sin(a) * 0.07 + 0.05, z: Math.sin(a) * 0.13 * 0.9 + 0.04 });
-      }
-      n.add(new THREE.TorusGeometry(0.15, 0.007, 3, 14, Math.PI * 1.3), P.mustard, { y: 1.12, z: 0.03, rx: 1.0, rz: Math.PI * 1.35 }); // glasses chain
-      n.add(new THREE.BoxGeometry(0.1, 0.01, 0.01), P.mustard, { x: 0.0, y: 1.0, z: 0.22 });
-      body.add(n.build());
-    },
-  },
-  knitter: {
-    name: 'Maruja',
-    dress: P.dressTeal, hair: 0xe8e0d0, accessory: 'needles', cardigan: P.mustard, legColor: P.apron,
-    decorate({ body, head, arms, needles }) {
-      const h = new Builder();
-      for (let i = 0; i < 12; i++) { // curly perm
-        const a = (i / 12) * Math.PI * 2;
-        h.add(new THREE.IcosahedronGeometry(0.06, 1), 0xe8e0d0, { x: Math.cos(a) * 0.17, y: 0.04 + (i % 2) * 0.05, z: Math.sin(a) * 0.17 - 0.03, j: 0.008, seed: i });
-      }
-      for (let i = 0; i < 5; i++) h.add(new THREE.IcosahedronGeometry(0.07, 1), 0xe8e0d0, { x: (i - 2) * 0.07, y: 0.17, z: -0.03 + (i % 2) * 0.05, j: 0.008, seed: 30 + i });
-      h.add(new THREE.TorusGeometry(0.17, 0.022, 4, 14), P.scarfA, { y: 0.1, z: 0.0, rx: Math.PI / 2 + 0.15 }); // sweatband
-      h.add(new THREE.BoxGeometry(0.06, 0.03, 0.01), P.apron, { y: 0.1, z: 0.19 });
-      head.add(h.build());
-      for (const arm of arms) { // wristbands
-        const w = new Builder();
-        w.add(new THREE.CylinderGeometry(0.058, 0.058, 0.05, 7), P.scarfA, { y: -0.33 });
-        arm.add(w.build());
-      }
-      if (needles) needles.scale.setScalar(1.7);
-      // headband sweat drops
-    },
-  },
-  porter: {
-    name: 'Chelo',
-    dress: P.roofRed, hair: 0xb8b4bc, accessory: 'basket', cardigan: 0xe0c8a8, legColor: P.apron,
-    decorate({ head }) {
-      const s = new Builder();
-      for (const x of [-1, 1]) s.add(new THREE.BoxGeometry(0.075, 0.05, 0.015), P.charcoal, { x: 0.075 * x, y: 0.025, z: 0.175, j: 0.003 });
-      s.add(new THREE.BoxGeometry(0.04, 0.012, 0.012), P.charcoal, { y: 0.035, z: 0.175 });
-      s.add(new THREE.BoxGeometry(0.012, 0.012, 0.15), P.charcoal, { x: 0.12, y: 0.035, z: 0.1 });
-      s.add(new THREE.BoxGeometry(0.012, 0.012, 0.15), P.charcoal, { x: -0.12, y: 0.035, z: 0.1 });
-      head.add(s.build());
-      const k = new Builder(); // headscarf
-      k.add(new THREE.SphereGeometry(0.185, 8, 5, 0, Math.PI * 2, 0, 1.0), P.scarfC, { y: 0.03, z: -0.01 });
-      k.add(new THREE.ConeGeometry(0.05, 0.14, 4), P.scarfC, { y: 0.0, z: -0.2, rx: -1.9 });
-      head.add(k.build());
-    },
-  },
+  shepherd: { name: 'Remedios', look: 'very tall, green, huge straw hat, long crook, whistle' },
+  spinner: { name: 'Doña Pura', look: 'slim and upright, pink bell dress, tall silver bun, pearls, fan' },
+  knitter: { name: 'Maruja', look: 'short and round, yellow, giant blue perm, red headband, huge needles, medal' },
+  porter: { name: 'Chelo', look: 'on a turquoise mobility scooter with trailer, sunglasses, polka headscarf' },
 };
 
 /** kind: shepherd|spinner|knitter|porter. Porter (Chelo) comes seated on a mobility scooter. */
 export function makeHelperGranny(kind, awake = true) {
   const v = GRANNY_VARIANTS[kind];
-  const gr = makeGrandma({ ...v, awake });
+  const gr = buildGranny(SPECS[kind], awake);
   gr.userData.kind = kind;
   gr.userData.name = v.name;
   if (kind !== 'porter') return gr;
   const root = new THREE.Group();
   const sc = makeMobilityScooter();
   root.add(sc);
-  gr.position.set(0, 0.2, -0.15);
-  gr.userData.legL.rotation.x = gr.userData.legR.rotation.x = -1.35;
-  gr.userData.armL.rotation.x = gr.userData.armR.rotation.x = -1.1;
-  gr.remove(gr.children[gr.children.length - 1]); // drop her blob shadow, scooter has one
+  const seatPose = () => {
+    gr.userData.legL.rotation.x = gr.userData.legR.rotation.x = -1.45;
+    gr.userData.armL.rotation.set(-1.15, 0, 0.25);
+    gr.userData.armR.rotation.set(-1.15, 0, -0.25);
+  };
+  gr.position.set(0, sc.userData.seat.y - 0.26, sc.userData.seat.z);
+  gr.userData.body.position.y = -0.0;
+  seatPose();
+  gr.remove(gr.children[gr.children.length - 1]); // her blob shadow: the scooter has one
   root.add(gr);
-  root.userData = { ...gr.userData, granny: gr, scooter: sc, wheels: sc.userData.wheels, setAwake: (a) => { gr.userData.setAwake(a); if (a) { gr.userData.legL.rotation.x = gr.userData.legR.rotation.x = -1.35; gr.userData.armL.rotation.x = gr.userData.armR.rotation.x = -1.1; } } };
+  const baseSet = gr.userData.setAwake;
+  const pose0 = gr.userData.armL.rotation.clone();
+  root.userData = {
+    ...gr.userData, granny: gr, scooter: sc, wheels: sc.userData.wheels, trailer: sc.userData.trailer, kind, name: v.name,
+    setAwake: (a) => { baseSet(a); gr.userData.legL.rotation.x = gr.userData.legR.rotation.x = -1.45; if (a) seatPose(); root.userData.awake = a; },
+  };
+  void pose0;
   if (!awake) root.userData.setAwake(false);
   return root;
 }
@@ -330,8 +486,8 @@ export function makeSheep() {
   head.position.set(0, 0.62, 0.38);
   body.add(head);
   const hb = new Builder();
-  hb.add(new THREE.BoxGeometry(0.17, 0.2, 0.26), P.charcoal, { z: 0.05, y: -0.02, j: 0.01 });
-  hb.add(new THREE.BoxGeometry(0.1, 0.07, 0.1), P.sheepPink, { y: -0.07, z: 0.17 }); // muzzle
+  hb.add(new THREE.SphereGeometry(0.13, 28, 18), P.charcoal, { z: 0.08, y: -0.02, s: [0.9, 1.05, 1.3] });
+  hb.add(new THREE.SphereGeometry(0.06, 20, 14), P.sheepPink, { y: -0.07, z: 0.19, s: [1, 0.8, 1] }); // muzzle
   hb.add(new THREE.SphereGeometry(0.014, 5, 4), P.charcoal, { y: -0.04, z: 0.225 }); // nose
   for (const s of [-1, 1]) {
     hb.add(new THREE.SphereGeometry(0.022, 5, 4), P.wool, { x: 0.065 * s, y: 0.03, z: 0.15 });
