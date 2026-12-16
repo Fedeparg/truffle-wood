@@ -162,12 +162,12 @@ function hauler(p, dt) {
     case 'turn': { // side-on to the post, then unload (pig-anims.js): tilt, the crates slide off beside it and bounce
       if (Math.abs(face(p, p.post.x, p.post.z, dt)) > 0.12) return;
       const rx = Math.cos(p.ry), rz = -Math.sin(p.ry), fx = Math.sin(p.ry), fz = Math.cos(p.ry);
-      p.handle = { kind: 'unload', side: 1, crates: p.load.map((c, i) => { c.v.root.parent = groveNode; return { c, node: c.v.root, slot: i, to: new B.Vector3(p.x + rx * 0.95 + fx * (i * 0.5 - 0.1), 0, p.z + rz * 0.95 + fz * (i * 0.5 - 0.1)) }; }) };
+      p.handle = { kind: 'unload', side: 1, crates: p.load.map((c, i) => { c.v.root.parent = groveNode; return { c, node: c.v.root, slot: i, to: new B.Vector3(p.x + fx * 1.1 + rx * (i * 0.5 - 0.2), 0, p.z + fz * 1.1 + rz * (i * 0.5 - 0.2)) /* against the well's rim, then tipped in ('sell') */ }; }) };
       p.task = 'sell'; p.timer = handleT('unload', p.handling); p.poseT = 0; return; }
-    case 'sell': { p.poseT += dt; if ((p.timer -= dt) > 0) return; p.post = null; p.handle = null;
+    case 'sell': { p.poseT += dt; if ((p.timer -= dt) > 0) return; const well = p.post; p.post = null; p.handle = null;
       const kinds = p.load.flatMap(c => c.data.truffles), before = S.stallTier(G), v = sellTruffles(G, kinds);
       p.load.forEach(removeCrate); p.load = []; rec.sold = (rec.sold || 0) + kinds.length;
-      sfx.coin(); duckMusic(); floatCoins(v, p); ui.hud(); if (S.stallTier(G) > before) setTimeout(() => showStall(S.stallTier(G), true), 600); save();
+      st.wellSell(well, kinds, v, { x: (p.x + well.x) / 2, y: 0.8, z: (p.z + well.z) / 2 }); ui.hud(); /* tipped into the well: wells.js arcs, splash, coins */ if (S.stallTier(G) > before) setTimeout(() => showStall(S.stallTier(G), true), 600); save();
       p.task = 'sold'; p.anim = 'happy'; p.timer = 1.2; pigSay(p, 'happy'); return; }
     case 'sold': p.anim = 'happy'; if ((p.timer -= dt) <= 0) { const c = pickCrate(p); if (c) { c.claimedBy = p; p.target = c; p.task = 'fetch'; } else { p.task = 'idle'; p.waitT = 0; p.timer = 0; } } return;
   }
@@ -219,7 +219,7 @@ function pigE() {
     if (p.basket) p.basket.holder.scaling.setAll(1); // the digger suddenly wears its basket
     p.task = 'woken'; p.timer = 0.9; p.anim = 'surprised'; pigSay(p, 'snort'); sfx.buy(); burst(false, p.x, 0.8, p.z, 3);
     ui.toast(p.role === 'digger' ? 'You hired a digger! It fills its basket with truffles and leaves full crates by its home'
-      : 'You hired a hauler! It carries full crates to the cart and sells them'); ui.hud(); save(); return true; }
+      : 'You hired a hauler! It carries full crates to the nearest well and tips them in'); ui.hud(); save(); return true; }
   if (heldCrate && !atCart()) { const c = heldCrate; heldCrate = null; c.data.x = player.x + fwd.x * 0.9; c.data.z = player.z + fwd.z * 0.9; c.data.ry = Math.atan2(fwd.x, fwd.z);
     setHolder(c, null); c.v.root.position.set(c.data.x, 0, c.data.z); c.v.root.rotation.set(0, c.data.ry, 0); step('path'); save(); return true; }
   if (!heldCrate && nearCrate && !(atCart() && G.basket.length)) { heldCrate = nearCrate; if (heldCrate.claimedBy) heldCrate.claimedBy = null; setHolder(heldCrate, 'player'); step('leaves'); return true; }

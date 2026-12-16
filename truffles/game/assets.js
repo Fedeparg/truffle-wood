@@ -19,6 +19,7 @@ const MODELS = {
   toadstool: 'custom/Mushroom_Toadstool.glb',
   machete: 'custom/Machete.glb',
   panniers: 'custom/Pannier_Baskets.glb',
+  well: 'custom/Well.glb',
 };
 
 // ---------- loading (fetch, patch external image URIs, parse into an AssetContainer that never joins the scene)

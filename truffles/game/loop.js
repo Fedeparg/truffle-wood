@@ -8,6 +8,7 @@ import { SUN_DIR, cam, canvas, csm, engine, music, o, refreshShadows, scene, sun
 import { FOG_BASE, FOG_COL, GX, GY, GZ, MIST_COL, V, ZONE_NAME, groundAt, valley, walkable, wx, wz } from './world.js';
 import { onPath, trees, underTree } from './vegetation.js';
 import { MS, T, flushInstances, glowMat, putM, tGlow, updateGrassLOD } from './truffles.js';
+import { updateWells, wellCols } from './wells.js';
 import { streamZones, zoneLive, zonePool, zoneProgress, zoneTotals } from './zones.js';
 import { cartCollide, growing, updateLeaves, writeDecor } from './props.js';
 import { G, SLOT, bridgeE, bridgePrompt, nearBridge, save, slotLive, ui } from './save.js';
@@ -24,16 +25,18 @@ function frame() {
   if (freeCam) mv.set(0, 0, 0); else mv.set(0, 0, 0).addScaledVector(fwd, (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0)).addScaledVector(side, (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0));
   st.REACH = S.stat(G, 'reach'); const sprintV = S.stat(G, 'sprint'), sprinting = sprintV > 1 && (keys.ShiftLeft || keys.ShiftRight) && mv.lengthSq() > 0; const speed = mv.lengthSq() ? S.stat(G, 'boots') * (sprinting ? sprintV : 1) * (heldCrate ? CARRY_SLOW : 1) : 0; if (speed) { player.addScaledVector(mv.normalize(), speed * dt); if ((st.stepT -= dt) <= 0 && audioStarted() && vy.y <= 0) { step(onPath(player.x, player.z) ? 'path' : underTree(player.x, player.z) ? 'leaves' : 'grass'); st.stepT = sprinting ? 0.32 : 0.42; } }
   { // valley edges, river (until the bridge is repaired), lake and too-steep slopes (> ~48 deg, unless you jumped higher) block; x and z apart so you slide
-    const h0 = groundAt(px0, pz0), ok = (x, z) => { if (!walkable(wx(x), wz(z))) return false; const h = groundAt(x, z), d = Math.hypot(x - px0, z - pz0); return !(h > vy.y + 0.05 && d > 1e-5 && (h - h0) / d > 1.1); };
+    const ok = (x, z) => !valley.blocked(wx(x), wz(z), GY + vy.y); // valley.js: not walkable, too steep (48 deg, even mid-air: no hopping up walls) or > 1 m above the feet
     if ((player.x !== px0 || player.z !== pz0) && !ok(player.x, player.z)) { if (ok(player.x, pz0)) player.z = pz0; else if (ok(px0, player.z)) player.x = px0; else { player.x = px0; player.z = pz0; } } }
   for (const tr of trees) { const dx = player.x - tr.position.x, dz = player.z - tr.position.z, d = Math.hypot(dx, dz), rr = tr.s * tr.trunkR + 0.3;
     if (d < rr && d > 0) { player.x = tr.position.x + dx / d * rr; player.z = tr.position.z + dz / d * rr; } }
+  for (const c of valley.collidersNear(wx(player.x), wz(player.z), 0.3)) { const cx = c.x - GX, cz = c.z - GZ, dx = player.x - cx, dz = player.z - cz, d = Math.hypot(dx, dz), rr = c.r + 0.3; // valley trunks, boulders, logs, windmill
+    if (d < rr && d > 1e-6) { player.x = cx + dx / d * rr; player.z = cz + dz / d * rr; } }
   pushOut(chestCols, player, vy.y); const cfloor = floorAt(chestCols, player.x, player.z, vy.y), gfloor = groundAt(player.x, player.z), floor = Math.max(cfloor, gfloor); // rocks, log, chests: stand on tops, blocked by sides; valley ground
   if (st.onGround && vy.v <= 0 && vy.y > floor && vy.y - floor < 0.45) vy.y = floor; // walking downhill: stay on the ground (small drops only; ledges still fall)
   vy.y = Math.max(floor, vy.y + vy.v * dt - 0.5 * GRAV * dt * dt); vy.v -= GRAV * dt; /* exact parabola: jump heights match the shop's metres at any frame rate */ if (vy.y === floor && vy.v < 0) { if (vy.v < -3 && audioStarted()) step(cfloor > gfloor + 0.01 ? 'leaves' : 'grass'); vy.v = 0; }
   st.onGround = vy.y <= floor + 1e-4;
   for (const q of posts) if (!q.cart) { const dx = player.x - q.x, dz = player.z - q.z, d = Math.hypot(dx, dz); if (d < 1.1 && d > 0) { player.x = q.x + dx / d * 1.1; player.z = q.z + dz / d * 1.1; } }
-  if (player.distanceTo(cartCollide) < 1.6) player.add(tmp.copy(player).sub(cartCollide).setY(0).setLength(1.6 - player.distanceTo(cartCollide)));
+  pushOut(wellCols, player, vy.y); // the wishing wells (wells.js)
   st.fovNow += ((sprinting ? 64 : 60) - st.fovNow) * Math.min(1, dt * 8); cam.fov = st.fovNow * Math.PI / 180; // sprint: FOV +4 deg
   camPos.set(player.x, 1.6 + vy.y + (speed && st.onGround ? Math.sin(t * (sprinting ? 12 : 9)) * (sprinting ? 0.04 : 0.03) : 0), player.z);
   ray.set(-Math.sin(st.yaw) * Math.cos(st.pitch), Math.sin(st.pitch), -Math.cos(st.yaw) * Math.cos(st.pitch));
@@ -56,8 +59,8 @@ function frame() {
   st.aimedChest = findChestAim(st.aimed || st.aimedLoose); if (st.aimedChest) { st.aimed = null; st.aimedLoose = null; }
   marker.isVisible = !!(st.aimed || st.aimedLoose || st.aimedChest); if (st.aimedChest) marker.position.set(st.aimedChest.p.x, 0.02, st.aimedChest.p.z); if (st.aimed) marker.position.set(st.aimed.x, st.aimed.y + 0.02, st.aimed.z); else if (st.aimedLoose) marker.position.set(st.aimedLoose.m.position.x, st.aimedLoose.m.position.y - st.aimedLoose.r + 0.02, st.aimedLoose.m.position.z);
   updatePigs(dt, t);
-  ui.setPrompt(st.aimedChest ? (S.stat(G, 'hold') ? 'Hold click to dig' : 'Click to dig') : chestPrompt() || (st.aimedLoose ? (S.room(G) > 0 ? 'Click to pick up' : 'Basket full') : st.aimed ? (S.stat(G, 'hold') ? 'Hold click to dig' : 'Click to dig') : (postPrompt() || pigPrompt() || bridgePrompt() || (atCart() && (G.basket.length || heldCrate) ? 'E: sell ' + (G.basket.length + (heldCrate?.data.truffles.length || 0)) + ' truffles' + (heldCrate ? ' (basket + crate)' : ' (' + S.basketValue(G) + ' coins)') : ''))));
-  updateDig(dt); updateMachete(dt, t); updateChests(dt, t);
+  ui.setPrompt(st.aimedChest ? (S.stat(G, 'hold') ? 'Hold click to dig' : 'Click to dig') : chestPrompt() || (st.aimedLoose ? (S.room(G) > 0 ? 'Click to pick up' : 'Basket full') : st.aimed ? (S.stat(G, 'hold') ? 'Hold click to dig' : 'Click to dig') : (postPrompt() || pigPrompt() || bridgePrompt() || (st.atPost() && (G.basket.length || heldCrate) ? 'E: throw truffles in the well' : ''))));
+  updateDig(dt); updateWells(dt); updateMachete(dt, t); updateChests(dt, t);
   { const vmOff = menu.isOpen() || menu.pauseOpen() || freeCam; if (vmOff) macheteNode.setEnabled(false); if (heldCrate) heldCrate.v.root.setEnabled(!vmOff); } // no floating first-person props over the menu / pause / free camera
   for (let i = flying.length - 1; i >= 0; i--) { const f = flying[i]; if (f.delay > 0) { f.delay -= dt; continue; }
     if (f.hop > 0) { f.hop -= dt; f.m.position.y += f.vy * dt; f.vy -= 9 * dt; f.m.rotation.x += dt * 9; continue; } // pops out of the ground first

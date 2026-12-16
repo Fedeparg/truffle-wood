@@ -38,7 +38,7 @@ const PIG_BASE = {
 const PIG_SCALE = 0.55, SLOTS = 12; // SLOTS: lumps a basket/crate can show (a bigger basketCap still works, the pile just stops growing)
 const PIG_PITCH = { pink: 1.15, potbelly: 0.8 }, HAULER_DOZE = 20, CARRY_SLOW = 0.85;
 
-// ---------- selling posts: the cart plus buyer's stands you open with coins (owner idea). Data-driven; open ones saved in G.posts.
+// ---------- selling posts: wishing wells (wells.js draws them; owner, DESIGN §29): the first is open, more open with coins. Data-driven; open ones saved in G.posts.
 // The stall-tier bonus stays global (lifetime earnings). Haulers deliver to the nearest open post.
 // { id, zone, x, z, ry (stand faces +z rotated by ry), cost (coins; 0 = open from the start), cart? }
 const SELL_POSTS = [
@@ -47,26 +47,16 @@ const SELL_POSTS = [
 G.posts ||= ['cart'];
 const posts = SELL_POSTS.filter(sp => sp.zone <= (G.zone || 1)).map(sp => {
   const post = { ...sp, open: G.posts.includes(sp.id) };
-  if (!sp.cart) { const f = [Math.sin(sp.ry), Math.cos(sp.ry)]; post.spot = [sp.x + f[0] * 1.5, sp.z + f[1] * 1.5];
-    // small wooden buyer's stand: counter, posts, a crate of truffles; the striped awning goes up when you open it
-    const base = new THREE.Group(), awn = new THREE.Group(), wood = lam(0x9a6a3e), dark = lam(0x5c3d24);
-    const add = (g, geo, mat, x, y, z, rz = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.z = rz; g.add(m); return m; };
-    add(base, new THREE.BoxGeometry(1.6, 0.9, 0.6), wood, 0, 0.45, 0); add(base, new THREE.BoxGeometry(1.75, 0.06, 0.72), dark, 0, 0.93, 0.02);
-    for (const sx of [-1, 1]) add(base, new THREE.BoxGeometry(0.08, 2.0, 0.08), dark, sx * 0.8, 1.0, -0.25);
-    for (let i = 0; i < 3; i++) { const tr = new THREE.Mesh(tGeos[i], lam(0x4a3020)); tr.scale.setScalar(0.08); tr.position.set(-0.3 + i * 0.25, 1.0, 0.1); base.add(tr); }
-    for (let k = 0; k < 6; k++) add(awn, new THREE.BoxGeometry(0.3, 0.04, 0.9), lam(k % 2 ? 0xf0e6d0 : 0x3f8a4a), -0.75 + k * 0.3, 2.0, 0.15, 0).rotation.x = 0.25;
-    for (const g of [base, awn]) { g.position.set(sp.x, 0, sp.z); g.rotation.y = sp.ry; g.updateMatrixWorld(true); }
-    post.meshes = bakeGroup(base, 'post-' + sp.id); post.awning = bakeGroup(awn, 'postAwn-' + sp.id);
-    post.awning.forEach(m => m.setEnabled(post.open)); }
+  if (!sp.cart) { const f = [Math.sin(sp.ry), Math.cos(sp.ry)]; post.spot = [sp.x + f[0] * 1.9, sp.z + f[1] * 1.9]; } // the well itself: wells.js
   return post; });
 const openPosts = () => posts.filter(q => q.open);
 const nearestPost = (x, z, open = true) => { let b = null, bd = 1e9; for (const q of posts) { if (q.open !== open) continue; const d = Math.hypot(q.x - x, q.z - z); if (d < bd) { bd = d; b = q; } } return b && { post: b, d: bd }; };
 const atPost = () => { const n = nearestPost(player.x, player.z); return n && n.d < 3.6; }; Object.defineProperties(st, { atPost: { get: () => atPost } });
-function postPrompt() { const n = nearestPost(player.x, player.z, false); return n && n.d < 2.8 ? `E: open buyer's post (${n.post.cost} 🪙)` : ''; }
+function postPrompt() { const n = nearestPost(player.x, player.z, false); return n && n.d < 2.8 ? `E: open the well (${n.post.cost} 🪙)` : ''; }
 function postE() { const n = nearestPost(player.x, player.z, false); if (!n || n.d >= 2.8) return false; const q = n.post;
-  if (G.coins < q.cost) { sfx.nope(); ui.toast(`This post opens for ${q.cost} coins (you have ${G.coins})`); return true; }
+  if (G.coins < q.cost) { sfx.nope(); ui.toast(`This well opens for ${q.cost} coins (you have ${G.coins})`); return true; }
   G.coins -= q.cost; q.open = true; G.posts.push(q.id); q.awning.forEach(m => m.setEnabled(true)); refreshShadows();
-  sfx.buy(); ui.toast("Buyer's post open! You can sell your truffles here now"); ui.hud(); save(); return true; }
+  sfx.buy(); ui.toast('The well is open! Throw your truffles in here too'); ui.hud(); save(); return true; }
 
 // ---- crate visuals: geometry baked once at the origin, cloned per crate; contents are a thin-instanced lump mesh
 const crateProto = (() => { const g = new THREE.Group(); for (const [geo, c] of crateParts()) g.add(new THREE.Mesh(geo, lam(c))); // shape shared with the showcase

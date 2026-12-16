@@ -28,6 +28,7 @@ export function step(kind) { const a = audio(), t = a.currentTime, src = a.creat
 export const sfx = {
   cleared: () => [523, 659, 784, 1047].forEach((f, i) => blip(f, f * 1.01, 0.22, 'triangle', 0.06, i * 0.08)),
   sniff: () => { for (let k = 0; k < 3; k++) { const a = audio(), t = a.currentTime + k * 0.12, src = a.createBufferSource(), f = a.createBiquadFilter(), g = a.createGain(); src.buffer = noise(a); f.type = 'bandpass'; f.frequency.value = 1200; f.Q.value = 2; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.07, t + 0.04); g.gain.exponentialRampToValueAtTime(0.001, t + 0.1); src.connect(f).connect(g).connect(sfxOut()); src.start(t); src.stop(t + 0.12); } },
+  plop: () => { blip(900, 160, 0.14, 'sine', 0.1); blip(300, 110, 0.1, 'triangle', 0.05, 0.03); }, // a truffle dropping into well water
   pick: () => { blip(380, 720, 0.09, 'sine', 0.13); blip(120, 60, 0.12, 'triangle', 0.08); },
   special: () => [0, 0.08, 0.16].forEach((d, i) => blip(880 * (1 + i * 0.25), 1320 * (1 + i * 0.25), 0.18, 'sine', 0.08, d)),
   coin: () => { blip(988, 988, 0.08, 'square', 0.04); blip(1319, 1319, 0.2, 'square', 0.04, 0.08); },

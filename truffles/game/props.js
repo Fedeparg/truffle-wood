@@ -28,22 +28,10 @@ function bakeGroup(group, name) {
 }
 const basic = c => new THREE.MeshBasicMaterial({ color: c }), lam = c => new THREE.MeshLambertMaterial({ color: c });
 
-// ---------- the buyer's cart in the clearing ----------
-const CART = new THREE.Vector3(3, 0, 13.5);
+// ---------- the first selling point (was the buyer's cart; now a wishing well, wells.js) ----------
+const CART = new THREE.Vector3(3, 0, 13.5), WELLS = true;
 const cartFrame = new THREE.Group(); cartFrame.position.copy(CART); cartFrame.rotation.y = 0.4; cartFrame.lookAt(0, 0, 8);
-{ const g = new THREE.Group(), wood = lam(0x9a6a3e), dark = lam(0x5c3d24), cloth = lam(0xd9503a), tm = new THREE.MeshLambertMaterial({ color: 0xffffff });
-  const add = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); g.add(m); return m; };
-  add(new THREE.BoxGeometry(2.2, 0.15, 1.3), wood, 0, 0.75, 0);
-  for (const sx of [-1, 1]) add(new THREE.BoxGeometry(2.2, 0.45, 0.08), wood, 0, 1.0, sx * 0.62);
-  for (const sx of [-1, 1]) { const w = add(new THREE.CylinderGeometry(0.45, 0.45, 0.1, 16), dark, -0.3, 0.45, sx * 0.75); w.rotation.x = Math.PI / 2; }
-  for (const [x, z] of [[-1, -0.6], [1, -0.6], [-1, 0.6], [1, 0.6]]) add(new THREE.CylinderGeometry(0.04, 0.04, 1.3), dark, x, 1.45, z);
-  const roof = add(new THREE.BoxGeometry(2.5, 0.06, 1.6), cloth, 0, 2.1, 0); roof.rotation.z = 0.08;
-  for (let i = 0; i < 4; i++) { const tr = new THREE.Mesh(tGeos[i], tm); tr.scale.setScalar(0.09); tr.position.set(-0.6 + i * 0.35, 0.9, 0.1 * (i % 2)); g.add(tr); }
-  const c = document.createElement('canvas'); c.width = 512; c.height = 160; const x = c.getContext('2d');
-  x.fillStyle = '#f3e2c0'; x.fillRect(0, 0, 512, 160); x.strokeStyle = '#5c3d24'; x.lineWidth = 10; x.strokeRect(5, 5, 502, 150);
-  x.fillStyle = '#5c3d24'; x.font = 'bold 62px Georgia'; x.textAlign = 'center'; x.fillText('Truffles bought', 256, 82); x.font = 'italic 34px Georgia'; x.fillText('press E to sell', 256, 132);
-  const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.6, 0.5), new THREE.MeshBasicMaterial({ map: { image: c } })); sign.position.set(0, 2.45, 0); g.add(sign);
-  cartFrame.add(g); bakeGroup(cartFrame, 'cart'); cartFrame.remove(g); }
+// (the cart itself is gone: the first wishing well stands here now, wells.js; CART stays as that selling point's position)
 const cartCollide = new THREE.Vector3(CART.x, 0, CART.z);
 
 // ---------- leaves: curled cards on the ground that kick up as you walk, plus some falling ----------
@@ -145,12 +133,12 @@ function buildStall(tier) {
 }
 function showStall(tier, announce) { if (tier === shownTier) return;
   stallMeshes.forEach(m => { m.material?.dispose(); m.dispose(); }); stallLights.forEach(l => l.dispose()); stallMeshes = []; stallLights = [];
-  const { g, lanterns } = buildStall(tier); cartFrame.add(g); cartFrame.updateMatrixWorld(true);
+  const { g, lanterns } = WELLS ? { g: new THREE.Group(), lanterns: [] } : buildStall(tier); /* selling points are wells now: the sell bonus tiers stay, without the stall visuals */ cartFrame.add(g); cartFrame.updateMatrixWorld(true);
   if (g.children.length) stallMeshes = bakeGroup(cartFrame, 'stall' + tier);
   const cartMeshes = scene.meshes.filter(m => m.name.startsWith('cart') || m.name.startsWith('stall'));
   for (const l of lanterns) { const p = new THREE.Vector3().setFromMatrixPosition(l.matrixWorld), pl = new B.PointLight('lantern', new B.Vector3(p.x, p.y, p.z), scene);
     pl.diffuse = lin(0xffb050); pl.intensity = 2.5; pl.range = 5; pl.includedOnlyMeshes = cartMeshes; stallLights.push(pl); }
   cartFrame.remove(g); shownTier = tier; refreshShadows?.();
-  if (announce) { st.ui.toast(`Your ${S.STALL[tier - 1]?.name.toLowerCase() || 'cart'} became a ${S.STALL[tier].name.toLowerCase()}! Truffles sell for +${Math.round((S.STALL[tier].mult - 1) * 100)}%`); sfx.cleared(); } }
+  if (announce) { st.ui.toast(WELLS ? `The wishing wells grant more: truffles sell for +${Math.round((S.STALL[tier].mult - 1) * 100)}%` : `Your ${S.STALL[tier - 1]?.name.toLowerCase() || 'cart'} became a ${S.STALL[tier].name.toLowerCase()}! Truffles sell for +${Math.round((S.STALL[tier].mult - 1) * 100)}%`); sfx.cleared(); } }
 
 export { CART, DECOR_AT, holes, mounds, NF, NL, bakeGroup, buildStall, cartCollide, cartFrame, decorate, drawHole, growing, lam, leafMesh, showStall, shownTier, updateLeaves, writeDecor };

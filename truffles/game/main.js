@@ -16,6 +16,7 @@ import './input.js';
 import './dig.js';
 import './gfx.js';
 import './posts.js';
+import './wells.js';
 import './chests.js';
 import './fx.js';
 import './pigs.js';

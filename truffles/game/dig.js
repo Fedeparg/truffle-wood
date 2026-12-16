@@ -98,7 +98,7 @@ function findLooseAim() { let best = null, bestAlong = 1e9;
 // pick up: one fresh click on a loose truffle (Scoop: also every other loose truffle within S.pickRadius, as room allows); each flies into the basket
 function pickUp(l) {
   if (!l || l.gone) return 0;
-  if (S.room(G) <= 0) { sfx.nope(); ui.toast('Basket full: sell at the cart (E)'); return 0; }
+  if (S.room(G) <= 0) { sfx.nope(); ui.toast('Basket full: throw them in a wishing well (E)'); return 0; }
   const R = S.pickRadius ? S.pickRadius(G) : 0, at = l.m.position.clone();
   const others = R > 0 ? loose.filter(o => o !== l && !o.held && B.Vector3.Distance(o.m.position, at) <= R).sort((a, b) => B.Vector3.Distance(a.m.position, at) - B.Vector3.Distance(b.m.position, at)) : [];
   const take = [l, ...others].slice(0, S.room(G)); let white = false;
@@ -117,9 +117,9 @@ function unearth(t, extraLuck = 0) {
     if (lv >= 0) { decorate(t.tree, lv + 1, true, h.at); sfx.cleared(); ui.toast(lv ? 'Wildflowers bloom where you harvested' : 'Mushrooms sprouted where you harvested'); } }
 }
 function trySell() {
-  if (!st.atPost()) { if (G.basket.length) ui.toast("Walk to the cart or an open buyer's post to sell"); return; }
+  if (!st.atPost()) { if (G.basket.length) ui.toast('Walk to a wishing well to sell'); return; }
   if (!G.basket.length && !st.heldCrate) { ui.toast('Your basket is empty'); return; }
-  const before = S.stallTier(G), c = st.sellHeldCrate(), n = G.basket.length + (c.n || 0), v = (G.basket.length ? S.sell(G) : 0) + (c.v || 0); sfx.coin(); duckMusic(); setTimeout(() => showStall(S.stallTier(G), S.stallTier(G) > before), 900); ui.toast(`Sold ${n} truffle${n > 1 ? 's' : ''} for ${v} coin${v > 1 ? 's' : ''}`); ui.hud(); save();
+  const kinds = [...G.basket, ...(st.heldCrate?.data.truffles || [])], before = S.stallTier(G), c = st.sellHeldCrate(), n = G.basket.length + (c.n || 0), v = (G.basket.length ? S.sell(G) : 0) + (c.v || 0); st.playerWellSell(kinds, v); /* wells.js: throw, splash, coins */ setTimeout(() => showStall(S.stallTier(G), S.stallTier(G) > before), 900); ui.toast(`Sold ${n} truffle${n > 1 ? 's' : ''} for ${v} coin${v > 1 ? 's' : ''}`); ui.hud(); save();
 }
 ui.hud(); showStall(S.stallTier(G), false);
 // Pre-warm: build a hidden copy of the biggest stall with its lanterns so the lantern-lit shader variants compile at load.
