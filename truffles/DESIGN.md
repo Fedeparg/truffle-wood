@@ -401,3 +401,9 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
      - `valley.js` becomes a loader with the **same API** (`heightAt`, `blocked`, `collidersNear`, `zoneAt`), so the gameplay code doesn't change.
      - All far LOD tiles are loaded up front, so mountains are always visible and cast shadows.
      - Only the grass and small detail stream in.
+- **Built (Dec 16, prototype, behind `?pigmodel=glb`; code pig still the default):**
+  - Blender script `assets-src/custom/pig/build_pig.py` (+ `pig.blend`) writes `assets/models/custom/Pig_Pink.glb` and `Pig_Potbelly.glb`: flat-shaded low-poly parts named like the code pig (root, body, head, snout, earL/R, legFL/FR/BL/BR, tail, eyeL/R with scl/pupil/arc/lid, browL/R, decalMouth/CheekL/CheekR/Fx).
+  - `pig-glb.js` (own tiny glTF reader, sync, no loader) builds the same `metadata` as `makePig`, so `animatePig` and `pig-anims.js` run unchanged. `pig-face.js` does eyelids and the decal atlas (painted on a canvas, 4x3 cells, UVs rewritten per state). `makePig(scene, kind, { glb })` overrides the flag.
+  - Face by state: idle/walk smile; sniff none; happy grin + blush + hearts; surprised "O" + "!" + wide pupils; sleep sleepy mouth + blush + bubble; blink = eyelid shell swinging down.
+  - Assumptions: ears copy the code pig's rest rotation as quaternions; ink hull from averaged normals; the showcase has a test hook `__show.hold('<pose>')`. References in `research/pig-face.md`; comparison shots in `research/shots/pig-glb/`.
+  - Open (owner taste): eye whites + facets vs the smoother code pig; approve before it becomes the default.

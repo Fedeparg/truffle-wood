@@ -140,11 +140,28 @@ let clock = 0; const fpsEl = document.getElementById('fps'); let fa = 0, fn = 0;
 engine.runRenderLoop(() => {
   const rdt = Math.min(engine.getDeltaTime() / 1000, 0.05), dt = rdt * slow; clock += dt;
   fa += rdt; fn++; if (fa > 0.5) { fpsEl.textContent = Math.round(fn / fa) + ' fps'; fa = 0; fn = 0; }
-  stepDigger(D, dt); stepHauler(H, dt);
+  if (hold) for (const [p, h] of [[D, hold.D], [H, hold.H]]) { Object.assign(p, h); p.t = clock; } else { stepDigger(D, dt); stepHauler(H, dt); }
   if (truffle && !truffle.rest && !truffle.held) stepBody(truffle, dt, []);
   for (const p of [D, H]) { p.node.position.set(p.x, 0, p.z); p.node.rotation.y = p.ry; animatePig(p.node, clock + p.phase, p.anim);
     if (p === D) { if (p.step === 'dig') p.node.metadata.root.rotation.x = 0.15 + Math.sin(p.t * 22) * 0.06; /* rooting about with the snout */ else diggerPose(p, dt); } else haulerPose(p, PIG_SCALE); }
   scene.render();
 });
 addEventListener('resize', () => engine.resize());
-window.__show = { D, H, scene, cam, get truffle() { return truffle; }, run, setSlow: v => { slow = v; } };
+// test harness (verification screenshots): __show.hold('sleep') freezes both pigs in a named pose; hold(null) resumes the loop
+let hold = null;
+const POSE_ANIM = { idle: 'idle', walk: 'walk', sniff: 'sniff', happy: 'happy', surprised: 'surprised', sleep: 'sleep' };
+function holdPose(name) {
+  if (!name) { hold = null; return; }
+  loop = false; D.queue = []; H.queue = []; D.step = H.step = null; D.carry = null; H.handle = null; if (crateOnBack) crateToWorld(); crateNode.position.copyFrom(CRATE_HOME); crateNode.scaling.setAll(1); crateNode.rotation.set(0, 0, 0);
+  const base = { task: 'idle', poseT: 0, carry: null, handle: null, step: null };
+  hold = { D: { ...base, anim: POSE_ANIM[name] || 'idle', ry: 0 }, H: { ...base, anim: POSE_ANIM[name] || 'idle', ry: 0 } };
+  for (const p of [D, H]) { p.x = p.home.x; p.z = p.home.z; p.node.metadata.seed = 1; p.phase = 0; }
+  if (name === 'dig') Object.assign(hold.D, { anim: 'sniff', step: 'dig' });
+  if (name === 'grab') Object.assign(hold.D, { anim: 'sniff', task: 'grab', poseT: 0.15 });
+  if (name === 'place') { if (truffle) truffle.m.dispose(); truffle = newTruffle(D.x, D.z + 0.6); truffle.held = true; D.bag = 6; setBag(); Object.assign(hold.D, { anim: 'idle', task: 'place', poseT: 0.2, carry: { mesh: truffle.m, side: 1 } }); }
+  if (name === 'carry') { D.bag = 10; setBag(); }
+  if (name === 'lift') Object.assign(hold.H, { task: 'lift', poseT: 0.4, handle: { kind: 'lift', crates: [{ node: crateNode, from: CRATE_HOME.clone(), slot: 0 }] } });
+  if (name === 'unload') { H.x = UNLOAD_SPOT.x; H.z = UNLOAD_SPOT.z; crateToBack(H); crateToWorld();
+    Object.assign(hold.H, { task: 'unload', poseT: 0.4, handle: { kind: 'unload', side: 1, crates: [{ node: crateNode, slot: 0, to: new B.Vector3(H.x + 0.95, 0, H.z) }] } }); }
+}
+window.__show = { hold: holdPose, D, H, scene, cam, get truffle() { return truffle; }, run, setSlow: v => { slow = v; } };

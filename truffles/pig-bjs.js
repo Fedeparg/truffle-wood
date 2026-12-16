@@ -4,6 +4,7 @@
 // game), plus ONE back-face hull mesh for the outline. A material plugin turns StandardMaterial lighting into a soft toon ramp.
 // ~16 lit meshes + ~9 hulls per pig, no per-pig materials.
 import * as B from '@babylonjs/core';
+import { GLB_ON, buildGlbParts } from './pig-glb.js'; // ?pigmodel=glb builds the pig from the Blender GLB instead (DESIGN §30)
 
 export const PIG_STYLE = { gain: 0.42, outline: 0x1a0f10 }; // tweak BEFORE the first makePig of a scene
 
@@ -241,7 +242,7 @@ const CFG = {
   },
 };
 
-export function makePig(scene, kind = 'pink') {
+function codeParts(scene, kind) {
   const c = CFG[kind];
   const pig = new B.TransformNode('pig-' + kind, scene);
   const root = new B.TransformNode('root', scene); root.parent = pig;
@@ -349,6 +350,12 @@ export function makePig(scene, kind = 'pink') {
   tacc.add(tubeGeo(tp, 40, 0.032, 8), trs(), c.tail); tacc.hull(tubeGeo(tp, 40, 0.05, 8), trs(), 1);
   const tail = reg(buildMesh(scene, 'tail', tacc), root); tail.position.set(0, bodyY + 0.08, -c.body.s[2] * 0.95);
 
+  return { pig, root, body, head, snout, ears, tail, legs, eyes, brows, casters, legH: c.legH };
+}
+
+// opts.glb: true/false overrides the ?pigmodel=glb flag (side-by-side comparisons)
+export function makePig(scene, kind = 'pink', opts = {}) {
+  const { pig, root, body, head, snout, ears, tail, legs, eyes, brows, casters, legH, face } = (opts.glb ?? GLB_ON) ? buildGlbParts(scene, kind, ctx(scene)) : codeParts(scene, kind);
   // snort puffs (clones share geometry + material; visibility is their alpha) and floating Zs (sprites)
   const C = ctx(scene), puffs = [];
   for (let i = 0; i < 12; i++) {
@@ -361,7 +368,7 @@ export function makePig(scene, kind = 'pink') {
   pig.onDisposeObservable.add(() => zs.forEach((s) => s.dispose()));
 
   pig.metadata = {
-    zs, kind, root, body, head, snout, ears, tail, legs, eyes, brows, puffs, legH: c.legH, casters,
+    zs, kind, root, body, head, snout, ears, tail, legs, eyes, brows, puffs, legH, casters, face,
     base: { headPos: head.position.clone(), bodyScale: body.scaling.clone(), bodyY: body.position.y },
     open: 1, arcT: 0, nextBlink: 1 + Math.random() * 2, blinkT: -1, lastT: null, nextSnort: 0,
     browY: 0, browTilt: 0, earUp: 0, lx: 0, ly: 0, seed: Math.random() * 100,
@@ -443,6 +450,7 @@ export function animatePig(pig, t, stateArg = 'idle') {
     pupil.position.set(u.lx, u.ly, 0);
     pupil.scaling.set(1 + Math.max(0, o - 1) * 0.8, o, 1);
   }
+  if (u.face) u.face.update(u, state, t, o, showArc); // GLB pig: eyelids, sclera and the decal expressions (pig-face.js)
   for (const bg of u.brows) {
     const d = bg.metadata;
     d.m.position.y = 0.135 + u.browY;
