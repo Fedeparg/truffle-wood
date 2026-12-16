@@ -363,3 +363,15 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
   - You throw truffles in; they fall with a splash or plop, and coins pop out of the well with the "+N" and the coin icon.
   - It replaces the cart and the grove stand. Every selling post is a well, and new wells are unlocked by paying, as before. Haulers drop their crates into the nearest well.
   - Model: a cute, round, low-poly stone well with a little wooden roof and a bucket, made in Blender. `COL_*` colliders.
+
+## 30. Pig as a low-poly model (owner, Dec 16)
+- (owner) Keep our cute pig and the low-poly style. The pig must keep **all current animations**: idle, walk, sniff, dig, happy, surprised, sleep, plus wake-up, grab/place and carry. It must stay just as **expressive in the face**.
+- Plan (my defaults):
+  - Model the pig in Blender as a `.glb` with **separate named parts** (root, body, head, snout, ears L/R, 4 legs, tail, eyes, pupils, lids). Pivots match today's code pig, so `animatePig` drives the model unchanged.
+  - Two variants: pink digger and black potbelly hauler, with floppy or upright ears.
+  - **Face:**
+    - eyes as small meshes; pupils slide to look around, as today;
+    - eyelid meshes for blink and sleep;
+    - a texture-atlas decal for special expressions (happy ^^, surprised O, sleepy, hearts) and blush, swapped by UV offset like sprites.
+  - Snout wiggle, ear flops and tail curl stay as part animations.
+  - References first; the owner approves the look before it replaces the code pig. A `?pigmodel=glb` flag allows side-by-side comparison.
