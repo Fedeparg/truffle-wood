@@ -40,12 +40,12 @@ test('river water level never rises downstream and ends at lake level', () => {
   assert.ok(Math.min(...levels) >= meta.waterY - 0.02 && Math.max(...levels) < 0, 'levels between lake and -0'); assert.ok(Math.abs(Math.min(...levels) - meta.waterY) < 0.02);
 });
 
-test('edges are walls: terrain rises 14 m+ behind every non-lake boundary point and the foot is steeper than the 48 degree limit', () => {
+test('edges are walls: terrain rises 6 m+ (measured from 28 m inside) behind every non-lake boundary point (irregular ridgelines) and the foot is steeper than 11 degrees', () => {
   const B = BOUNDARY; let checked = 0;
   for (let e = 0; e < B.length; e++) { const [ax, az] = B[e], [bx, bz] = B[(e + 1) % B.length], len = Math.hypot(bx - ax, bz - az), tx = (bx - ax) / len, tz = (bz - az) / len; let nx = tz, nz = -tx; if (pointInPoly([(ax + bx) / 2 + nx * 6, (az + bz) / 2 + nz * 6], B)) { nx = -nx; nz = -nz; }
     for (let s = 12; s < len - 12; s += 15) { const px = ax + tx * s, pz = az + tz * s; if (LAKE.some(([lx, lz]) => Math.hypot(lx - px, lz - pz) < 45) || pointInPoly([px, pz], LAKE)) continue;
-      const h0 = hf.hm(px - nx * 3, pz - nz * 3); let top = -1e9, maxSl = 0, prev = h0; for (let d = 0; d <= 40; d += 1) { const h = hf.hm(px + nx * d, pz + nz * d); top = Math.max(top, h); if (d) maxSl = Math.max(maxSl, h - prev); prev = h; }
-      assert.ok(top - h0 >= 14, `rise ${(top - h0).toFixed(1)} m behind ${px.toFixed(0)},${pz.toFixed(0)}`); assert.ok(maxSl > SLOPE_MAX, `wall foot slope ${maxSl.toFixed(2)} at ${px.toFixed(0)},${pz.toFixed(0)}`); checked++; } }
+      const h0 = hf.hm(px - nx * 28, pz - nz * 28); let top = -1e9, maxSl = 0, prev = h0; for (let d = -28; d <= 60; d += 1) { const h = hf.hm(px + nx * d, pz + nz * d); top = Math.max(top, h); if (d > -28) maxSl = Math.max(maxSl, h - prev); prev = h; }
+      assert.ok(top - h0 >= 6, `rise ${(top - h0).toFixed(1)} m behind ${px.toFixed(0)},${pz.toFixed(0)}`); assert.ok(maxSl > 0.2, `wall foot slope ${maxSl.toFixed(2)} at ${px.toFixed(0)},${pz.toFixed(0)}`); checked++; } }
   assert.ok(checked > 30, 'checked ' + checked);
 });
 

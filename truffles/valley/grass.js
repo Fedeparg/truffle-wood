@@ -9,7 +9,7 @@ const hsl = (h, s, l) => { const a = s * Math.min(l, 1 - l), f = n => { const k 
 const CH = 16, BLADES_M2 = 44, CAP_FULL = Math.round(CH * CH * BLADES_M2), GLOD = [[4, 12], [2, 26], [1, 1e9]], CL = 0.55;
 
 function bladeData(N) { const w = 0.03, h = 0.15, pos = [], nor = [], col = [], idx = [];
-  const dark = lin(0x4a5622), mid = lin(0x8f9a3e), tip = lin(0xdccb6c), mix = (a, b, t) => [a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t];
+  const dark = lin(0x6e7a38), mid = lin(0xa4ac4c), tip = lin(0xf0dc8c), mix = (a, b, t) => [a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t];
   for (let i = 0; i <= N; i++) { const t = i / N, y = h * t * (1 - 0.1 * t * t), z = 0.32 * h * t * t, dy = h * (1 - 0.3 * t * t), dz = 0.64 * h * t, l = Math.hypot(dy, dz);
     const half = i === N ? 0 : w * Math.pow(1 - t, 0.75) * (1 + 0.25 * Math.sin(t * Math.PI)), c = t < 0.5 ? mix(dark, mid, t * 2) : mix(mid, tip, (t - 0.5) * 2);
     const ny = 0.75 + 0.25 * (-dz / l), nz = 0.25 * (dy / l); for (const x of (i === N ? [0] : [-half, half])) { pos.push(x, y, z); nor.push(0, ny, nz); col.push(c[0], c[1], c[2], 1); } }

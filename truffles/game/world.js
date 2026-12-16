@@ -26,7 +26,7 @@ const _wr = new B.Ray(new B.Vector3(), new B.Vector3(0, -1, 0), 200);
 function walkable(x, z) { if (!inPoly(x, z, valley.bounds)) return false; if (valley.heightAt(x, z) > valley.terrainAt(x, z) + 0.01) return true; // on the bridge deck
   if (valley.terrainAt(x, z) > valley.waterY - 0.35) return true; const wm = scene.getMeshByName('water'); if (!wm) return true; _wr.origin.set(x, 50, z); return !_wr.intersectsMesh(wm).hit; }
 const groundAt = (x, z) => valley.heightAt(x + GX, z + GZ) - GY; // valley ground in grove-local height
-const VQ = { low: 'low', medium: 'medium', high: 'high', ultra: 'high' }, FOG_BASE = { low: 110, medium: 140, high: 170, ultra: 170 };
+const VQ = { low: 'low', medium: 'medium', high: 'high', ultra: 'high' }, FOG_BASE = { low: 330, medium: 420, high: 520, ultra: 520 };
 const FOG_COL = new B.Color3(0.82, 0.52, 0.36), MIST_COL = new B.Color3(0.66, 0.62, 0.66);
 const ZONE_NAME = Object.fromEntries(ZONES.map(z => [z.id, z.name])); ZONE_NAME[0] = 'The Wilds';
 

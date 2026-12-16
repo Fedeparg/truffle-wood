@@ -13,7 +13,7 @@ export const BOUNDARY = poly([[70, 90], [520, 40], [930, 90], [960, 470], [930, 
 export const EDGES = [
   { kind: 'cliffs', along: poly([[70, 90], [520, 40], [930, 90], [960, 470]]) },     // mountains + rock cliffs, N and NE
   { kind: 'forestFog', along: poly([[960, 470], [930, 930]]) },                      // dark forest + fog, E
-  { kind: 'lake', shape: poly([[90, 930], [40, 760], [40, 560], [150, 610], [190, 790], [330, 930]]) }, // big lake, SW
+  { kind: 'lake', shape: poly([[276,845],[267,887],[227,911],[194,924],[170,944],[141,957],[110,948],[86,930],[61,918],[38,901],[29,873],[23,845],[6,810],[-4,762],[22,726],[72,729],[112,752],[136,766],[158,774],[178,784],[204,794],[245,810]]) }, // organic lake blob, SW (DESIGN §31, owner feedback round 1)
   { kind: 'forestFog', along: poly([[40, 520], [70, 90]]) },                         // dark forest + fog, W
 ];
 

@@ -14,6 +14,7 @@ export async function createInstances(scene, { placements, colliders, pbr, shado
   const mats = new Map(), casters = [], models = [], all = [];
   const matFor = (part, kind, crown, h, imp = false) => { const key = `${part.name}|${kind}|${crown}|${imp}`; if (mats.has(key)) return mats.get(key);
     const c = part.color.clone(), b = crown || kind !== 'tree' ? BOOST[kind] : 1.4; c.r = Math.min(1, c.r * b); c.g = Math.min(1, c.g * b); c.b = Math.min(1, c.b * b);
+    if (kind === 'rock') { c.r = Math.min(1, c.r * 1.12); c.g *= 0.92; c.b *= 0.72; } // the pack's grey-blue stones pulled into the warm palette
     const m = pbr('i_' + key, { albedoColor: c, tex: part.tex, wrap: 0.9, rough: 0.9, translucent: crown && kind === 'tree' && !imp ? 0.35 : 0, glow: crown && kind === 'tree' ? (imp ? 0.25 : 1.1) : 0, sway: crown && kind === 'tree' ? 3 : null, swayAmp: 0.12 });
     mats.set(key, m); return m; };
   const host = (name, vd, mat, cast) => { const m = new B.Mesh(name, scene); vd.applyToMesh(m); m.material = mat; m.receiveShadows = true; m.isPickable = false; m.alwaysSelectAsActiveMesh = true; m.parent = root; m.setEnabled(false); all.push(m); if (cast && shadow) { shadow.addShadowCaster(m); casters.push(m); } return m; };

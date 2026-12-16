@@ -8,8 +8,8 @@ export const WRAP = 1.5, GLOW = 1;
 
 // ground layers: texture file (set by loader), tile size in metres (a second sample, rotated and scaled, hides repetition), toon tint (multiplier)
 export const LAYERS = {
-  grass: { tile: 5.5, tint: [1.3, 1.35, 1.0] }, forest: { tile: 6, tint: [2.2, 2.1, 1.5] }, leaves: { tile: 4.5, tint: [1.5, 1.35, 1.1] },
-  dirt: { tile: 4.5, tint: [1, 1, 1] }, sand: { tile: 5, tint: [1, 1, 1] }, path: { tile: 3.2, tint: [1, 1, 1] }, rock: { tile: 7, tint: [1, 1, 1] },
+  grass: { tile: 18, tint: [1.45, 1.5, 1.05] }, forest: { tile: 15, tint: [2.2, 2.1, 1.5] }, leaves: { tile: 13, tint: [1.5, 1.35, 1.1] },
+  dirt: { tile: 12, tint: [1.15, 1.1, 1] }, sand: { tile: 12, tint: [1, 1, 1] }, path: { tile: 8, tint: [1, 1, 1] }, rock: { tile: 9, tint: [1, 1, 1] },
 };
 const GROUND_GLSL = `
 float gh21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -19,18 +19,20 @@ vec3 layerTx(sampler2D t, vec2 xz, float tile, vec3 tint) { // two samples (seco
   vec2 a = xz / tile, b = vec2(xz.x * 0.8776 - xz.y * 0.4794, xz.x * 0.4794 + xz.y * 0.8776) / (tile * 2.37) + 0.31;
   float m = smoothstep(0.3, 0.7, gvn(xz * 0.05 + 3.7));
   return pow(mix(texture2D(t, a).rgb, texture2D(t, b).rgb, m * 0.6), vec3(2.2)) * tint; }
-vec3 groundColor(vec2 xz, float wy, float detail) {
+vec3 rockTx(vec3 p, vec3 n) { // triplanar: no vertical stretching on steep slopes
+  vec3 w = pow(abs(n), vec3(4.)); w /= w.x + w.y + w.z + 1e-4;
+  return layerTx(uRock, p.xz, uTile1.z, uTint6) * w.y + layerTx(uRock, p.zy + 7.3, uTile1.z, uTint6) * w.x + layerTx(uRock, p.xy + 3.1, uTile1.z, uTint6) * w.z; }
+vec3 groundColor(vec2 xz, float wy, float detail, vec3 gN) {
   vec2 wuv = (xz + uExt) / (2. * uExt); vec4 sp = texture2D(uSplat, wuv); vec3 bio = texture2D(uBiome, wuv).rgb; float can = texture2D(uCanopy, wuv).r;
   float nA = gvn(xz * 0.7) * 0.6 + gvn(xz * 2.1) * 0.4, nB = gvn(xz * 0.11 + 9.), nC = gvn(xz * 0.045 + 21.);           // edge noise, patches, big patches
   vec3 c = layerTx(uGrass, xz, uTile0.x, uTint0);
   c = mix(c, layerTx(uForest, xz, uTile0.y, uTint1), clamp(bio.g * 0.9 + bio.b * 0.55, 0., 1.));                           // hollow + pines: forest floor
   c = mix(c, layerTx(uLeaves, xz, uTile0.z, uTint2), clamp(can * 0.85 + smoothstep(0.62, 0.8, nB) * 0.35, 0., 1.) * (1. - bio.g * 0.6)); // under trees and in patches: leaf litter
-  c *= mix(vec3(1.), vec3(0.78, 1.12, 0.82), bio.r * 0.8);                                                                // riverside: lush
-  float dirt = smoothstep(0.35, 0.65, sp.b + (nA - 0.5) * 0.6), rock = smoothstep(0.35, 0.65, sp.g + (nA - 0.5) * 0.5), path = smoothstep(0.4, 0.6, sp.r + (nA - 0.5) * 0.45);
+  float dirt = smoothstep(0.35, 0.65, sp.b + (nA - 0.5) * 0.6), rock = smoothstep(0.3, 0.6, sp.g + (nA - 0.5) * 0.5), path = smoothstep(0.25, 0.75, sp.r + (nA - 0.5) * 0.8);
   float sandy = dirt * (1. - smoothstep(0.1, 1.1, wy));                                                                    // the dirt channel low by the water reads as sand
   c = mix(c, layerTx(uDirt, xz, uTile0.w, uTint3), dirt * (1. - sandy)); c = mix(c, layerTx(uSand, xz, uTile1.x, uTint4), sandy);
-  c = mix(c, layerTx(uRock, xz, uTile1.z, uTint6), rock); c = mix(c, layerTx(uPath, xz, uTile1.y, uTint5), path);
-  c *= mix(0.88, 1.12, nC) * mix(vec3(1.), vec3(1.06, 1., 0.9), smoothstep(0.4, 0.8, nB) * 0.5);                           // big soft colour patches (Ghibli floors)
+  c = mix(c, rockTx(vec3(xz.x, wy, xz.y), gN), rock); c = mix(c, layerTx(uPath, xz, uTile1.y, uTint5), path);
+  c *= mix(0.8, 1.2, nC) * mix(vec3(1.), vec3(1.06, 1., 0.9), smoothstep(0.4, 0.8, nB) * 0.5);                           // big soft colour patches (Ghibli floors)
   return c; }`;
 
 export function makeMaterials(scene, st) { // st: { time, camPos, gfx, SUN_DIR, SUN_COL, groundDetail } (mutable, shared with the loader)
@@ -62,8 +64,9 @@ export function makeMaterials(scene, st) { // st: { time, camPos, gfx, SUN_DIR, 
   };
   function groundMaterial(tex, wrapK = WRAP) {
     const m = pbr('groundM', { color: 0xffffff, wrap: wrapK, tex: tex.white }); groundUniforms(m, tex);
-    m.Fragment_Custom_Albedo(`vec3 gc = groundColor(vPositionW.xz, vPositionW.y, uDetail); float fd = smoothstep(uGrassR * 0.7, uGrassR * 1.4, distance(vPositionW.xz, uCam.xz)); gc *= mix(vec3(1.), vec3(1.08, 1.1, 0.9), fd); surfaceAlbedo = gc;`); return m; }
+    m.Fragment_Custom_Albedo(`vec3 gc = groundColor(vPositionW.xz, vPositionW.y, uDetail, normalW); float fd = smoothstep(uGrassR * 0.7, uGrassR * 1.4, distance(vPositionW.xz, uCam.xz)); gc *= mix(vec3(1.), vec3(1.08, 1.1, 0.9), fd); surfaceAlbedo = gc;`); return m; }
   function grassMaterial(tex) { const m = pbr('valleyGrassM', { twoSided: true, translucent: 0.3, glow: GLOW * 0.9, sway: 0.15, wrap: WRAP, tex: tex.white }); groundUniforms(m, tex);
-    m.Fragment_Custom_Albedo(`surfaceAlbedo *= mix(vec3(1.), groundColor(vPositionW.xz, vPositionW.y, uDetail) * vec3(1.45, 1.6, 0.9), 0.55);`); return m; }
+    m.Fragment_Custom_Albedo(`vec3 gcg = groundColor(vPositionW.xz, vPositionW.y, uDetail, normalW); vec3 bg = texture2D(uBiome, (vPositionW.xz + uExt) / (2. * uExt)).rgb; float fo = clamp(bg.g * 0.9 + bg.b * 0.55, 0., 1.);
+    surfaceAlbedo *= mix(mix(vec3(1.), gcg * vec3(1.45, 1.6, 0.9), 0.6), gcg * 1.25, fo * 0.75);`); return m; }
   return { pbr, groundMaterial, grassMaterial, all };
 }

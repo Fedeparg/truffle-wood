@@ -4,3 +4,4 @@ dist/
 .claude/settings.local.json
 assets-src/
 assets-src/map/_dump/
+__pycache__/

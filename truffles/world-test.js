@@ -52,7 +52,7 @@ addEventListener('keydown', e => { keys.add(e.code); const q = { Digit1: 'low', 
 addEventListener('keyup', e => keys.delete(e.code));
 canvas.addEventListener('click', () => canvas.requestPointerLock?.());
 addEventListener('mousemove', e => { if (document.pointerLockElement === canvas) { P.yaw -= e.movementX * 0.0025; P.pitch = Math.max(-1.5, Math.min(1.5, P.pitch - e.movementY * 0.0025)); } });
-function setTop(on) { top = on; if (on) { cam.mode = B.Camera.ORTHOGRAPHIC_CAMERA; scene.fogEnd = 2500; scene.fogStart = 2000; cam.maxZ = 3000; } else { cam.mode = B.Camera.PERSPECTIVE_CAMERA; cam.maxZ = Math.max(300, BASE_FOG + 120); } streamKick = true; }
+function setTop(on) { top = on; if (on) { cam.mode = B.Camera.ORTHOGRAPHIC_CAMERA; scene.fogEnd = 2500; scene.fogStart = 2000; cam.maxZ = 3000; } else { cam.mode = B.Camera.PERSPECTIVE_CAMERA; cam.maxZ = 1800; } streamKick = true; }
 let streamKick = true;
 function movePlayer(dt) {
   const f = (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0), r = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0), sp = (keys.has('ShiftLeft') ? 12 : 4.5) * (P.fly ? 4 : 1);
@@ -109,3 +109,4 @@ window.__reach = () => { const N = 520, o = -260, seen = new Uint8Array(N * N), 
   while (q.length) { const [i, j] = q.pop(), x = i + o, z = j + o; const hh = valley.terrainAt(x, z); maxH = Math.max(maxH, hh); const zn = valley.zoneAt(x, z); zones[zn] = (zones[zn] || 0) + 1;
     for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const ni = i + a, nj = j + b; if (ni < 0 || nj < 0 || ni >= N || nj >= N || seen[nj * N + ni]) continue; if (valley.blocked(ni + o, nj + o, valley.terrainAt(x, z))) continue; seen[nj * N + ni] = 1; q.push([ni, nj]); } }
   return { cells: Object.values(zones).reduce((a, b) => a + b, 0), zones, maxGroundH: +maxH.toFixed(1) }; };
+window.__scene = scene;

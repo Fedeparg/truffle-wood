@@ -13,7 +13,7 @@ bpy.ops.wm.read_factory_settings(use_empty=True)
 scn = bpy.context.scene; scn.unit_settings.system = 'METRIC'
 def coll(name, parent=None):
     c = bpy.data.collections.new(name); (parent or scn.collection).children.link(c); return c
-root = coll('Valley'); C = {n: coll(n, root) for n in ['Terrain', 'Water', 'Trees', 'Shrubs', 'Rocks', 'Logs', 'Landmarks', 'Colliders', 'Bridge']}; MODELS = coll('Models', root)
+root = coll('Valley'); C = {n: coll(n, root) for n in ['Mountains', 'Terrain', 'Water', 'Trees', 'Shrubs', 'Rocks', 'Logs', 'Landmarks', 'Colliders', 'Bridge']}; MODELS = coll('Models', root)
 g2b = lambda x, y, z: (x, -z, y)   # game (x, y up, z south) -> Blender
 
 # ---------------- terrain: one grid mesh, 2 triangles per cell, split like the game's tiles
@@ -55,6 +55,10 @@ def water_obj(name, tri_sel):
 lo, ln = W['lakeFan']; fan_first = lo; tri_all = np.arange(len(widx)); first_tri_of = lambda vi: np.where(widx.min(axis=1) >= vi)[0]
 river_sel = np.where(widx.max(axis=1) < lo)[0]; lake_sel = np.where((widx.min(axis=1) >= lo) & (widx.max(axis=1) < lo + ln))[0]; fall_sel = np.where(widx.min(axis=1) >= lo + ln)[0]
 water_obj('Water_River', river_sel); water_obj('Water_Lake', lake_sel); water_obj('Water_Fall', fall_sel)
+# ---------------- distant mountains (3 layered ridges + a tall peak): vertex colours carry the haze; drawn unlit and unfogged in the game
+for mt in D['mountains']:
+    mp = np.array(mt['pos'], dtype=np.float32).reshape(-1, 3); me2 = bpy.data.meshes.new(mt['name']); me2.from_pydata([g2b(*p) for p in mp], [], np.array(mt['idx']).reshape(-1, 3).tolist()); me2.update()
+    ca = me2.color_attributes.new('Col', 'FLOAT_COLOR', 'POINT'); ca.data.foreach_set('color', np.array(mt['col'], dtype=np.float32)); ob = bpy.data.objects.new(mt['name'], me2); C['Mountains'].objects.link(ob)
 # ---------------- models (one collection per GLB, excluded from the view layer, instanced by empties)
 GLB = {}
 def model(path):

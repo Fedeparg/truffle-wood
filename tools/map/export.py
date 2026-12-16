@@ -57,6 +57,12 @@ for j in range(NG):
         if hit[0] is not None: WLV[k] = hit[0].z
         k += 1
 with open(os.path.join(OUT, 'heightmap.bin'), 'wb') as f: f.write(Hh.astype('<f4').tobytes()); f.write(WLV.astype('<f4').tobytes())
+# ---- mountains: merge the objects of the 'Mountains' collection into one vertex-coloured mesh
+mp, mi, mc = [], [], []
+for o in bpy.data.collections['Mountains'].objects:
+    me = o.evaluated_get(dg).to_mesh(); me.transform(o.matrix_world); me.calc_loop_triangles(); base = len(mp); ca = me.color_attributes['Col']; cc = np.empty(len(me.vertices) * 4, dtype=np.float32); ca.data.foreach_get('color', cc)
+    mp += [to_game(v.co) for v in me.vertices]; mc.append(cc.reshape(-1, 4)); mi += [[base + k for k in lt.vertices] for lt in me.loop_triangles]
+mp = np.array(mp, dtype=np.float32); write_glb(os.path.join(OUT, 'mountains.glb'), 'mountains', mp, np.tile(np.array([0, 1, 0], np.float32), (len(mp), 1)), np.array(mi), colors=np.concatenate(mc))
 # ---- placements + colliders from the instances (Blender -> game axes: position (x, z, -y), rotation qC @ q @ qC^-1 (already in game axes), scale (sx, sz, sy))
 qC = Quaternion((1, 0, 0), -math.pi / 2); models = {}; cols = []; bridge = {}
 def xf(o):

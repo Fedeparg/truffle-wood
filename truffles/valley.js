@@ -21,6 +21,7 @@ import { createTerrain } from './valley/terrain.js';
 import { createInstances } from './valley/instances.js';
 import { createGrass } from './valley/grass.js';
 import { biomeGrid, inPoly } from './valley/util.js';
+import { makeWaterMaterial, makeMountainMaterial } from './valley/water.js';
 
 export const QUALITY = { // grass radius / density, mid = distance of the full-detail trees, shadow radius
   low: { grass: 0.55, grassR: 32, shSize: 2048, shS: 32, near: 28, mid: 70, detail: 0 },
@@ -46,8 +47,9 @@ export async function buildValley(scene, opts = {}) {
   const mats = makeMaterials(scene, st), groundMat = mats.groundMaterial(tex), grassMat = mats.grassMaterial(tex);
   // ---------- terrain (all LOD2 tiles up front), water, instances, grass
   const terrain = await createTerrain(scene, { meta, mat: groundMat, shadow: csm, root, st });
-  const wg = parseMapGlb(await fetchBuf('water.glb')), water = meshFromGlb(scene, wg, 'water'), wm = new B.StandardMaterial('waterM', scene); wm.disableLighting = true; wm.emissiveColor = new B.Color3(0.16, 0.34, 0.42); wm.alpha = 0.78; wm.backFaceCulling = false;
-  water.material = wm; water.isPickable = false; water.alwaysSelectAsActiveMesh = true; water.parent = root; water.freezeWorldMatrix();
+  const wg = parseMapGlb(await fetchBuf('water.glb')), water = meshFromGlb(scene, wg, 'water'), wm = makeWaterMaterial(scene, hf, st);
+  water.material = wm; water.alphaIndex = 10; water.isPickable = false; water.alwaysSelectAsActiveMesh = true; water.parent = root; water.freezeWorldMatrix();
+  const mtn = meshFromGlb(scene, parseMapGlb(await fetchBuf('mountains.glb')), 'mountains'); mtn.material = makeMountainMaterial(scene); mtn.isPickable = false; mtn.alwaysSelectAsActiveMesh = true; mtn.parent = root; mtn.freezeWorldMatrix(); mtn.applyFog = false;
   const inst = await createInstances(scene, { placements, colliders, pbr: mats.pbr, shadow: csm, root, st, opts: { sunDir: SUN_DIR, grove: GROVE, groveClear, groveSun: opts.groveSun } });
   for (const [x, z, r] of inst.canopy) { const cx = (x + EXT) / (2 * EXT) * CN, cy = (z + EXT) / (2 * EXT) * CN, R = Math.max(2, r * 1.15 / (2 * EXT) * CN); // soft canopy discs (row 0 = north)
     for (let j = Math.max(0, Math.floor(cy - R)); j <= Math.min(CN - 1, Math.ceil(cy + R)); j++) for (let i = Math.max(0, Math.floor(cx - R)); i <= Math.min(CN - 1, Math.ceil(cx + R)); i++) { const d = Math.hypot(i - cx, j - cy) / R; if (d < 1) { const v = Math.round(255 * 0.85 * (1 - d * d)), o = (j * CN + i) * 4; if (v > canopyData[o]) canopyData[o] = v; } } }
@@ -91,14 +93,14 @@ export async function buildValley(scene, opts = {}) {
     setBridgeRepaired(b) { bridge.repaired = !!b; showBridge(); },
     setGroundTextures(map) { for (const [k, url] of Object.entries(map)) setLayer(k, url); },
     update(camera, dt, o = {}) {
-      st.time += dt; st.camPos.copyFrom(camera.globalPosition || camera.position); mist += (biomeAtTex(st.camPos.x, st.camPos.z, 2) - mist) * Math.min(1, dt * 0.8);
+      st.time += dt; st.camPos.copyFrom(camera.globalPosition || camera.position); if (camera.maxZ < 1800) camera.maxZ = 1800; // the layered mountains are 350-900 m away mist += (biomeAtTex(st.camPos.x, st.camPos.z, 2) - mist) * Math.min(1, dt * 0.8);
       trackAhead(o.instant ? 0 : dt); terrain.update(st.camPos, aheadPos); grass.update(o.instant ? 1e9 : 1, dt);
       const vm = camera.getViewMatrix(true), moved = Math.hypot(st.camPos.x - lastView.x, st.camPos.z - lastView.z), f = vm.m.slice(0, 16).map(v => Math.round(v * 400)).join(); let st2 = inst.stats();
       if (csm && sun && Math.hypot(st.camPos.x - shadow.cx, st.camPos.z - shadow.cz) > gfx.shS * 0.3) { frustum = B.Frustum.GetPlanes(vm.multiply(camera.getProjectionMatrix())); lastView = { x: st.camPos.x, z: st.camPos.z, f }; refreshShadow(); }
       else if (shadowFrame || moved > 0.15 || f !== lastView.f || st2.l0 + st2.l1 === 0) { frustum = B.Frustum.GetPlanes(vm.multiply(camera.getProjectionMatrix())); inst.bucket(false, bctx()); shadowFrame = false; lastView = { x: st.camPos.x, z: st.camPos.z, f }; }
     },
     stats: () => ({ tiles: terrain.tiles.length, terrain: terrain.stats(), chunks: grass.count(), trees: inst.stats(), placed: inst.count, shadowRefreshes: shadowCount, grassCap: grass.cap() }),
-    dispose() { terrain.dispose(); inst.dispose(); grass.dispose(); all.forEach(m => m.dispose()); water.dispose(); root.dispose(); },
+    dispose() { terrain.dispose(); inst.dispose(); grass.dispose(); all.forEach(m => m.dispose()); water.dispose(); mtn.dispose(); root.dispose(); },
   };
   if (csm) csm.getShadowMap().onAfterRenderObservable.add(() => { if (shadowFrame && frustum) { shadowFrame = false; inst.bucket(false, bctx()); } }); // the shadow pass used the caster-only buffers: put the camera's back before the main pass
   // compile the instance + ground materials now so nothing stalls a frame later

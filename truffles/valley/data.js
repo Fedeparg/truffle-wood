@@ -15,12 +15,12 @@ export async function loadPng(f) { const bmp = await createImageBitmap(await (aw
 /** parse one of our own GLBs (tools/map/glb.py): returns { name, positions, normals, indices } with indices reversed for Babylon's right-handed scene (see terrain.js) */
 export function parseMapGlb(u8) {
   const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength), jl = dv.getUint32(12, true), j = JSON.parse(new TextDecoder().decode(u8.subarray(20, 20 + jl))), bin = u8.byteOffset + 20 + jl + 8, prim = j.meshes[0].primitives[0];
-  const acc = i => { const a = j.accessors[i], v = j.bufferViews[a.bufferView], T = a.componentType === 5126 ? Float32Array : a.componentType === 5125 ? Uint32Array : Uint16Array, n = a.count * ({ SCALAR: 1, VEC2: 2, VEC3: 3 })[a.type];
+  const acc = i => { const a = j.accessors[i], v = j.bufferViews[a.bufferView], T = a.componentType === 5126 ? Float32Array : a.componentType === 5125 ? Uint32Array : Uint16Array, n = a.count * ({ SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 })[a.type];
     return new T(u8.buffer.slice(bin + v.byteOffset, bin + v.byteOffset + n * T.BYTES_PER_ELEMENT)); };
   const idx = Uint32Array.from(acc(prim.indices)); for (let i = 0; i < idx.length; i += 3) { const t = idx[i + 1]; idx[i + 1] = idx[i + 2]; idx[i + 2] = t; }
-  return { name: j.meshes[0].name, positions: acc(prim.attributes.POSITION), normals: acc(prim.attributes.NORMAL), indices: idx };
+  return { name: j.meshes[0].name, positions: acc(prim.attributes.POSITION), normals: acc(prim.attributes.NORMAL), colors: prim.attributes.COLOR_0 !== undefined ? acc(prim.attributes.COLOR_0) : null, indices: idx };
 }
-export function meshFromGlb(scene, g, name = g.name) { const vd = new B.VertexData(); vd.positions = g.positions; vd.normals = g.normals; vd.indices = g.indices; const m = new B.Mesh(name, scene); vd.applyToMesh(m); return m; }
+export function meshFromGlb(scene, g, name = g.name) { const vd = new B.VertexData(); vd.positions = g.positions; vd.normals = g.normals; vd.indices = g.indices; if (g.colors) vd.colors = g.colors; const m = new B.Mesh(name, scene); vd.applyToMesh(m); return m; }
 
 /** a pack model -> { parts: [{ vd (baked node transform), color, tex, name }], min, max } without ever adding nodes to the scene */
 const cache = new Map();
