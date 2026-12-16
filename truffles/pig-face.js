@@ -38,24 +38,44 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 // state -> [mouth, cheeks, fx]
 const FACES = { idle: ['smile', null, null], walk: ['smile', null, null], sniff: [null, null, null], happy: ['grin', 'blush', 'hearts'], surprised: ['oh', null, 'bang'], sleep: ['sleepy', 'blush', 'bubble'] };
 
-export function makeFace(scene, by, kind) {
-  const A = atlas(scene), decals = ['decalMouth', 'decalCheekL', 'decalCheekR', 'decalFx'].map((n) => by[n]);
-  for (const d of decals) { d.material = A.mat; d.metadata.uv0 = d.getVerticesData(B.VertexBuffer.UVKind).slice(); d.cell = -2; }
-  const fx = by.decalFx, fxBase = { y: fx.position.y, s: fx.scaling.clone() };
+// the decal half of the face: binds 4 quads (mouth, cheek L/R, fx) to the atlas; returns set(state, t)
+function bindDecals(scene, decals) {
+  const A = atlas(scene);
+  for (const d of decals) { d.material = A.mat; d.metadata = { ...(d.metadata || {}), uv0: Array.from(d.getVerticesData(B.VertexBuffer.UVKind)) }; d.cell = -2; }
+  const [mouth, cL, cR, fx] = decals, fxBase = { y: fx.position.y, s: fx.scaling.clone() };
   const setCell = (d, name) => { // show an atlas cell on a decal quad (name null = hidden); the quad's own 0..1 UVs are squeezed into the cell
     const i = name ? CELLS[name] : -1; if (d.cell === i) return; d.cell = i; d.isVisible = i >= 0; if (i < 0) return;
     const uv = d.metadata.uv0, out = new Array(uv.length), cu = (i % COLS) / COLS, cv = Math.floor(i / COLS) / ROWS;
     for (let k = 0; k < uv.length; k += 2) { out[k] = cu + uv[k] / COLS; out[k + 1] = 1 - (cv + uv[k + 1] / ROWS); /* texture v runs bottom-up (default invertY) */ }
     d.updateVerticesData(B.VertexBuffer.UVKind, out);
   };
-  const [mouth, cL, cR] = decals;
+  return (state, t) => {
+    const F = FACES[state] || FACES.idle;
+    setCell(mouth, F[0]); setCell(cL, F[1]); setCell(cR, F[1]); setCell(fx, F[2]);
+    if (F[2]) { const k = state === 'sleep' ? 1 + Math.sin(t * 1.2) * 0.22 : 1 + Math.sin(t * 7) * 0.08; fx.position.y = fxBase.y + (state === 'happy' ? Math.abs(Math.sin(t * 3)) * 0.1 : 0);
+      fx.scaling.set(fxBase.s.x * k, fxBase.s.y * k, 1); }
+  };
+}
+
+// stickers only, for the procedural round pig (owner: keep its own eyes/shape, add mouth + blush + effects). Quads are built here, placed like the
+// GLB pig's decals. head/snout: the pig's nodes; HS: head ellipsoid radii; dirOnHead(dir, k) -> point; lookQuat(dir) -> node rotation setter.
+export function makeStickers(scene, head, snout, HS, dirOnHead, orient) {
+  const quad = (name, w, h, parent) => { const m = new B.Mesh(name, scene), vd = new B.VertexData();
+    vd.positions = [-w / 2, -h / 2, 0, w / 2, -h / 2, 0, w / 2, h / 2, 0, -w / 2, h / 2, 0]; vd.uvs = [0, 1, 1, 1, 1, 0, 0, 0]; vd.indices = [0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2];
+    vd.normals = [0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1]; vd.applyToMesh(m, true); m.parent = parent; m.isPickable = false; m.alwaysSelectAsActiveMesh = true; return m; };
+  const mouth = quad('stickerMouth', 0.16, 0.16, snout); mouth.position.set(0, -0.115, 0.185); orient(mouth, null, [-0.1, 0, 0]);
+  const cheeks = [-1, 1].map((sx) => { const d = [sx * 0.88, -0.28, 0.42], m = quad('stickerCheek', 0.22, 0.22, head); m.position.set(...dirOnHead(d, 1.04)); orient(m, d); return m; });
+  const fx = quad('stickerFx', 0.34, 0.34, head); fx.position.set(0, HS[1] + 0.2, 0.1); orient(fx, null, [-0.75, 0, 0]);
+  const set = bindDecals(scene, [mouth, ...cheeks, fx]);
+  return { update(u, state, t) { set(state, t); } };
+}
+
+export function makeFace(scene, by, kind) {
+  const set = bindDecals(scene, ['decalMouth', 'decalCheekL', 'decalCheekR', 'decalFx'].map((n) => by[n]));
   return { kind,
     // called by animatePig after its own pupil/arc handling. o = eye openness (blink included), showArc = happy/sleep arcs are on
     update(u, state, t, o, showArc) {
-      const F = FACES[state] || FACES.idle;
-      setCell(mouth, F[0]); setCell(cL, F[1]); setCell(cR, F[1]); setCell(fx, F[2]);
-      if (F[2]) { const k = state === 'sleep' ? 1 + Math.sin(t * 1.2) * 0.22 : 1 + Math.sin(t * 7) * 0.08; fx.position.y = fxBase.y + (state === 'happy' ? Math.abs(Math.sin(t * 3)) * 0.1 : 0);
-        fx.scaling.set(fxBase.s.x * k, fxBase.s.y * k, 1); }
+      set(state, t);
       const wide = 1 + Math.max(0, o - 1) * 0.5;
       for (const e of u.eyes) {
         const m = e.metadata, side = e.name.slice(-1), scl = by['scl' + side], lid = by['lid' + side];

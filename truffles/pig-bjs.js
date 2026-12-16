@@ -4,6 +4,7 @@
 // game), plus ONE back-face hull mesh for the outline. A material plugin turns StandardMaterial lighting into a soft toon ramp.
 // ~16 lit meshes + ~9 hulls per pig, no per-pig materials.
 import * as B from '@babylonjs/core';
+import { makeStickers } from './pig-face.js';
 import { GLB_ON, buildGlbParts } from './pig-glb.js'; // ?pigmodel=glb builds the pig from the Blender GLB instead (DESIGN §30)
 
 export const PIG_STYLE = { gain: 0.42, outline: 0x1a0f10 }; // tweak BEFORE the first makePig of a scene
@@ -350,7 +351,10 @@ function codeParts(scene, kind) {
   tacc.add(tubeGeo(tp, 40, 0.032, 8), trs(), c.tail); tacc.hull(tubeGeo(tp, 40, 0.05, 8), trs(), 1);
   const tail = reg(buildMesh(scene, 'tail', tacc), root); tail.position.set(0, bodyY + 0.08, -c.body.s[2] * 0.95);
 
-  return { pig, root, body, head, snout, ears, tail, legs, eyes, brows, casters, legH: c.legH };
+  // face stickers (owner: on the round pig): mouth on the snout, blush on the cheeks, effect above the head; the pig's own eyes stay as they are
+  const orient = (node, dir, rot) => setQuat(node, dir ? lookM(norm(dir)) : rotXYZ(...rot));
+  const face = makeStickers(scene, head, snout, HS, onHead, orient);
+  return { pig, root, body, head, snout, ears, tail, legs, eyes, brows, casters, legH: c.legH, face };
 }
 
 // opts.glb: true/false overrides the ?pigmodel=glb flag (side-by-side comparisons)
