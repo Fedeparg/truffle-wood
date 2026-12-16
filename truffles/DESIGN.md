@@ -375,3 +375,29 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
     - a texture-atlas decal for special expressions (happy ^^, surprised O, sleepy, hearts) and blush, swapped by UV offset like sprites.
   - Snout wiggle, ear flops and tail curl stay as part animations.
   - References first; the owner approves the look before it replaces the code pig. A `?pigmodel=glb` flag allows side-by-side comparison.
+
+## 31. Map authored in Blender (owner, Dec 16; proposed, pending go-ahead)
+- (owner, after playing) Problems seen:
+  - the middle plain has no grass;
+  - the ground is a flat solid colour;
+  - the river water floats above the terrain in places, with bushes under the water;
+  - LOD tiles flash blank for a frame;
+  - distant mountains pop in, and you're suddenly in their shadow when you get close.
+  - The owner asks to move the map to Blender: real polygons, editable, testable.
+- **Cause:** our own design choices (the terrain is generated at runtime and streamed in from code), not limits of Babylon.js.
+- **Plan:**
+  1. A headless Blender script bakes the current generator once into a `.blend`:
+     - terrain split into tiles (8×8 of 62.5 m), each with 2–3 LOD meshes;
+     - river and lake as meshes that follow the terrain;
+     - trees, rocks and landmarks as instances of the pack models;
+     - vertex-colour or texture splat for grass, dirt and path;
+     - a painted grass-density channel.
+  2. From then on the map is edited by hand in Blender (sculpt, paint, move props). The generator is retired.
+  3. **Export:**
+     - terrain tiles as `.glb`, with LODs;
+     - a placement JSON (model + transform);
+     - a collision heightmap and colliders baked from the mesh.
+  4. **Game side:**
+     - `valley.js` becomes a loader with the **same API** (`heightAt`, `blocked`, `collidersNear`, `zoneAt`), so the gameplay code doesn't change.
+     - All far LOD tiles are loaded up front, so mountains are always visible and cast shadows.
+     - Only the grass and small detail stream in.
