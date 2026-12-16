@@ -376,7 +376,7 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
   - Snout wiggle, ear flops and tail curl stay as part animations.
   - References first; the owner approves the look before it replaces the code pig. A `?pigmodel=glb` flag allows side-by-side comparison.
 
-## 31. Map authored in Blender (owner, Dec 16; proposed, pending go-ahead)
+## 31. Map authored in Blender (owner approved, Dec 16)
 - (owner, after playing) Problems seen:
   - the middle plain has no grass;
   - the ground is a flat solid colour;
