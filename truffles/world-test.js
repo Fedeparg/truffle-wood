@@ -1,4 +1,4 @@
-// Viewer for valley.js (the 500 m valley). Walk / fly around; T toggles a top-down map; 1/2/3 quality; B toggles the bridge repair.
+// Viewer for valley.js (the 500 m valley, loaded from the Blender map). Walk / fly around; T toggles a top-down map; 1/2/3 quality; B toggles the bridge repair.
 // URL: ?quality=medium|low|high  ?size=500 (1000 = scaled data point)  ?fog=170  ?rays=0
 // Console helpers: __goto(x,z,yaw,pitch,fly,upMetres), __shot(name) (POSTs a jpeg to a local receiver), __perf(ms)
 import * as B from '@babylonjs/core';
@@ -75,7 +75,7 @@ scene.onBeforeRenderObservable.add(() => {
 });
 scene.onAfterRenderObservable.add(() => { if (shotName) { const n = shotName; shotName = null; const d = canvas.toDataURL('image/jpeg', 0.9); fetch('http://localhost:5199/?name=' + n, { method: 'POST', body: d }).then(() => (window.__shotDone = n)).catch(e => (window.__shotDone = 'ERR ' + e)); } });
 setInterval(() => { const s = valley.stats(), f = 1000 / Math.max(1, frameDt), mem = performance.memory ? (performance.memory.usedJSHeapSize / 1048576).toFixed(0) : '?';
-  hudEl.textContent = `${quality}  ${f.toFixed(0)} fps  ${engine.getRenderWidth()}x${engine.getRenderHeight()}  draws ${si.drawCallsCounter.current}  gpu ${(ei.gpuFrameTimeCounter.current / 1e6).toFixed(1)} ms\nzone ${valley.zoneAt(P.x, P.z)} ${valley.biomeAt(P.x, P.z)}  pos ${P.x.toFixed(0)},${P.z.toFixed(0)} ${P.fly ? 'fly' : 'walk'}${top ? '  TOP-DOWN' : ''}\ntrees L0/L1/L2 ${s.trees.l0}/${s.trees.l1}/${s.trees.l2} of ${s.placed} placed  grass chunks ${s.chunks}  tiles ${s.tiles}  js ${mem} MB`; }, 250);
+  hudEl.textContent = `${quality}  ${f.toFixed(0)} fps  ${engine.getRenderWidth()}x${engine.getRenderHeight()}  draws ${si.drawCallsCounter.current}  gpu ${(ei.gpuFrameTimeCounter.current / 1e6).toFixed(1)} ms\nzone ${valley.zoneAt(P.x, P.z)} ${valley.biomeAt(P.x, P.z)}  pos ${P.x.toFixed(0)},${P.z.toFixed(0)} ${P.fly ? 'fly' : 'walk'}${top ? '  TOP-DOWN' : ''}\ntrees L0/L1 ${s.trees.l0}/${s.trees.l1} of ${s.placed} placed  grass chunks ${s.chunks}  tile LODs ${s.terrain.lod.join('/')} swaps ${s.terrain.swaps}  js ${mem} MB`; }, 250);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 window.__goto = (x, z, yaw, pitch = -0.05, fly = false, up = 0) => { Object.assign(P, { x, z, yaw, pitch, fly }); P.y = valley.heightAt(x, z) + (up || 1.6); streamKick = true; setTop(false); };
 window.__top = on => setTop(on);

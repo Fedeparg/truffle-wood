@@ -3,3 +3,4 @@ dist/
 .DS_Store
 .claude/settings.local.json
 assets-src/
+assets-src/map/_dump/
