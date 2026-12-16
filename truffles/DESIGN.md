@@ -407,3 +407,4 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
   - Face by state: idle/walk smile; sniff none; happy grin + blush + hearts; surprised "O" + "!" + wide pupils; sleep sleepy mouth + blush + bubble; blink = eyelid shell swinging down.
   - Assumptions: ears copy the code pig's rest rotation as quaternions; ink hull from averaged normals; the showcase has a test hook `__show.hold('<pose>')`. References in `research/pig-face.md`; comparison shots in `research/shots/pig-glb/`.
   - Open (owner taste): eye whites + facets vs the smoother code pig; approve before it becomes the default.
+- (owner, Dec 16) **The round code pig stays.** The faceted low-poly GLB pig doesn't work for the pig ("the round one is cuter"). `?pigmodel=glb` remains only as an experiment. Low-poly is fine for the props, not for the pig.
