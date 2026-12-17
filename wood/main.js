@@ -91,10 +91,19 @@ let landPulse = 0;
 const started = () => game.stats.byHand > 0 || game.pigs.length > 0 || game.time > 120;
 const ago = () => { const s = Math.round((Date.now() - lastSave) / 1000); return s < 5 ? 'saved just now' : s < 90 ? `saved ${s} s ago` : `saved ${Math.round(s / 60)} min ago`; };
 const restart = () => { sessionStorage.setItem('truffle-v2:skipMenu', '1'); location.reload(); };
-let menuIdle = true;
+let menuIdle = true, turnTo = null; // turnTo: an alpha the camera eases to (after the title screen, or a 45° turn)
+const HOME_ALPHA = cam.alpha;
+const turn = dir => { turnTo = (turnTo ?? cam.alpha) + dir * Math.PI / 4; };
+addEventListener('keydown', e => { if (e.repeat) return; if (e.code === 'KeyQ') turn(-1); if (e.code === 'KeyE') turn(1); });
+{ // on-screen turn buttons (for trackpads and phones)
+  const bar = document.createElement('div'); bar.className = 'turnbar';
+  bar.innerHTML = '<button title="Turn left (Q)">⟲</button><button title="Turn right (E)">⟳</button>';
+  const [l, r] = bar.querySelectorAll('button'); l.onclick = () => turn(-1); r.onclick = () => turn(1);
+  ui.root.append(bar);
+}
 const menu = new Menu(ui.root, {
   settings, hasFarm: started, savedAgo: ago,
-  onPlay: () => { menuIdle = false; startAudio(); },
+  onPlay: () => { if (menuIdle) turnTo = HOME_ALPHA + 2 * Math.PI * Math.round((cam.alpha - HOME_ALPHA) / (2 * Math.PI)); menuIdle = false; startAudio(); },
   onSettings: applySettings,
   onNew: () => { wipe = true; localStorage.removeItem(S.SAVE_KEY); localStorage.removeItem(S.SAVE_KEY + ':at'); restart(); },
   exportCode: () => { save(); return encodeSave(S.serialize(game)); },
@@ -106,6 +115,13 @@ const menu = new Menu(ui.root, {
   },
 });
 if (params.has('play') || sessionStorage.getItem('truffle-v2:skipMenu')) { sessionStorage.removeItem('truffle-v2:skipMenu'); menuIdle = false; } else menu.show();
+// teach the camera once (the owner didn't know how to turn it)
+if (!localStorage.getItem('truffle-v2:camTip')) {
+  localStorage.setItem('truffle-v2:camTip', '1');
+  const touch = matchMedia('(pointer: coarse)').matches;
+  setTimeout(() => ui.toast(touch ? '📷 <b>Drag</b> to move · <b>pinch</b> to zoom · <b>twist two fingers</b> or ⟲ ⟳ to turn'
+    : '📷 <b>Drag</b> to move · <b>wheel</b> to zoom · <b>right-drag</b>, <b>Q/E</b> or ⟲ ⟳ to turn'), 1500);
+}
 
 // screen position of a world point
 const toScreen = (x, y, z) => {
@@ -207,6 +223,7 @@ engine.runRenderLoop(() => {
   ents.update(t, dt);
   if (touchCard > 0 && (touchCard -= dt) <= 0) mouse = { x: -1, y: -1 };
   if (menu.open && menuIdle) cam.alpha += dt * 0.04; // the title screen: the farm slowly turning behind the menu
+  else if (turnTo != null) { const d = turnTo - cam.alpha; cam.alpha += d * Math.min(1, dt * 6); if (Math.abs(d) < 0.002) { cam.alpha = turnTo; turnTo = null; } }
   life.update(t, dt);
   hovered = mouse.x >= 0 ? hover(mouse.x, mouse.y) : null;
   canvas.style.cursor = hovered ? 'pointer' : 'default';

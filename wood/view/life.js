@@ -1,4 +1,4 @@
-// Ambient life (DESIGN §33): butterflies over the farm, leaves drifting down from the trees, a flock of birds now and then,
+// Ambient life (DESIGN §33): a few butterflies, leaves drifting down from the trees in the wind,
 // drifting cloud shadows (in the toon shader, toon.js) and a slow, never-dark light cycle. Looks only: no gameplay effect.
 import * as B from '@babylonjs/core';
 import * as F from '../core/farm.js';
@@ -6,7 +6,7 @@ import * as S from '../core/sim.js';
 import { Builder, lin, TOON } from './toon.js';
 import { LOOK } from './scene.js';
 
-const N_FLY = 22, N_BIRD = 7;
+const N_FLY = 7;
 function butterfly(color) {
   const b = new Builder();
   for (const sx of [-1, 1]) {
@@ -14,12 +14,6 @@ function butterfly(color) {
     b.add('sphere', { at: [sx * 0.09, 0, -0.08], size: [0.08, 0.012, 0.06], color, ink: 0.008 });
   }
   b.add('sphere', { at: [0, 0, 0], size: [0.02, 0.02, 0.1], color: lin(0x3b2a22) });
-  return b;
-}
-function bird() {
-  const b = new Builder(), c = lin(0x3b2f2a);
-  b.add('sphere', { at: [0, 0, 0], size: [0.09, 0.07, 0.22], color: c });
-  for (const sx of [-1, 1]) b.add('sphere', { at: [sx * 0.3, 0.02, 0], size: [0.3, 0.015, 0.09], color: c });
   return b;
 }
 function leafTex(scene) {
@@ -35,9 +29,6 @@ export class Life {
     this.flyMeshes = cols.map((c, i) => butterfly(c).build(scene, 'butterfly' + i, { solid: true }));
     this.flies = [...Array(N_FLY)].map((_, i) => ({ m: i % 3, x: 0, z: 0, y: 0, a: Math.random() * 6.28, ph: Math.random() * 10, speed: 0.6 + Math.random() * 0.5, home: null }));
     this.flyBufs = this.flyMeshes.map(m => { const n = this.flies.filter(f => f.m === this.flyMeshes.indexOf(m)).length; const buf = new Float32Array(n * 16); m.thinInstanceSetBuffer('matrix', buf, 16, false); m.metadata.hull.thinInstanceSetBuffer('matrix', buf, 16, false); m.alwaysSelectAsActiveMesh = true; m.metadata.hull.alwaysSelectAsActiveMesh = true; return buf; });
-    this.birdMesh = bird().build(scene, 'birds', { solid: true }); this.birdMesh.alwaysSelectAsActiveMesh = true;
-    this.birdBuf = new Float32Array(N_BIRD * 16); this.birdMesh.thinInstanceSetBuffer('matrix', this.birdBuf, 16, false);
-    this.flock = null; this.flockT = 20;
     // leaves: one particle system, emitted from random canopies of grown trees
     const ps = this.leaves = new B.ParticleSystem('leaves', 220, scene);
     ps.particleTexture = leafTex(scene); ps.emitter = new B.Vector3(0, -50, 0);
@@ -52,7 +43,7 @@ export class Life {
   get enabled() { return this._on; }
   set enabled(v) {
     this._on = !!v; TOON.cloud = v ? 1 : 0;
-    for (const m of [...this.flyMeshes, this.birdMesh]) m.setEnabled(this._on);
+    for (const m of this.flyMeshes) m.setEnabled(this._on);
   }
   // homes for butterflies: owned plots (flowers grow there)
   pickHome(f) {
@@ -79,26 +70,10 @@ export class Life {
       f.y = F.heightAt(f.x, f.z) + 0.7 + Math.sin(t * 2.1 + f.ph) * 0.25;
       const flap = 0.25 + 0.75 * Math.abs(Math.sin(t * 14 + f.ph));
       B.Quaternion.FromEulerAnglesToRef(0, -f.a + Math.PI / 2, 0, q);
-      B.Matrix.ComposeToRef(sc.set(flap * 2.2, 2.2, 2.2), q, tr.set(f.x, f.y, f.z), m);
+      B.Matrix.ComposeToRef(sc.set(flap * 1.1, 1.1, 1.1), q, tr.set(f.x, f.y, f.z), m);
       m.copyToArray(this.flyBufs[f.m], idx[f.m]++ * 16);
     }
     for (const mesh of this.flyMeshes) { mesh.thinInstanceBufferUpdated('matrix'); mesh.metadata.hull.thinInstanceBufferUpdated('matrix'); }
-    // birds: every half a minute or so a small flock crosses the sky
-    if (!this.flock && (this.flockT -= dt) < 0) {
-      const a = Math.random() * 6.28; this.flock = { x: -Math.cos(a) * 70, z: -Math.sin(a) * 70, a, y: 14 + Math.random() * 6, t: 0 };
-    }
-    if (this.flock) {
-      const fl = this.flock; fl.t += dt; fl.x += Math.cos(fl.a) * 7 * dt; fl.z += Math.sin(fl.a) * 7 * dt;
-      B.Quaternion.FromEulerAnglesToRef(0, -fl.a + Math.PI / 2, 0, q);
-      for (let i = 0; i < N_BIRD; i++) {
-        const row = Math.ceil(i / 2), side = i % 2 ? 1 : -1, ox = -row * 1.1, oz = side * row * 0.9;
-        const x = fl.x + Math.cos(fl.a) * ox - Math.sin(fl.a) * oz, z = fl.z + Math.sin(fl.a) * ox + Math.cos(fl.a) * oz;
-        B.Matrix.ComposeToRef(sc.set(1.6, 1.6 * (0.6 + 0.4 * Math.sin(t * 9 + i)), 1.6), q, tr.set(x, fl.y + Math.sin(t * 2 + i) * 0.3, z), m);
-        m.copyToArray(this.birdBuf, i * 16);
-      }
-      this.birdMesh.thinInstanceBufferUpdated('matrix');
-      if (Math.hypot(fl.x, fl.z) > 80 && fl.t > 5) { this.flock = null; this.flockT = 25 + Math.random() * 35; }
-    }
     // leaves: a few per second from grown trees
     this.leafT -= dt;
     const grown = this.game.trees.filter(S.mature);

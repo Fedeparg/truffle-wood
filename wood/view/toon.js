@@ -42,13 +42,17 @@ class ToonPlugin extends B.MaterialPluginBase {
     // No // comments inside the GLSL strings: Babylon joins the lines.
     if (shaderType === 'vertex') {
       if (!this.wind) return null;
-      // wind sway: the higher the vertex (local y), the more it moves; phase from the world position
+      // gentle wind: a slow gust wave rolls across the farm (west to east) plus a small flutter; the higher the vertex
+      // (local y), the more it moves, but only a little (tree tops ~10 cm, grass tips a few cm)
       return { CUSTOM_VERTEX_UPDATE_POSITION: `
         #ifdef WOODWIND
         vec4 wdW = finalWorld * vec4(positionUpdated, 1.0);
         float wdK = max(positionUpdated.y, 0.0);
-        positionUpdated.x += sin(tnTime * 1.7 + wdW.x * 0.35 + wdW.z * 0.2) * 0.06 * wdK * wdK;
-        positionUpdated.z += cos(tnTime * 1.3 + wdW.z * 0.3) * 0.04 * wdK * wdK;
+        float wdAmp = 0.022 * wdK + 0.09 * min(wdK, 0.45);
+        float wdGust = 0.55 + 0.45 * sin(tnTime * 0.45 - wdW.x * 0.07 - wdW.z * 0.03);
+        float wdFl = sin(tnTime * 2.3 + wdW.x * 0.9 + wdW.z * 0.6) * 0.35;
+        positionUpdated.x += (wdGust + wdFl) * wdAmp;
+        positionUpdated.z += (wdGust * 0.4 + cos(tnTime * 1.9 + wdW.z * 0.8) * 0.25) * wdAmp;
         #endif
       ` };
     }

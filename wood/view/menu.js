@@ -58,8 +58,8 @@ export class Menu {
         <label>✨ Effects <input type="range" min="0" max="1" step="0.05" data-s="sfx" value="${s.sfx}"></label>
         <p class="foot">Tip: <b>M</b> turns the music on and off.</p>
         <label class="check"><input type="checkbox" data-s="life" ${s.life ? 'checked' : ''}> 🦋 Butterflies, leaves and clouds</label>
-        <p class="foot">Desktop: click to dig, sell and pet · drag to move · right-drag to turn · wheel to zoom.<br>
-          Phone: tap · drag to move · pinch to zoom, twist to turn.</p>
+        <p class="foot"><b>Camera</b> · drag to move · wheel or pinch to zoom · turn with right-drag, Q/E, two fingers or the ⟲ ⟳ buttons.<br>
+          Click or tap truffles to dig, the cart to sell, a pig to pet it.</p>
         <div class="col"><button class="yes" data-a="main">Back</button></div>`,
       save: `<h2>Save &amp; load</h2>
         <p>Your farm saves itself every few seconds in this browser (${o.savedAgo()}). To move it to another device or keep a backup, copy this <b>save code</b>:</p>

@@ -96,6 +96,10 @@ b, h3, .chip, .row .name, .float, .toast, .hint, .sell { font-family: 'Fredoka',
   background: var(--cream); color: var(--ink); cursor: pointer; box-shadow: 0 4px 0 var(--wood2); }
 .mutebtn { position: absolute; z-index: 4; left: 68px; bottom: 14px; width: 46px; height: 46px; font-size: 20px; border: 3px solid var(--wood2); border-radius: 14px;
   background: var(--cream); cursor: pointer; box-shadow: 0 4px 0 var(--wood2); }
+.turnbar { position: absolute; z-index: 4; left: 122px; bottom: 14px; display: flex; gap: 6px; }
+.turnbar button { width: 46px; height: 46px; font-size: 22px; border: 3px solid var(--wood2); border-radius: 14px; background: var(--cream); color: var(--ink);
+  cursor: pointer; box-shadow: 0 4px 0 var(--wood2); }
+.turnbar button:active, .mutebtn:active, .menubtn:active { transform: translateY(2px); box-shadow: 0 2px 0 var(--wood2); }
 .grab { display: none; }
 .ui.menuopen > :not(.menu) { visibility: hidden; }
 
@@ -107,6 +111,7 @@ b, h3, .chip, .row .name, .float, .toast, .hint, .sell { font-family: 'Fredoka',
     font-family: 'Fredoka', sans-serif; font-weight: 600; font-size: 15px; color: var(--wood); padding: 8px 0 6px; cursor: pointer; }
   .grab i { width: 36px; height: 5px; border-radius: 3px; background: #d8c3a5; }
   .menubtn { left: auto; right: 8px; top: 8px; bottom: auto; width: 38px; height: 38px; font-size: 18px; border-radius: 12px; }
+  .turnbar { left: auto; right: 8px; top: 54px; bottom: auto; flex-direction: column; } .turnbar button { width: 38px; height: 38px; font-size: 18px; border-radius: 12px; }
   .mutebtn { left: auto; right: 52px; top: 8px; bottom: auto; width: 38px; height: 38px; font-size: 16px; border-radius: 12px; }
   .row { min-height: 46px; }
   .top { top: 8px; left: 8px; gap: 6px; flex-wrap: wrap; }

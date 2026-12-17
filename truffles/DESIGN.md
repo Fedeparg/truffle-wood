@@ -457,5 +457,10 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
   - Mobile: tap to dig/sell/pet, one-finger drag pans, two-finger pinch zooms and twists to orbit; the shop is a bottom sheet you can
     collapse; bigger hit areas for touch.
   - Toasts: about 7 s, longer for long text, tap to dismiss, at most 4 on screen.
-  - More life: butterflies over the meadow, drifting cloud shadows, falling leaves, birds, dragonflies by the stream, a slow
-    day light cycle (warm morning → golden evening, never dark). Cheap (thin instances / particles), no gameplay effect.
+  - More life: a few small butterflies, drifting cloud shadows, falling leaves, a gentle gusty wind on trees and grass, a slow
+    light cycle (never dark). Cheap (thin instances / particles), no gameplay effect.
+- (owner, later) Too many / too big butterflies → 7, half size. Birds removed. Trees should move "very slightly" with the wind.
+  The stream looked like still water → toon water shader that flows (streaks running downstream, bank foam, glints), stones in
+  the stream with foam wakes and splash droplets (refs: Wind Waker / A Short Hike stylised water).
+  Didn't know how to turn the camera → Q/E keys and ⟲ ⟳ buttons (45° steps), a one-time controls toast, controls in Settings;
+  the camera eases back to its normal angle after the title screen.
