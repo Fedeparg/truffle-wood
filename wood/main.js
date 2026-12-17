@@ -153,6 +153,7 @@ function click(h) {
 let mouse = { x: -1, y: -1 }, hovered = null, touchCard = 0;
 setupControls(canvas, cam, {
   onHover: (x, y) => { mouse = { x, y }; },
+  onOrbit: () => { turnTo = null; },
   // a tap: play it; on touch there's no hover, so show the pig card of what was tapped for a moment
   onTap: (x, y, type) => { const h = hover(x, y); click(h); if (type !== 'mouse') { mouse = { x, y }; touchCard = 2.5; } },
 });

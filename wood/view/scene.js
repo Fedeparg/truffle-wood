@@ -18,13 +18,13 @@ export function createScene(canvas) {
   scene.skipPointerMovePicking = true;
   scene.fogMode = B.Scene.FOGMODE_EXP2; scene.fogColor = LOOK.fog; scene.fogDensity = LOOK.fogDensity;
 
-  // diorama camera: right-drag orbits, wheel zooms, WASD / middle-drag pans (left click is for playing)
+  // diorama camera: wheel zooms here; drag to pan, right/modifier-drag to turn, Q/E, WASD (view/controls.js, main.js)
   const cam = new B.ArcRotateCamera('cam', Math.PI / 2 + 0.45, 0.7, 19, new B.Vector3(0, 0, 0), scene);
   cam.minZ = 0.3; cam.maxZ = 900; cam.fov = 0.72;
   cam.lowerBetaLimit = 0.35; cam.upperBetaLimit = 1.15; cam.lowerRadiusLimit = 9; cam.upperRadiusLimit = 70;
   cam.wheelDeltaPercentage = 0.01; cam.inertia = 0.82; cam.panningInertia = 0.82;
   cam.attachControl(canvas, true);
-  cam.inputs.attached.pointers.buttons = [1, 2]; cam.inputs.attached.pointers._panningMouseButton = 1; cam.panningSensibility = 60;
+  cam.inputs.remove(cam.inputs.attached.pointers); // drags (pan / turn / pinch) are handled in view/controls.js
   cam.inputs.remove(cam.inputs.attached.keyboard);
 
   // the hemisphere light first and the sun second: the toon shader reads the last light's `shadow` (toon.js)
