@@ -16,7 +16,10 @@ import { audio, sfx, sfxOut, audioStarted } from './view/sound.js';
 import { createPigSounds } from './view/pig/sound.js';
 
 const params = new URLSearchParams(location.search);
-if (params.has('reset')) localStorage.removeItem(S.SAVE_KEY);
+if (params.has('reset')) { // wipe once, then drop the flag so a later reload doesn't wipe again
+  localStorage.removeItem(S.SAVE_KEY); localStorage.removeItem(S.SAVE_KEY + ':at');
+  params.delete('reset'); history.replaceState(null, '', location.pathname + (params.size ? '?' + params : ''));
+}
 
 // ---------- load (with offline progress, up to 8 h) ----------
 let game = S.load(localStorage.getItem(S.SAVE_KEY) || '') || S.createGame(Math.floor(Math.random() * 1e6));
@@ -47,8 +50,10 @@ const actions = {
   plant: kind => { startAudio(); if (!S.plantTree(game, kind)) sfx.nope(); },
   upgrade: k => { startAudio(); if (!S.buyUpgrade(game, k)) sfx.nope(); else ui.flash('up-' + k); },
   landHint: () => { startAudio(); landPulse = 3; },
+  fair: () => { startAudio(); if (S.goToFair(game)) { sfx.chime(); save(); localStorage.setItem('truffle-v2:fairToast', '1'); setTimeout(() => location.reload(), 400); } },
 };
 const ui = new UI(game, actions);
+if (localStorage.getItem('truffle-v2:fairToast')) { localStorage.removeItem('truffle-v2:fairToast'); ui.toast(`🎀 The judges loved your truffles! You have <b>${game.ribbons}</b> ribbons: every truffle sells for <b>+${Math.round(game.ribbons * E.FAIR.perRibbon * 100)}%</b>`); }
 if (offline) ui.toast(`While you were away (${Math.round(offline.secs / 60)} min) your pigs made <b>${fmt(offline.coins)}</b> 🪙`);
 let landPulse = 0;
 
@@ -148,6 +153,7 @@ engine.runRenderLoop(() => {
   ents.update(t, dt);
   hovered = mouse.x >= 0 ? hover(mouse.x, mouse.y) : null;
   canvas.style.cursor = hovered ? 'pointer' : 'default';
+  { const pig = hovered?.type === 'pig' && game.pigs.find(p => p.id === hovered.id); ui.pigCard(pig, pig && toScreen(pig.x, F.heightAt(pig.x, pig.z) + 1.1, pig.z)); }
   ui.update(dt);
   { const can = game.coins >= E.landCost(game); ui.landTags(can ? world.signs.map(sg => toScreen(sg.x, sg.y + 2.0, sg.z)) : [], E.landCost(game), can); }
   if (game.golden && Math.random() < 0.3) fx.burst(fx.gold, game.golden.x, F.heightAt(game.golden.x, game.golden.z) + 0.35, game.golden.z, 1);

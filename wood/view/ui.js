@@ -3,6 +3,7 @@ import * as E from '../core/economy.js';
 import * as F from '../core/farm.js';
 import * as S from '../core/sim.js';
 
+export const fmtPrice = n => (n < 100 && n % 1 ? n.toFixed(1) : fmt(n));
 export const fmt = n => {
   n = Math.floor(n);
   if (n < 10000) return n.toLocaleString('en-US');
@@ -20,7 +21,7 @@ export class UI {
     this.top = el('div', 'top');
     this.top.innerHTML = `<div class="chip coins"><span class="ic">${ICON.coin}</span><b id="coins">0</b><small id="rate"></small></div>
       <div class="chip stock" title="Truffles waiting at the cart"><span class="ic">🧺</span><b id="stock">0</b><small id="stockv"></small></div>
-      <button class="sell" id="sell">Sell</button>`;
+      <button class="sell" id="sell">Sell</button><div class="chip ribbons" id="ribbons" title="Ribbons from the Truffle Fair"></div>`;
     root.append(this.top);
     this.top.querySelector('#sell').onclick = () => actions.sell();
     this.shop = el('div', 'shop'); root.append(this.shop);
@@ -37,6 +38,8 @@ export class UI {
     r.onclick = () => onBuy(); parent.append(r); this.rows.set(id, r); return r;
   }
   buildShop() {
+    this.fairSec = this.section('Truffle Fair');
+    this.row(this.fairSec, 'fair', '🎀', () => this.confirmFair());
     const farm = this.section('Farm');
     this.row(farm, 'pig', ICON.pig, () => this.actions.buyPig());
     for (const kind of Object.keys(E.TREES)) this.row(farm, 'tree-' + kind, ICON[kind], () => this.actions.plant(kind));
@@ -44,6 +47,18 @@ export class UI {
     const up = this.section('Upgrades');
     for (const k of E.UPGRADE_ORDER) this.row(up, 'up-' + k, ICON[k], () => this.actions.upgrade(k)).onmouseenter = e => this.showTip(k, e);
     this.shop.addEventListener('mouseleave', () => (this.tip.style.display = 'none'));
+  }
+  confirmFair() {
+    const g = this.game, won = S.fairRibbons(g); if (!won) return;
+    const m = el('div', 'modal'), pct = Math.round(E.FAIR.perRibbon * 100);
+    m.innerHTML = `<div class="card"><h2>🎀 The Truffle Fair</h2>
+      <p>Take this season's truffles to the fair. The judges award you <b>${won} ribbon${won > 1 ? 's' : ''}</b>.</p>
+      <p>Every ribbon makes every truffle sell for <b>+${pct}%</b>, forever. You'll have <b>${g.ribbons + won}</b> (+${(g.ribbons + won) * pct}%).</p>
+      <p class="warn">Your farm starts a new season: coins, land, trees, pigs and upgrades go back to the start.</p>
+      <div class="btns"><button class="no">Not yet</button><button class="yes">Go to the fair!</button></div></div>`;
+    m.querySelector('.no').onclick = () => m.remove();
+    m.querySelector('.yes').onclick = () => { m.remove(); this.actions.fair(); };
+    this.root.append(m);
   }
   showTip(k, e) {
     const g = this.game, U = E.UPGRADES[k], l = E.level(g, k), now = U.show(U.value(l)), next = E.maxed(g, k) ? 'max' : U.show(U.value(l + 1));
@@ -62,6 +77,7 @@ export class UI {
   update(dt) {
     const g = this.game, $ = id => this.root.querySelector('#' + id);
     $('coins').textContent = fmt(g.coins);
+    const rb = $('ribbons'); rb.style.display = g.ribbons ? '' : 'none'; rb.innerHTML = `<span class="ic">🎀</span><b>${g.ribbons}</b><small>+${Math.round(g.ribbons * E.FAIR.perRibbon * 100)}%</small>`;
     const now = g.time; this.earn = this.earn.filter(e => now - e.t < 60);
     const perMin = now < 30 ? 0 : this.earn.reduce((s, e) => s + e.v, 0) * (60 / Math.min(60, Math.max(30, now - this.since)));
     $('rate').textContent = perMin > 0 ? `${fmt(perMin)}/min` : '';
@@ -70,13 +86,18 @@ export class UI {
     const sell = $('sell'); sell.disabled = !n; sell.classList.toggle('hot', n > 0 && !E.level(g, 'seller'));
     sell.style.display = E.level(g, 'seller') ? 'none' : '';
     // shop rows
+    const won = S.fairRibbons(g), need = E.FAIR.minEarned;
+    this.fairSec.style.display = won || g.ribbons || g.season.earned > need * 0.3 ? '' : 'none';
+    this.setRow('fair', { name: won ? `Go to the fair: +${won} 🎀` : 'Truffle Fair', can: won > 0, cost: 0,
+      sub: won ? `Each ribbon: +${Math.round(E.FAIR.perRibbon * 100)}% truffle prices, forever` : `Earn ${fmt(need)} this season to enter (${fmt(g.season.earned)})` });
+    this.rows.get('fair').querySelector('.cost').innerHTML = g.ribbons ? `${g.ribbons} 🎀` : '';
     const pc = E.pigCost(g);
     this.setRow('pig', { name: `Truffle pig (${g.pigs.length})`, sub: g.pigs.length ? 'Sniffs, digs, brings truffles back' : 'Finds and digs truffles for you', cost: pc, can: g.coins >= pc, done: g.pigs.length >= E.PIG.max });
     for (const kind of Object.keys(E.TREES)) {
       const T = E.TREES[kind], unlocked = S.unlockedTrees(g).includes(kind), free = S.plantable(g, kind).length, c = E.treeCost(g, kind);
       const count = g.trees.filter(t => t.kind === kind).length;
       this.setRow('tree-' + kind, { hidden: !unlocked, name: `Plant ${T.name.toLowerCase()} (${count})`,
-        sub: free ? `${E.TRUFFLES[T.truffle].name}s · ${fmt(E.priceOf(g, T.truffle))} each` : `No room: buy ${F.BIOMES[T.biome].name.toLowerCase()} land`, cost: c, can: free && g.coins >= c });
+        sub: free ? `${E.TRUFFLES[T.truffle].name}s · ${fmtPrice(E.priceOf(g, T.truffle))} each` : `No room: buy ${F.BIOMES[T.biome].name.toLowerCase()} land`, cost: c, can: free && g.coins >= c });
     }
     const lc = E.landCost(g), buyable = F.buyablePlots(g.plots).length;
     this.setRow('land', { name: 'More land', sub: buyable ? 'Click a sign on the map' : 'All land is yours', cost: lc, can: buyable && g.coins >= lc, done: !buyable });
@@ -121,6 +142,14 @@ export class UI {
       e.innerHTML = `🪙 ${fmt(cost)}`; e.classList.toggle('can', can);
     });
     for (let i = list.length; i < this.tags.length; i++) this.tags[i].style.display = 'none';
+  }
+  // a little card over the hovered pig: name and what it's up to
+  pigCard(pig, p) {
+    this.card ||= Object.assign(el('div', 'pigcard'), {}); if (!this.card.parentNode) this.root.append(this.card);
+    if (!pig) { this.card.style.display = 'none'; return; }
+    const doing = { wander: pig.carry.length ? 'looking for more' : 'sniffing around', go: 'smells a truffle!', dig: 'digging…', munch: 'eating one 😋', return: 'carrying truffles to the cart' }[pig.state];
+    this.card.innerHTML = `<b>${pig.name}</b> ${pig.kind === 'potbelly' ? '<small>potbelly</small>' : ''}<br>${doing}${pig.carry.length ? ` · 🧺 ${pig.carry.length}` : ''}${pig.happy > 0 ? '<br>💗 happy' : '<br><small>click to pet</small>'}`;
+    Object.assign(this.card.style, { display: 'block', left: p.x + 'px', top: p.y + 'px' });
   }
   flash(id) { const r = this.rows.get(id); if (r) { r.classList.remove('flash'); void r.offsetWidth; r.classList.add('flash'); } }
 }

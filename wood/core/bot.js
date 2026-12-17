@@ -23,7 +23,7 @@ function options(g) {
   return o.sort((a, b) => a.cost - b.cost);
 }
 
-export function runBot({ minutes = 60, seed = 1 } = {}) {
+export function runBot({ minutes = 60, seed = 1, fairAt = 0 } = {}) {
   const g = S.createGame(seed), log = [], dt = 0.1;
   let clickT = 0, marks = {};
   const mark = (name, t) => { if (!marks[name]) { marks[name] = t; log.push({ t, mark: name }); } };
@@ -42,6 +42,8 @@ export function runBot({ minutes = 60, seed = 1 } = {}) {
     if (S.unlockedTrees(g).includes('hazel')) mark('hills', t);
     if (g.trees.some(x => x.kind === 'hazel')) mark('first hazel', t);
     if (Object.keys(g.plots).length >= 49) mark('all land', t);
+    if (S.fairRibbons(g) >= 1) mark(`fair ready (season ${g.fairs + 1})`, t);
+    if (fairAt && S.fairRibbons(g) >= fairAt) { const w = S.goToFair(g); log.push({ t, mark: `FAIR +${w} ribbons (total ${g.ribbons})` }); marks = {}; }
   }
   return { g, log, marks };
 }

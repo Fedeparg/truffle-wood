@@ -53,4 +53,8 @@ export const treeCost = (g, kind) => {
   return Math.round(T.base * Math.pow(T.growth, Math.max(0, n - (kind === 'oak' ? 1 : 0))));
 };
 export const landCost = g => Math.round(LAND.base * Math.pow(LAND.growth, Object.keys(g.plots).length - 1));
-export const priceOf = (g, kind) => TRUFFLES[kind].value * stat(g, 'grading');
+// Truffle Fair (prestige): ribbons from this season's earnings; each ribbon is +10% on every truffle sold, forever
+export const FAIR = { minEarned: 20000, perRibbon: 0.1 };
+export const ribbonsFor = earned => (earned < FAIR.minEarned ? 0 : Math.floor(Math.sqrt(earned / 2000)));
+export const ribbonMult = g => 1 + FAIR.perRibbon * (g.ribbons || 0);
+export const priceOf = (g, kind) => TRUFFLES[kind].value * stat(g, 'grading') * ribbonMult(g);

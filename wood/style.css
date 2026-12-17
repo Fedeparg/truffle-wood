@@ -59,3 +59,13 @@ b, h3, .chip, .row .name, .float, .toast, .hint, .sell { font-family: 'Fredoka',
 .tag.can { color: #3b2a22; border-color: #f2b84b; background: #fff; animation: bob 1.2s ease-in-out infinite; }
 .buff { font-family: 'Fredoka', sans-serif; font-weight: 600; background: #f2b84b; border: 3px solid #6e4528; border-radius: 14px; padding: 6px 12px;
   box-shadow: 0 4px 0 #6e4528; animation: bob 1s ease-in-out infinite; }
+.modal { position: absolute; inset: 0; background: #2a1a1288; display: grid; place-items: center; pointer-events: auto; z-index: 5; }
+.modal .card { width: 420px; background: var(--cream); border: 3px solid var(--wood2); border-radius: 20px; padding: 18px 22px; box-shadow: 0 6px 0 var(--wood2), 0 20px 40px #0006; }
+.modal h2 { font-family: 'Fredoka', sans-serif; margin: 0 0 8px; }
+.modal .warn { color: #a5533a; font-size: 14px; }
+.modal .btns { display: flex; gap: 10px; justify-content: flex-end; margin-top: 14px; }
+.modal button { font-family: 'Fredoka', sans-serif; font-size: 16px; font-weight: 600; border: 3px solid var(--wood2); border-radius: 12px; padding: 8px 16px; cursor: pointer; background: #f3e6d0; }
+.modal .yes { background: var(--gold); box-shadow: 0 3px 0 var(--wood2); }
+.pigcard { position: absolute; transform: translate(-50%, -100%); background: var(--cream); border: 3px solid var(--wood2); border-radius: 12px;
+  padding: 5px 10px; font-size: 13px; text-align: center; box-shadow: 0 4px 10px #0004; white-space: nowrap; }
+.pigcard b { font-size: 15px; } .pigcard small { color: var(--muted); }

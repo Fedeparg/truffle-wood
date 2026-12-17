@@ -64,3 +64,13 @@ test('golden truffles appear, expire, and pay out when caught', () => {
   assert.ok(g2.coins - c0 >= 30); assert.equal(g2.golden, null); assert.equal(S.catchGolden(g2), null);
   g2.golden = { x: 0, z: 0, ttl: 0.5 }; S.advance(g2, 1); assert.equal(g2.golden, null, 'it sinks back');
 });
+
+test('Truffle Fair: ribbons from the season, farm resets, prices go up for good', () => {
+  const g = S.createGame(); g.coins = 5000; S.buyPig(g); g.season.earned = 19999;
+  assert.equal(S.goToFair(g), 0, 'not enough yet');
+  g.season.earned = 50000; const won = S.fairRibbons(g); assert.equal(won, 5);
+  assert.equal(S.goToFair(g), 5);
+  assert.equal(g.pigs.length, 0); assert.equal(g.coins, 0); assert.equal(g.ribbons, 5); assert.equal(g.fairs, 1);
+  assert.equal(E.priceOf(g, 'black'), 3 * 1.5);
+  assert.equal(S.load(S.serialize(g)).ribbons, 5);
+});

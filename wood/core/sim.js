@@ -3,7 +3,7 @@
 import * as E from './economy.js';
 import * as F from './farm.js';
 
-export const VERSION = 2;
+export const VERSION = 3;
 export const SAVE_KEY = 'truffle-v2:farm';
 const PIG_NAMES = ['Truffle', 'Bean', 'Pudding', 'Hazel', 'Biscuit', 'Clover', 'Nutmeg', 'Peaches', 'Mochi', 'Pickle', 'Waffle', 'Acorn',
   'Muffin', 'Sprout', 'Butterbean', 'Dumpling', 'Pumpkin', 'Fig', 'Toffee', 'Porridge', 'Snickers', 'Maple', 'Olive', 'Crumpet'];
@@ -17,6 +17,7 @@ export function createGame(seed = 1) {
     plots: { [F.key(0, 0)]: true },
     trees: [], pigs: [], nextId: 1, sellerT: 0, time: 0, golden: null, goldenT: 75, rushT: 0,
     stats: { dug: 0, byHand: 0, eaten: 0, sold: 0, earned: 0, petted: 0, golden: 0 },
+    ribbons: 0, fairs: 0, season: { earned: 0 }, lifetime: { earned: 0 },
   };
   const t = addTree(g, 'oak', F.key(0, 0), 0); t.age = E.TREES.oak.grow; // the first oak is already grown
   t.spots.forEach((s, i) => (s.g = 0.55 + i * 0.2));                   // and two spots are nearly ripe
@@ -94,7 +95,7 @@ function harvest(g, t, i) {
 export function sell(g) {
   const v = stockValue(g), n = stockCount(g); if (!n) return 0;
   const coins = Math.round(v);
-  g.coins += coins; g.stats.earned += coins; g.stats.sold += n;
+  g.coins += coins; g.stats.earned += coins; g.stats.sold += n; g.season.earned += coins; g.lifetime.earned += coins;
   for (const k in g.stock) g.stock[k] = 0;
   emit(g, 'sold', { coins, n }); return coins;
 }
@@ -122,9 +123,20 @@ export function catchGolden(g) {
   const prize = g.pigs.length ? GOLDEN_PRIZES[Math.floor(rand(g) * GOLDEN_PRIZES.length)] : 'coins';
   let coins = 0;
   if (prize === 'rush') { g.rushT = GOLDEN.rush; for (const t of g.trees) if (mature(t)) for (const s of t.spots) s.g = 1; }
-  if (prize === 'coins') { coins = Math.round(incomeEstimate(g)); g.coins += coins; g.stats.earned += coins; }
+  if (prize === 'coins') { coins = Math.round(incomeEstimate(g)); g.coins += coins; g.stats.earned += coins; g.season.earned += coins; g.lifetime.earned += coins; }
   if (prize === 'party') for (const p of g.pigs) p.happy = Math.max(p.happy, 30);
   emit(g, 'caught', { prize, coins, x, z }); return prize;
+}
+
+// ---------- the Truffle Fair: start a new season with your ribbons ----------
+export const fairRibbons = g => E.ribbonsFor(g.season.earned);
+export function goToFair(g) {
+  const won = fairRibbons(g); if (!won) return 0;
+  const keep = { ribbons: g.ribbons + won, fairs: g.fairs + 1, lifetime: g.lifetime, seed: g.seed + 1 };
+  const fresh = createGame(keep.seed);
+  for (const k of Object.keys(g)) delete g[k];
+  Object.assign(g, fresh, keep, { season: { earned: 0 } });
+  emit(g, 'fair', { won, ribbons: g.ribbons }); return won;
 }
 
 // ---------- simulation ----------
