@@ -12,7 +12,7 @@ import { World } from './view/world.js';
 import { Entities } from './view/entities.js';
 import { UI, fmt } from './view/ui.js';
 import { FX } from './view/fx.js';
-import { audio, sfx, sfxOut, audioStarted, setVolumes } from './view/sound.js';
+import { audio, sfx, pigsOut, audioStarted, setVolumes, busGains } from './view/sound.js';
 import { Menu, loadSettings, saveSettings, encodeSave, decodeSave } from './view/menu.js';
 import { setupControls } from './view/controls.js';
 import { Life } from './view/life.js';
@@ -58,15 +58,18 @@ const life = new Life(scene, game); life.enabled = settings.life;
 let pigSnd = null;
 // music: the original in-house soundtrack (view/music.js, Tone.js), loaded lazily on the first click; volumes from the settings menu
 let music = null;
-const musicVol = () => settings.music * 0.65;
-const startMusic = () => { if (music || !settings.music) return; music = 'loading';
+const musicVol = () => (settings.mute ? 0 : settings.master) * settings.music * 0.65;
+const mixer = () => ({ master: settings.mute ? 0 : settings.master, sfx: settings.sfx, pigs: settings.pigs });
+const startMusic = () => { if (music || !musicVol()) return; music = 'loading';
   import('./view/music.js').then(m => { music = m.createMusic(audio()); music.setVolume?.(musicVol()); return music.start(); }).catch(e => { console.warn('[music]', e); music = null; }); };
 const applySettings = () => {
-  if (audioStarted()) setVolumes({ sfx: settings.sfx });
+  setVolumes(mixer());
   if (music && music !== 'loading') music.setVolume?.(musicVol()); else if (audioStarted()) startMusic();
   life.enabled = settings.life;
 };
-const startAudio = () => { if (!audioStarted()) { audio(); setVolumes({ sfx: settings.sfx }); pigSnd = createPigSounds(audio(), sfxOut()); } startMusic(); };
+// (a sound effect may have opened the audio context before the first click, so check the pig voices on their own)
+const startAudio = () => { if (!pigSnd) pigSnd = createPigSounds(audio(), pigsOut()); startMusic(); };
+setVolumes(mixer()); // volumes are applied as soon as the audio context exists
 addEventListener('keydown', e => { if (e.code !== 'KeyM') return; settings.music = settings.music ? 0 : 0.7; saveSettings(settings); applySettings(); });
 const oink = (kind, what = 'oink', gain = 0.6) => pigSnd?.[what]?.({ pitch: kind === 'potbelly' ? 0.85 : 1.1, gain });
 
@@ -218,7 +221,7 @@ addEventListener('resize', () => engine.resize());
 
 // ---------- debug API (bots and me) ----------
 window.game = {
-  get g() { return game; }, get pigSnd() { return pigSnd; }, S, E, F, scene, cam, engine, ui, actions, toScreen, hover, click, save,
+  get g() { return game; }, get pigSnd() { return pigSnd; }, get mixer() { return { bus: busGains(), music: music && music !== 'loading' ? +musicVol().toFixed(2) : music }; }, S, E, F, scene, cam, engine, ui, actions, toScreen, hover, click, save,
   reset() { wipe = true; localStorage.removeItem(S.SAVE_KEY); localStorage.removeItem(S.SAVE_KEY + ':at'); location.reload(); },
   give(c) { game.coins += c; },
   skip(secs) { S.advance(game, secs, 0.1); for (const ev of S.takeEvents(game)) if (ev.type === 'land') world.refresh(); },

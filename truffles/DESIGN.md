@@ -451,7 +451,8 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
 - My decisions:
   - Saves stay in localStorage (autosave every 5 s and on leaving), now with a visible "saved" tick and, in the menu,
     **export / import a save code** (to move a farm between devices or keep a backup). No accounts or servers (free, in-house).
-  - Main menu: title over the live farm (camera slowly circling), Continue / New farm (with confirm), Settings (music, sounds),
+  - Main menu: title over the live farm (camera slowly circling), Continue / New farm (with confirm), Settings (mute, volume,
+    music, pigs, effects as separate sliders; a quick 🔊/🔇 button always on screen),
     Save code. Esc or the ☰ button opens it in game.
   - Mobile: tap to dig/sell/pet, one-finger drag pans, two-finger pinch zooms and twists to orbit; the shop is a bottom sheet you can
     collapse; bigger hit areas for touch.

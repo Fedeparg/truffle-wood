@@ -1,14 +1,17 @@
 // Truffle Wood sounds: tiny WebAudio synth, engine-agnostic (same sounds as main.js).
 let ac = null, bus = null;
-// mixer: every sound effect -> sfx gain, music -> music gain, both -> master gain -> speakers (volumes from the settings menu)
-const vol = { master: 1, music: 0.6, sfx: 1 };
+// mixer: sound effects -> sfx gain, pig voices -> pigs gain, both -> master gain -> speakers (volumes from the settings menu).
+// (The Tone.js music has its own output; main.js scales its volume by the master volume itself.)
+const vol = { master: 1, music: 0.6, sfx: 1, pigs: 1 };
 const applyVol = () => { if (bus) for (const k in vol) bus[k].gain.value = vol[k]; };
-export const audio = () => { if (!ac) { ac = new AudioContext(); bus = { master: ac.createGain(), sfx: ac.createGain(), music: ac.createGain() };
-  bus.sfx.connect(bus.master); bus.music.connect(bus.master); bus.master.connect(ac.destination); applyVol(); } return ac; };
+export const audio = () => { if (!ac) { ac = new AudioContext(); bus = { master: ac.createGain(), sfx: ac.createGain(), music: ac.createGain(), pigs: ac.createGain() };
+  bus.sfx.connect(bus.master); bus.pigs.connect(bus.master); bus.music.connect(bus.master); bus.master.connect(ac.destination); applyVol(); } return ac; };
 export const sfxOut = () => (audio(), bus.sfx);
+export const pigsOut = () => (audio(), bus.pigs);
 export const musicOut = () => (audio(), bus.music);
 export function setVolumes(v) { Object.assign(vol, v); applyVol(); }
 export const audioStarted = () => !!ac;
+export const busGains = () => bus && Object.fromEntries(Object.entries(bus).map(([k, g]) => [k, +g.gain.value.toFixed(2)]));
 
 function blip(f0, f1, dur, type = 'sine', vol = 0.12, delay = 0) { const a = audio(), t = a.currentTime + delay, o = a.createOscillator(), g = a.createGain();
   o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);

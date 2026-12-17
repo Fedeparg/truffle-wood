@@ -7,6 +7,9 @@ export function loadSettings() {
   let s = {}; try { s = JSON.parse(localStorage.getItem(SETTINGS_KEY) || '{}'); } catch { /* defaults */ }
   if (s.music == null) s.music = localStorage.getItem('truffle-v2:music') === '0' ? 0 : 0.7; // the old M toggle
   if (s.sfx == null) s.sfx = 0.9;
+  if (s.pigs == null) s.pigs = 0.9;
+  if (s.master == null) s.master = 1;
+  if (s.mute == null) s.mute = false;
   if (s.life == null) s.life = true;
   return s;
 }
@@ -28,10 +31,15 @@ export class Menu {
     root.append(this.el);
     this.btn = el('button', 'menubtn', '☰'); this.btn.title = 'Menu (Esc)'; this.btn.onclick = () => this.show();
     root.append(this.btn);
+    // quick mute, always on screen next to the menu button
+    this.mute = el('button', 'mutebtn'); this.mute.title = 'Sound on/off';
+    const paintMute = () => (this.mute.textContent = opts.settings.mute ? '🔇' : '🔊'); paintMute();
+    this.mute.onclick = () => { opts.settings.mute = !opts.settings.mute; saveSettings(opts.settings); paintMute(); opts.onSettings(opts.settings); };
+    this.paintMute = paintMute; root.append(this.mute);
     addEventListener('keydown', e => { if (e.code !== 'Escape') return; if (this.open) { this.hide(); this.o.onPlay(); } else this.show(); });
   }
   show(page = 'main') {
-    this.open = true; this.el.classList.add('on'); this.el.parentNode.classList.add('menuopen'); this.btn.style.display = 'none';
+    this.open = true; this.paintMute(); this.el.classList.add('on'); this.el.parentNode.classList.add('menuopen'); this.btn.style.display = 'none';
     const o = this.o, s = o.settings, started = o.hasFarm();
     const pages = {
       main: `<div class="title"><span class="pig">🐷</span><h1>Truffle Pigs</h1><p>a little farm of truffle-sniffing pigs</p></div>
@@ -43,8 +51,12 @@ export class Menu {
         </div>
         <p class="foot">${started ? `Your farm saves itself in this browser (${o.savedAgo()}).` : 'Your farm saves itself in this browser.'}</p>`,
       settings: `<h2>Settings</h2>
+        <label class="check"><input type="checkbox" data-s="mute" ${s.mute ? 'checked' : ''}> 🔇 Mute everything</label>
+        <label>🔊 Volume <input type="range" min="0" max="1" step="0.05" data-s="master" value="${s.master}"></label>
         <label>🎵 Music <input type="range" min="0" max="1" step="0.05" data-s="music" value="${s.music}"></label>
-        <label>🔊 Sounds <input type="range" min="0" max="1" step="0.05" data-s="sfx" value="${s.sfx}"></label>
+        <label>🐷 Pigs <input type="range" min="0" max="1" step="0.05" data-s="pigs" value="${s.pigs}"></label>
+        <label>✨ Effects <input type="range" min="0" max="1" step="0.05" data-s="sfx" value="${s.sfx}"></label>
+        <p class="foot">Tip: <b>M</b> turns the music on and off.</p>
         <label class="check"><input type="checkbox" data-s="life" ${s.life ? 'checked' : ''}> 🦋 Butterflies, leaves and clouds</label>
         <p class="foot">Desktop: click to dig, sell and pet · drag to move · right-drag to turn · wheel to zoom.<br>
           Phone: tap · drag to move · pinch to zoom, twist to turn.</p>
@@ -73,5 +85,5 @@ export class Menu {
     });
     this.el.querySelectorAll('[data-s]').forEach(i => i.oninput = () => { s[i.dataset.s] = i.type === 'checkbox' ? i.checked : +i.value; saveSettings(s); o.onSettings(s); });
   }
-  hide() { this.open = false; this.el.classList.remove('on'); this.el.parentNode.classList.remove('menuopen'); this.btn.style.display = ''; }
+  hide() { this.paintMute(); this.open = false; this.el.classList.remove('on'); this.el.parentNode.classList.remove('menuopen'); this.btn.style.display = ''; }
 }
