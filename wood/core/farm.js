@@ -65,6 +65,10 @@ export function heightAt(x, z) {
   h -= smoothstep(1.6, 0.4, sd) * 0.45;                               // the stream bed
   const edge = Math.max(Math.abs(x), Math.abs(z)) - (GRID + 0.5) * PLOT;
   if (edge > 0) h += (Math.min(edge, 30) * 0.12 + fbm(x / 7, z / 7, 9) * Math.min(edge, 6) * 0.15) * smoothstep(1.5, 5, sd);
-  return h;
+  // the channel never rises above its water: a bed under the water, banks that climb back to the land (a little gorge in the hills)
+  return Math.min(h, waterY(z) - 0.22 + smoothstep(0.7, 3.2, sd) * 2.4);
 }
 export const STREAM_Y = -0.28;
+// the stream's surface: an upper pool in the hills, a waterfall at FALL_Z, then the meadow channel (flowing towards +z)
+export const FALL_Z = -16.3, FALL_H = 1.6;
+export const waterY = z => STREAM_Y + (z < FALL_Z ? FALL_H : 0);

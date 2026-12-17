@@ -469,3 +469,6 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
   Strings live in `wood/view/i18n.js`, keyed by the English text (English needs no table). Pig names stay as they are.
 - (owner) Couldn't turn the camera with a Mac mouse → own drag handler: right-drag, middle-drag or Shift/Alt/Ctrl/Cmd + drag turns;
   plain drag pans; Q/E and ⟲ ⟳ also turn.
+- (owner) Stream was buried under the hills and cut off by the ground lower down → the water now has a height profile
+  (`F.waterY`: an upper pool in the hills, a waterfall at `FALL_Z`, the meadow channel) and the terrain carves its channel from
+  the water level, so ground can never cover it. Waterfall: parabolic sheet with fast white ribbons, foam pool and spray at the foot.

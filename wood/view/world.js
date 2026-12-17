@@ -66,14 +66,19 @@ export class World {
   // the stream: a ribbon with its own toon water shader (refs: Wind Waker / A Short Hike stylised water): flow streaks that
   // run downstream, foam along the banks, sun glints. u = across (0..1), v = metres along the stream.
   buildStream() {
-    const pts = [], uvs = [], idx = [], n = 160;
-    let v = 0, px = null, pz = null;
-    for (let k = 0; k <= n; k++) {
-      const z = -HALF + k * (2 * HALF / n), x = F.streamX(z), w = 1.05;
-      if (px != null) v += Math.hypot(x - px, z - pz); px = x; pz = z;
-      pts.push(x - w, F.STREAM_Y, z, x + w, F.STREAM_Y, z); uvs.push(0, v, 1, v);
-      if (k < n) { const a = k * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
-    }
+    const pts = [], uvs = [], idx = [], n = 160, D = 0.8; // D: how far the falling sheet reaches past the lip
+    // surface height: the upper pool, then a parabola over the lip (water leaves it moving forward and drops), then the channel
+    const yAt = z => { const s = (z - F.FALL_Z) / D; return s <= 0 ? F.waterY(F.FALL_Z - 1) : s >= 1 ? F.STREAM_Y : F.STREAM_Y + F.FALL_H * (1 - s * s); };
+    const zs = []; for (let k = 0; k <= n; k++) zs.push(-HALF + k * (2 * HALF / n));
+    for (let k = 0; k <= 8; k++) zs.push(F.FALL_Z + D * (k / 8)); zs.push(F.FALL_Z - 0.3);
+    zs.sort((a, b) => a - b);
+    let v = 0, px = null, py = null, pz = null;
+    zs.forEach((z, k) => {
+      const x = F.streamX(z), y = yAt(z), w = 1.05;
+      if (px != null) v += Math.hypot(x - px, y - py, z - pz); px = x; py = y; pz = z;
+      pts.push(x - w, y, z, x + w, y, z); uvs.push(0, v, 1, v);
+      if (k < zs.length - 1) { const a = k * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+    });
     const mesh = new B.Mesh('stream', this.scene), vd = new B.VertexData();
     vd.positions = pts; vd.indices = idx; vd.uvs = uvs; vd.normals = pts.map((_, i) => (i % 3 === 1 ? 1 : 0)); vd.applyToMesh(mesh);
     B.Effect.ShadersStore.woodWaterVertexShader = `
@@ -82,7 +87,7 @@ export class World {
       void main() { vUV = uv; vW = (world * vec4(position, 1.0)).xyz; gl_Position = worldViewProjection * vec4(position, 1.0); }`;
     B.Effect.ShadersStore.woodWaterFragmentShader = `
       precision highp float; varying vec2 vUV; varying vec3 vW; uniform float time; uniform vec3 deep; uniform vec3 shallow; uniform vec3 foam;
-      uniform vec3 fogColor; uniform float fogDensity; uniform vec3 eye; uniform vec4 stones[16];
+      uniform vec3 fogColor; uniform float fogDensity; uniform vec3 eye; uniform vec4 stones[16]; uniform vec2 fall;
       float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
       float n2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
         return mix(mix(h(i), h(i + vec2(1.0, 0.0)), f.x), mix(h(i + vec2(0.0, 1.0)), h(i + vec2(1.0, 1.0)), f.x), f.y); }
@@ -103,15 +108,21 @@ export class World {
           float dn = length(dd) - st.w * 0.9 + (n2(vec2(atan(dd.y, dd.x) * 3.0, time * 3.0)) - 0.5) * 0.12;
           c = mix(c, foam, step(dn, 0.06) * 0.9 + step(dn, 0.16) * step(0.55, n2(vec2(vW.x * 6.0, vW.z * 6.0 - time * 4.0))) * 0.5);
         }
+        // the waterfall sheet: fast white ribbons pouring down, and churning foam where it lands
+        float sheet = smoothstep(fall.y + 0.05, fall.y + 0.25, vW.y) * (1.0 - smoothstep(fall.x - 0.12, fall.x - 0.02, vW.y));
+        float rib = n2(vec2(u * 16.0, v * 1.5 - time * 5.0));
+        c = mix(c, mix(shallow * 1.25, foam, step(0.5, rib)), sheet);
+        float below = vW.z - (${(F.FALL_Z + D).toFixed(2)}), pool = smoothstep(2.4, 0.0, below) * step(-0.3, below) * step(vW.y, fall.y + 0.05);
+        c = mix(c, foam, pool * step(0.35 + 0.45 * smoothstep(0.0, 2.4, below), n2(vec2(vW.x * 5.0, vW.z * 5.0 - time * 3.0))));
         float g = n2(vec2(u * 26.0, (v - time * 1.4) * 5.0)) * n2(vec2(u * 17.0 + time * 0.3, v * 3.0 - time * 0.9));
         c += vec3(1.0, 0.95, 0.8) * step(0.6, g) * 0.6;
         float d = length(eye - vW), fog = 1.0 - exp(-pow(fogDensity * d, 2.0));
         gl_FragColor = vec4(pow(max(mix(c, fogColor, fog), 0.0), vec3(2.2)), 0.92); // linear, like the toon materials (post-process does the rest)
       }`;
     const m = new B.ShaderMaterial('water', this.scene, { vertex: 'woodWater', fragment: 'woodWater' },
-      { attributes: ['position', 'uv'], uniforms: ['worldViewProjection', 'world', 'time', 'deep', 'shallow', 'foam', 'fogColor', 'fogDensity', 'eye', 'stones'], needAlphaBlending: true });
+      { attributes: ['position', 'uv'], uniforms: ['worldViewProjection', 'world', 'time', 'deep', 'shallow', 'foam', 'fogColor', 'fogDensity', 'eye', 'stones', 'fall'], needAlphaBlending: true });
     m.setColor3('deep', new B.Color3(0.13, 0.36, 0.42)); m.setColor3('shallow', new B.Color3(0.36, 0.62, 0.6)); m.setColor3('foam', new B.Color3(0.92, 0.96, 0.92));
-    m.setColor3('fogColor', this.scene.fogColor); m.setFloat('fogDensity', this.scene.fogDensity); m.backFaceCulling = false;
+    m.setVector2('fall', new B.Vector2(F.waterY(F.FALL_Z - 1), F.STREAM_Y)); m.setColor3('fogColor', this.scene.fogColor); m.setFloat('fogDensity', this.scene.fogDensity); m.backFaceCulling = false;
     m.onBindObservable.add(() => { const e = m.getEffect(); e.setFloat('time', this.scene.metadata.time || 0); e.setVector3('eye', this.scene.activeCamera.globalPosition); });
     mesh.material = m; mesh.isPickable = false; this.stream = mesh;
     const stones = this.buildStreamStones(), arr = new Float32Array(64);
@@ -122,27 +133,37 @@ export class World {
     const r = rng(404), stones = [];
     for (let z = -26; z <= 26; z += 4.5 + r() * 3) {
       const x = F.streamX(z) + (r() - 0.5) * 1.1;
-      stones.push({ x, y: F.STREAM_Y - 0.08, z, s: 0.32 + r() * 0.22, yaw: r() * 6 });
+      if (Math.abs(z - F.FALL_Z) < 2.5) continue; // not on the waterfall
+      stones.push({ x, y: F.waterY(z) - 0.08, z, s: 0.32 + r() * 0.22, yaw: r() * 6 });
     }
+    // a boulder at the lip of the fall (the far bank; on the near bank it sat in its own shade)
+    for (const side of [1]) stones.push({ x: F.streamX(F.FALL_Z) + side * 1.25, y: F.waterY(F.FALL_Z - 1) - 0.25, z: F.FALL_Z - 0.2, s: 0.55, yaw: side, frame: true });
     const rock = Mo.rock(31).build(this.scene, 'streamStones', { solid: true });
     placeInstances(rock, stones); rock.receiveShadows = false; this.shadows.addShadowCaster(rock);
     const tex = new B.DynamicTexture('splashTex', { width: 32, height: 32 }, this.scene, false), c = tex.getContext();
     const gr = c.createRadialGradient(16, 16, 1, 16, 16, 15); gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
     c.fillStyle = gr; c.fillRect(0, 0, 32, 32); tex.hasAlpha = true; tex.update();
+    const inStream = stones.filter(st => !st.frame);
     const ps = new B.ParticleSystem('splash', 400, this.scene);
     ps.particleTexture = tex; ps.emitter = new B.Vector3(0, 0, 0);
     // the water flows towards +z: droplets kick up on the stone's upstream (-z) face and fall back downstream
     ps.startPositionFunction = (wm, pos) => {
-      const st = stones[Math.floor(Math.random() * stones.length)], a = Math.PI + (Math.random() - 0.5) * 2.2, rr = st.s * 0.95;
-      pos.set(st.x + Math.sin(a) * rr, F.STREAM_Y + 0.03, st.z + Math.cos(a) * rr);
+      const st = inStream[Math.floor(Math.random() * inStream.length)], a = Math.PI + (Math.random() - 0.5) * 2.2, rr = st.s * 0.95;
+      pos.set(st.x + Math.sin(a) * rr, F.waterY(st.z) + 0.03, st.z + Math.cos(a) * rr);
     };
     ps.direction1 = new B.Vector3(-0.35, 1.0, 0.2); ps.direction2 = new B.Vector3(0.35, 1.6, 0.9);
     ps.minEmitPower = 0.5; ps.maxEmitPower = 1.1; ps.gravity = new B.Vector3(0, -6, 0.6);
     ps.minLifeTime = 0.25; ps.maxLifeTime = 0.55; ps.minSize = 0.05; ps.maxSize = 0.11;
     ps.color1 = new B.Color4(1, 1, 1, 0.95); ps.color2 = new B.Color4(0.85, 0.95, 1, 0.8); ps.colorDead = new B.Color4(0.85, 0.95, 1, 0);
-    ps.emitRate = stones.length * 9; ps.blendMode = B.ParticleSystem.BLENDMODE_STANDARD; ps.updateSpeed = 1 / 60;
+    ps.emitRate = inStream.length * 9; ps.blendMode = B.ParticleSystem.BLENDMODE_STANDARD; ps.updateSpeed = 1 / 60;
     ps.start(); this.splash = ps;
-    return stones;
+    // spray at the foot of the waterfall: a soft white cloud of droplets thrown up and downstream
+    const sp = ps.clone('fallSpray'), fz = F.FALL_Z + 0.85;
+    sp.startPositionFunction = (wm, pos) => pos.set(F.streamX(fz) + (Math.random() - 0.5) * 1.8, F.STREAM_Y + 0.05, fz + (Math.random() - 0.3) * 0.5);
+    sp.direction1 = new B.Vector3(-0.6, 1.2, -0.3); sp.direction2 = new B.Vector3(0.6, 2.2, 1.2);
+    sp.minSize = 0.08; sp.maxSize = 0.2; sp.minLifeTime = 0.4; sp.maxLifeTime = 0.8; sp.gravity = new B.Vector3(0, -4, 0.8);
+    sp.color1 = new B.Color4(1, 1, 1, 0.75); sp.color2 = new B.Color4(0.9, 0.97, 1, 0.55); sp.emitRate = 110; sp.start(); this.spray = sp;
+    return inStream;
   }
   // the forest bank outside the grid: rows of round trees, denser and taller farther out
   buildForest() {
