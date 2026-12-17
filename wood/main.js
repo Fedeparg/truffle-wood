@@ -61,6 +61,7 @@ const toScreen = (x, y, z) => {
 function hover(mx, my) {
   let best = null, bd = 34;
   const test = (sx, sy, what, r = 34) => { const d = Math.hypot(sx - mx, sy - my); if (d < Math.min(bd, r)) { bd = d; best = what; } };
+  if (game.golden) { const q = toScreen(game.golden.x, F.heightAt(game.golden.x, game.golden.z) + 0.35, game.golden.z); test(q.x, q.y, { type: 'golden' }, 60); if (best) return best; }
   for (const t of game.trees) if (S.mature(t)) t.spots.forEach((s, i) => {
     if (!S.ripe(s)) return; const w = S.spotWorld(t, i), p = toScreen(w.x, F.heightAt(w.x, w.z) + 0.1, w.z); test(p.x, p.y, { type: 'spot', tree: t.id, i, w });
   });
@@ -75,7 +76,8 @@ function hover(mx, my) {
 function click(h) {
   startAudio();
   if (!h) return;
-  if (h.type === 'spot') { if (!S.tapSpot(game, h.tree, h.i)) sfx.nope(); }
+  if (h.type === 'golden') S.catchGolden(game);
+  else if (h.type === 'spot') { if (!S.tapSpot(game, h.tree, h.i)) sfx.nope(); }
   else if (h.type === 'pig') S.pet(game, h.id);
   else if (h.type === 'cart') { if (!S.sell(game)) sfx.nope(); }
   else if (h.type === 'land') { if (!S.buyLand(game, h.key)) { sfx.nope(); ui.toast(`This plot costs <b>${fmt(E.landCost(game))}</b> 🪙`); } }
@@ -117,6 +119,14 @@ function onEvent(ev) {
         ui.toast(`New land: <b>${F.BIOMES[b].name}</b>! You can plant ${Object.values(E.TREES).find(t => t.biome === b).name.toLowerCase()}s here`);
       break; }
     case 'upgrade': sfx.buy(); break;
+    case 'golden': sfx.special(); ui.toast('✨ A <b>golden truffle</b> popped up! Catch it before it sinks'); break;
+    case 'caught': { const y = F.heightAt(ev.x, ev.z); fx.burst(fx.gold, ev.x, y + 0.4, ev.z, 50); sfx.chime();
+      const q = toScreen(ev.x, y + 0.8, ev.z);
+      if (ev.prize === 'coins') { ui.float(q.x, q.y, `+${fmt(ev.coins)} 🪙`, 'coins'); ui.toast(`✨ Lucky find: <b>+${fmt(ev.coins)}</b> 🪙`); }
+      if (ev.prize === 'rush') ui.toast(`✨ <b>Truffle rush!</b> Every truffle is ripe, and they ripen 4× faster for ${S.GOLDEN.rush} s`);
+      if (ev.prize === 'party') { ui.toast('✨ <b>Pig party!</b> Every pig is happy for 30 s: faster, and no nibbling'); for (const p of game.pigs) { ents.mood(p.id, 'happy', 1.2); fx.burst(fx.hearts, p.x, F.heightAt(p.x, p.z) + 0.7, p.z, 3); } }
+      break; }
+    case 'goldenGone': break;
   }
 }
 
@@ -139,7 +149,8 @@ engine.runRenderLoop(() => {
   hovered = mouse.x >= 0 ? hover(mouse.x, mouse.y) : null;
   canvas.style.cursor = hovered ? 'pointer' : 'default';
   ui.update(dt);
-  ui.landTags(world.signs.map(sg => toScreen(sg.x, sg.y + 2.0, sg.z)), E.landCost(game), game.coins >= E.landCost(game));
+  { const can = game.coins >= E.landCost(game); ui.landTags(can ? world.signs.map(sg => toScreen(sg.x, sg.y + 2.0, sg.z)) : [], E.landCost(game), can); }
+  if (game.golden && Math.random() < 0.3) fx.burst(fx.gold, game.golden.x, F.heightAt(game.golden.x, game.golden.z) + 0.35, game.golden.z, 1);
   scene.render();
 });
 addEventListener('resize', () => engine.resize());
@@ -161,6 +172,7 @@ window.game = {
     let clickT = 0, sellT = 0;
     autoplay = !on ? null : (dt) => {
       if ((clickT -= dt) <= 0 && game.pigs.length < 6) { const s = this.spotsOnScreen().find(o => !o.claim); if (s) { click(hover(s.x, s.y)); clickT = 0.3; } }
+      if (game.golden && game.golden.ttl < 8) S.catchGolden(game);
       if ((sellT -= dt) <= 0 && !E.level(game, 'seller')) { S.sell(game); sellT = 8; }
       const opts = [];
       if (game.pigs.length < E.PIG.max) opts.push([E.pigCost(game) * 0.9, () => S.buyPig(game)]);

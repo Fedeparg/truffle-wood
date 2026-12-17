@@ -15,7 +15,7 @@ const ICON = { coin: '🪙', pig: '🐷', oak: '🌳', poplar: '🌲', hazel: '�
 
 export class UI {
   constructor(game, actions) {
-    this.game = game; this.actions = actions; this.rows = new Map(); this.earn = [];
+    this.game = game; this.actions = actions; this.rows = new Map(); this.earn = []; this.since = game.time;
     const root = this.root = el('div', 'ui'); document.body.append(root);
     this.top = el('div', 'top');
     this.top.innerHTML = `<div class="chip coins"><span class="ic">${ICON.coin}</span><b id="coins">0</b><small id="rate"></small></div>
@@ -63,7 +63,7 @@ export class UI {
     const g = this.game, $ = id => this.root.querySelector('#' + id);
     $('coins').textContent = fmt(g.coins);
     const now = g.time; this.earn = this.earn.filter(e => now - e.t < 60);
-    const perMin = this.earn.reduce((s, e) => s + e.v, 0) * (60 / Math.max(10, Math.min(60, now - (this.earn[0]?.t ?? now))));
+    const perMin = now < 30 ? 0 : this.earn.reduce((s, e) => s + e.v, 0) * (60 / Math.min(60, Math.max(30, now - this.since)));
     $('rate').textContent = perMin > 0 ? `${fmt(perMin)}/min` : '';
     const n = S.stockCount(g), v = S.stockValue(g);
     $('stock').textContent = fmt(n); $('stockv').textContent = n ? `worth ${fmt(v)}` : '';
@@ -87,6 +87,9 @@ export class UI {
         sub: max ? U.show(U.value(l)) : `${U.show(U.value(l))} → ${U.show(U.value(l + 1))}`, cost: c, can: g.coins >= c, done: max });
     }
     this.updateHint();
+    const rush = g.rushT > 0, party = g.pigs.length && g.pigs.every(p => p.happy > 0);
+    this.buff ||= Object.assign(el('div', 'buff'), {}); if (!this.buff.parentNode) this.top.append(this.buff);
+    this.buff.innerHTML = rush ? `🍄 Truffle rush ${Math.ceil(g.rushT)}s` : party ? `💗 Pig party` : ''; this.buff.style.display = rush || party ? '' : 'none';
   }
   updateHint() {
     const g = this.game, s = g.stats;

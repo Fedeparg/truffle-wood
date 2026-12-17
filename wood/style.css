@@ -57,3 +57,5 @@ b, h3, .chip, .row .name, .float, .toast, .hint, .sell { font-family: 'Fredoka',
 .tag { position: absolute; transform: translate(-50%, -100%); font-family: 'Fredoka', sans-serif; font-weight: 600; font-size: 14px;
   background: #fff6e6e6; border: 2px solid #6e4528; border-radius: 10px; padding: 1px 8px; color: #9b8574; white-space: nowrap; }
 .tag.can { color: #3b2a22; border-color: #f2b84b; background: #fff; animation: bob 1.2s ease-in-out infinite; }
+.buff { font-family: 'Fredoka', sans-serif; font-weight: 600; background: #f2b84b; border: 3px solid #6e4528; border-radius: 14px; padding: 6px 12px;
+  box-shadow: 0 4px 0 #6e4528; animation: bob 1s ease-in-out infinite; }

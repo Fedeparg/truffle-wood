@@ -15,8 +15,8 @@ export function createGame(seed = 1) {
     coins: 0, stock: { black: 0, white: 0, burgundy: 0 },
     levels: Object.fromEntries(Object.keys(E.UPGRADES).map(k => [k, 0])),
     plots: { [F.key(0, 0)]: true },
-    trees: [], pigs: [], nextId: 1, sellerT: 0, time: 0,
-    stats: { dug: 0, byHand: 0, eaten: 0, sold: 0, earned: 0, petted: 0 },
+    trees: [], pigs: [], nextId: 1, sellerT: 0, time: 0, golden: null, goldenT: 75, rushT: 0,
+    stats: { dug: 0, byHand: 0, eaten: 0, sold: 0, earned: 0, petted: 0, golden: 0 },
   };
   const t = addTree(g, 'oak', F.key(0, 0), 0); t.age = E.TREES.oak.grow; // the first oak is already grown
   t.spots.forEach((s, i) => (s.g = 0.55 + i * 0.2));                   // and two spots are nearly ripe
@@ -103,6 +103,30 @@ export function pet(g, pigId) {
   p.happy = E.stat(g, 'pet'); g.stats.petted++; emit(g, 'petted', { pig: p.id }); return true;
 }
 
+// ---------- golden truffles: a shiny one pops up now and then somewhere on your land; catch it before it sinks ----------
+export const GOLDEN = { every: [70, 130], life: 13, rush: 20 };
+export const GOLDEN_PRIZES = ['rush', 'coins', 'party'];
+function stepGolden(g, dt) {
+  g.rushT = Math.max(0, g.rushT - dt);
+  if (g.golden) { g.golden.ttl -= dt; if (g.golden.ttl <= 0) { g.golden = null; emit(g, 'goldenGone', {}); } return; }
+  if ((g.goldenT -= dt) > 0 || g.time < 40) return;
+  const w = wanderPoint(g); g.golden = { x: w.x, z: w.z, ttl: GOLDEN.life };
+  g.goldenT = GOLDEN.every[0] + rand(g) * (GOLDEN.every[1] - GOLDEN.every[0]);
+  emit(g, 'golden', { x: w.x, z: w.z });
+}
+// what the last minute or so of farming is worth: used to size the coin prize so it stays meaningful all game
+export const incomeEstimate = g => Math.max(30, g.stats.earned / Math.max(60, g.time) * 90);
+export function catchGolden(g) {
+  if (!g.golden) return null;
+  const { x, z } = g.golden; g.golden = null; g.stats.golden++;
+  const prize = g.pigs.length ? GOLDEN_PRIZES[Math.floor(rand(g) * GOLDEN_PRIZES.length)] : 'coins';
+  let coins = 0;
+  if (prize === 'rush') { g.rushT = GOLDEN.rush; for (const t of g.trees) if (mature(t)) for (const s of t.spots) s.g = 1; }
+  if (prize === 'coins') { coins = Math.round(incomeEstimate(g)); g.coins += coins; g.stats.earned += coins; }
+  if (prize === 'party') for (const p of g.pigs) p.happy = Math.max(p.happy, 30);
+  emit(g, 'caught', { prize, coins, x, z }); return prize;
+}
+
 // ---------- simulation ----------
 const PIG_REACH = 0.55, CART_REACH = 1.3, SNIFF_EVERY = 0.4;
 function moveTo(p, x, z, speed, dt, reach) {
@@ -173,7 +197,7 @@ function stepPig(g, p, dt) {
 
 export function step(g, dt) {
   g.time += dt;
-  const ripen = E.stat(g, 'spores'), grow = E.stat(g, 'compost');
+  const ripen = E.stat(g, 'spores') * (g.rushT > 0 ? 4 : 1), grow = E.stat(g, 'compost');
   for (const t of g.trees) {
     const T = E.TREES[t.kind], was = mature(t);
     t.age = Math.min(T.grow, t.age + dt * grow);
@@ -186,6 +210,7 @@ export function step(g, dt) {
     });
   }
   for (const p of g.pigs) stepPig(g, p, dt);
+  stepGolden(g, dt);
   const every = E.stat(g, 'seller');
   if (every && (g.sellerT += dt) >= every) { g.sellerT = 0; sell(g); }
 }

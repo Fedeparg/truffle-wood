@@ -26,6 +26,7 @@ export class Entities {
     for (const m of Object.values(this.spotMesh)) { m.receiveShadows = true; shadows.addShadowCaster(m); m.alwaysSelectAsActiveMesh = true; if (m.metadata?.hull) m.metadata.hull.alwaysSelectAsActiveMesh = true; }
     this.mat = new B.Matrix(); this.q = new B.Quaternion(); this.v3 = new B.Vector3(); this.s3 = new B.Vector3();
     this.wob = new Map(); // "tree:spot" -> wobble amount (hand taps)
+    this.golden = Mo.truffle('gold').build(scene, 'golden'); this.golden.setEnabled(false); shadows.addShadowCaster(this.golden);
     this.bubbles = new B.SpriteManager('ripe', bubbleTexture(), 500, 128, scene);
     this.bubbles.fogEnabled = false; this.bubbles.isPickable = false; this.bubblePool = [];
   }
@@ -110,7 +111,16 @@ export class Entities {
     }
   }
   mood(pigId, state, secs) { const e = this.pigs.get(pigId); if (e) { e.mood = state; e.moodT = secs; } }
-  update(t, dt) { this.syncTrees(t); this.syncSpots(t); this.syncPigs(t, dt); }
+  syncGolden(t) {
+    const gd = this.game.golden; this.golden.setEnabled(!!gd);
+    this.goldBubble ||= Object.assign(new B.Sprite('gold', this.bubbles), { color: new B.Color4(1, 0.82, 0.35, 1), size: 1.25 });
+    this.goldBubble.isVisible = !!gd; if (!gd) return;
+    const fade = Math.min(1, gd.ttl / 1.5), rise = Math.min(1, (13 - gd.ttl) * 3), s = 0.5 * Math.min(fade, rise) * (1 + Math.sin(t * 6) * 0.06);
+    this.golden.position.set(gd.x, F.heightAt(gd.x, gd.z) + 0.3 + Math.sin(t * 2.5) * 0.08, gd.z);
+    this.golden.rotation.y = t * 1.6; this.golden.scaling.setAll(Math.max(0.001, s));
+    this.goldBubble.position.set(gd.x, this.golden.position.y + 1.25 + Math.sin(t * 4) * 0.1, gd.z);
+  }
+  update(t, dt) { this.syncTrees(t); this.syncSpots(t); this.syncPigs(t, dt); this.syncGolden(t); }
 }
 
 // the "ripe truffle" bubble: a cream speech bubble with a little truffle and a sparkle

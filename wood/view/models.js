@@ -15,7 +15,7 @@ export const PAL = {
   wood: lin(0x9a6a40), woodDark: lin(0x6e4a2c), cloth: lin(0xd8573f), cloth2: lin(0xf3e4c6), rope: lin(0xcdb58a),
   grass: lin(0x7f9a3e), grassTip: lin(0xb8b04e),
   truffle: lin(0x2e221d), wart: lin(0x4a372c), white: lin(0xe6d3a8), whiteDark: lin(0xc9b182), burgundy: lin(0x5a2f2a), burgundyDark: lin(0x7a4536),
-  dirt: lin(0x6e4e34), dirtDark: lin(0x4a3424), gold: lin(0xf6d36b),
+  dirt: lin(0x6e4e34), dirtDark: lin(0x4a3424), gold: lin(0xf6d36b), goldDark: lin(0xd99a2b), goldGlow: [2.4, 1.7, 0.45], goldGlowDark: [1.6, 0.95, 0.2],
 };
 
 export function oak(seed) {
@@ -132,7 +132,7 @@ export function sign() { // a "for sale" plot sign
   return b;
 }
 export function truffle(kind) {
-  const b = new Builder(), base = PAL[kind === 'black' ? 'truffle' : kind], wart = PAL[kind === 'black' ? 'wart' : kind + 'Dark'];
+  const b = new Builder(), k2 = kind === 'gold' ? 'goldGlow' : kind, base = PAL[kind === 'black' ? 'truffle' : k2], wart = PAL[kind === 'black' ? 'wart' : k2 + 'Dark'];
   b.add('sphere', { at: [0, 0, 0], size: [1, 0.86, 1], ink: 0.08, lumpy: 0.2, seed: kind.length,
     tint: (x, y, z) => mixc(base, wart, (Math.sin(x * 40) * Math.sin(y * 37) * Math.sin(z * 43) > 0.2) ? 0.8 : 0) });
   return b;

@@ -55,3 +55,12 @@ test('bot pacing: first pig < 2 min, 5 pigs < 8 min, stream < 15 min, hills < 45
   assert.ok(m.stream < 900, `stream ${fmt(m.stream ?? 1e9)}`);
   assert.ok(m.hills < 2700, `hills ${fmt(m.hills ?? 1e9)}`);
 });
+
+test('golden truffles appear, expire, and pay out when caught', () => {
+  const g = S.createGame(); S.advance(g, 200);
+  assert.ok(g.golden || g.goldenT < 130, 'a golden truffle has been scheduled');
+  const g2 = S.createGame(); g2.time = 100; g2.golden = { x: 0, z: 0, ttl: 5 };
+  const c0 = g2.coins; assert.equal(S.catchGolden(g2), 'coins', 'with no pigs the prize is coins');
+  assert.ok(g2.coins - c0 >= 30); assert.equal(g2.golden, null); assert.equal(S.catchGolden(g2), null);
+  g2.golden = { x: 0, z: 0, ttl: 0.5 }; S.advance(g2, 1); assert.equal(g2.golden, null, 'it sinks back');
+});
