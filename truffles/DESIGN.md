@@ -408,3 +408,22 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
   - Assumptions: ears copy the code pig's rest rotation as quaternions; ink hull from averaged normals; the showcase has a test hook `__show.hold('<pose>')`. References in `research/pig-face.md`; comparison shots in `research/shots/pig-glb/`.
   - Open (owner taste): eye whites + facets vs the smoother code pig; approve before it becomes the default.
 - (owner, Dec 16) **The round code pig stays.** The faceted low-poly GLB pig doesn't work for the pig ("the round one is cuter"). `?pigmodel=glb` remains only as an experiment. Low-poly is fine for the props, not for the pig.
+
+## 32. Rewrite v2 (owner, Dec 17): start from scratch, my call on tools
+- (owner) Start the game again from scratch, on branch `rewrite-v2`. I choose the tools, play it myself and decide what to build next.
+- **"From scratch" means the code, not the design.** Every ✅ (owner) decision above still holds: taps to dig, loose pickup by click, wells as sell points, the round code pig, pigs hired with coins in zone 2, no invisible walls, many small upgrades, cute round low-poly.
+- **Stack (mine):** Babylon.js + Vite, plain ES modules. Kept because the owner picked Babylon over Three after a side-by-side and the round pig is Babylon code. No physics engine (a tiny in-house one is enough).
+- **New folder `wood/`** (`/wood/` on the dev server). `truffles/` stays untouched as reference until v2 overtakes it.
+- **Shape of the code:**
+  - `wood/core/`: pure logic (economy, map data, truffle field, save), tested with `node --test`, plus a scripted bot that plays the sim for balance.
+  - `wood/view/`: Babylon rendering and input, one small module per thing.
+  - `window.game`: debug API so a bot (and I) can play it in the Browser pane; `?play` skips the menu, `?reset` wipes the save.
+  - A debug panel (backtick key) for tuning constants live.
+- **Smaller, hand-composed map** (my default): ~220 m across instead of 500 m. The 500 m valley cost most of the old effort (streaming, LODs, pop-in) for empty space. Three zones to start, following `research/level-design.md`:
+  1. **Grove** (start): oaks, the first well, everything by hand.
+  2. **Riverside**: across a river; the bridge is broken and repaired with coins. First pigs.
+  3. **Pine Shelf**: a plateau behind a cliff, reached with jump upgrades.
+  - The edges are steep slopes you can't walk up (slope test), never invisible walls.
+- **Art (from `research/art-direction.md`):** our own round trees built from blobs (procedural, instanced), one toon ramp, ink outlines, warm autumn palette, interactables lighter/cooler than the world.
+- **Slice order:** (1) walk + tap-dig + loose pickup + basket + well + shop + save; (2) zones, bridge, jump; (3) pigs (diggers, haulers, crates); (4) sniff, white truffles, chests; (5) menu, settings, music.
+- Saves use a new key prefix `truffle-v2`.
