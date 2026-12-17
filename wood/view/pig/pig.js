@@ -165,10 +165,11 @@ class ToonPlugin extends B.MaterialPluginBase {
     // toon lighting from the scene's sun + hemisphere light, same maths as three's MeshToonMaterial with the 8-texel gradient ramp
     // (the ramp is sampled with N.L * 0.5 + 0.5, so the unlit side still gets ~30% sun: warm shadows). No // comments in here: Babylon joins lines.
     return { CUSTOM_FRAGMENT_BEFORE_FOG: `
-      float pgX = clamp(dot(normalize(normalW), normalize(pigSunDir)) * 0.5 + 0.5, 0., 1.) * 8. - 0.5;
+      float pgX = clamp(dot(normalize(normalW + vec3(0., 1e-4, 0.)), normalize(pigSunDir)) * 0.5 + 0.5, 0., 1.) * 8. - 0.5;
       float pgRamp = 0.314 + 0.078 * clamp(pgX - 1., 0., 1.) + 0.275 * clamp(pgX - 2., 0., 1.) + 0.235 * clamp(pgX - 3., 0., 1.) + 0.078 * clamp(pgX - 4., 0., 1.) + 0.020 * clamp(pgX - 5., 0., 1.);
-      vec3 pgAmb = mix(pigGround, pigSky, dot(normalize(normalW), vec3(0., 1., 0.)) * 0.5 + 0.5);
+      vec3 pgAmb = mix(pigGround, pigSky, dot(normalize(normalW + vec3(0., 1e-4, 0.)), vec3(0., 1., 0.)) * 0.5 + 0.5);
       color.rgb = baseColor.rgb * vDiffuseColor.rgb * (pgAmb + pigSunCol * pgRamp);
+      color.rgb = (color.r >= 0. && color.r < 16. && color.g >= 0. && color.g < 16. && color.b >= 0. && color.b < 16.) ? color.rgb : vec3(0.2, 0.17, 0.12);
       #ifdef IMAGEPROCESSINGPOSTPROCESS
       color.rgb = toGammaSpace(color.rgb);
       #endif

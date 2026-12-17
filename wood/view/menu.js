@@ -13,6 +13,7 @@ export function loadSettings() {
   if (s.master == null) s.master = 1;
   if (s.mute == null) s.mute = false;
   if (s.life == null) s.life = true;
+  if (!['auto', 'high', 'low'].includes(s.gfx)) s.gfx = 'auto';
   return s;
 }
 export const saveSettings = s => localStorage.setItem(SETTINGS_KEY, JSON.stringify(s));
@@ -55,6 +56,7 @@ export class Menu {
         <p class="foot">${started ? t('Your farm saves itself in this browser ({ago}).', { ago: o.savedAgo() }) : t('Your farm saves itself in this browser.')}</p>`,
       settings: `<h2>${t('Settings')}</h2>
         <label>🌐 ${t('Language')} <select data-lang>${langs}</select></label>
+        <label>🖥️ ${t('Graphics')} <select data-gfx>${[['auto', 'Auto'], ['high', 'High'], ['low', 'Low (faster)']].map(([k, n]) => `<option value="${k}" ${k === s.gfx ? 'selected' : ''}>${t(n)}</option>`).join('')}</select></label>
         <label class="check"><input type="checkbox" data-s="mute" ${s.mute ? 'checked' : ''}> 🔇 ${t('Mute everything')}</label>
         <label>🔊 ${t('Volume')} <input type="range" min="0" max="1" step="0.05" data-s="master" value="${s.master}"></label>
         <label>🎵 ${t('Music')} <input type="range" min="0" max="1" step="0.05" data-s="music" value="${s.music}"></label>
@@ -88,6 +90,7 @@ export class Menu {
       else this.show(a);
     });
     const sel = this.el.querySelector('[data-lang]'); if (sel) sel.onchange = () => { setLang(sel.value); o.onLang(); };
+    const gfx = this.el.querySelector('[data-gfx]'); if (gfx) gfx.onchange = () => { s.gfx = gfx.value; saveSettings(s); o.onSettings(s); };
     this.el.querySelectorAll('[data-s]').forEach(i => i.oninput = () => { s[i.dataset.s] = i.type === 'checkbox' ? i.checked : +i.value; saveSettings(s); o.onSettings(s); });
   }
   hide() { this.paintMute(); this.open = false; this.el.classList.remove('on'); this.el.parentNode.classList.remove('menuopen'); this.btn.style.display = ''; }

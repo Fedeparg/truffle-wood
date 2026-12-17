@@ -105,7 +105,7 @@ export class World {
         for (int i = 0; i < 16; i++) {
           vec4 st = stones[i]; if (st.w <= 0.0) continue;
           vec2 dd = vW.xz - st.xz; dd.y = dd.y > 0.0 ? dd.y * 0.45 : dd.y;
-          float dn = length(dd) - st.w * 0.9 + (n2(vec2(atan(dd.y, dd.x) * 3.0, time * 3.0)) - 0.5) * 0.12;
+          float dn = length(dd) - st.w * 0.9 + (n2(vec2(atan(dd.y, dd.x + 1e-4) * 3.0, time * 3.0)) - 0.5) * 0.12;
           c = mix(c, foam, step(dn, 0.06) * 0.9 + step(dn, 0.16) * step(0.55, n2(vec2(vW.x * 6.0, vW.z * 6.0 - time * 4.0))) * 0.5);
         }
         // the waterfall sheet: fast white ribbons pouring down, and churning foam where it lands
@@ -117,7 +117,7 @@ export class World {
         float g = n2(vec2(u * 26.0, (v - time * 1.4) * 5.0)) * n2(vec2(u * 17.0 + time * 0.3, v * 3.0 - time * 0.9));
         c += vec3(1.0, 0.95, 0.8) * step(0.6, g) * 0.6;
         float d = length(eye - vW), fog = 1.0 - exp(-pow(fogDensity * d, 2.0));
-        gl_FragColor = vec4(pow(max(mix(c, fogColor, fog), 0.0), vec3(2.2)), 0.92); // linear, like the toon materials (post-process does the rest)
+        gl_FragColor = vec4(clamp(pow(max(mix(c, fogColor, fog), 0.0), vec3(2.2)), 0.0, 4.0), 0.92); // linear, like the toon materials (post-process does the rest)
       }`;
     const m = new B.ShaderMaterial('water', this.scene, { vertex: 'woodWater', fragment: 'woodWater' },
       { attributes: ['position', 'uv'], uniforms: ['worldViewProjection', 'world', 'time', 'deep', 'shallow', 'foam', 'fogColor', 'fogDensity', 'eye', 'stones', 'fall'], needAlphaBlending: true });

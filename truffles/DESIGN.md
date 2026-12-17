@@ -472,3 +472,7 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
 - (owner) Stream was buried under the hills and cut off by the ground lower down → the water now has a height profile
   (`F.waterY`: an upper pool in the hills, a waterfall at `FALL_Z`, the meadow channel) and the terrain carves its channel from
   the water level, so ground can never cover it. Waterfall: parabolic sheet with fast white ribbons, foam pool and spray at the foot.
+
+### Graphics on Windows / Android (Dec 17)
+- Players' screenshot showed hard-edged black (and one green) squares: a NaN/Inf pixel smeared by the bloom blur (D3D/ANGLE and some Android GPUs). Fix: the toon and pig shaders replace any non-finite or out-of-range colour with a flat earth tone, normals are nudged before normalize, the water's atan(0,0) is guarded. Camera near plane 0.3 → 1 (less z-fighting of the ink hull on 16-bit depth).
+- Performance: Settings → Graphics (Auto / High / Low). Low = resolution 1×, no MSAA (FXAA only), no bloom, 1024 shadow map. Auto starts Low on phones and drops to Low if a device can't hold 40 fps over ~5 s. preserveDrawingBuffer removed (a per-frame copy on mobile).

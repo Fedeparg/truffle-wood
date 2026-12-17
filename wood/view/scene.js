@@ -9,9 +9,22 @@ export const LOOK = {
   skyTop: new B.Color3(0.36, 0.55, 0.82), skyHorizon: new B.Color3(0.99, 0.84, 0.66),
 };
 
-export function createScene(canvas) {
-  const engine = new B.Engine(canvas, true, { stencil: true, preserveDrawingBuffer: true }, true);
-  engine.setHardwareScalingLevel(1 / Math.min(window.devicePixelRatio || 1, 1.5));
+// graphics quality (Settings → Graphics): 'high' = sharp, MSAA, bloom, big soft shadow map; 'low' = for phones, old PCs and
+// integrated GPUs: native-ish resolution, FXAA only, no bloom, a smaller shadow map. 'auto' starts low on phones and drops
+// to low on any device that can't hold ~40 fps (main.js).
+export const isPhone = () => /Android|iPhone|iPad|Mobi/i.test(navigator.userAgent) || (matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 820);
+export function applyQuality({ engine, shadows, pipe }, q) {
+  const low = q === 'low';
+  engine.setHardwareScalingLevel(1 / Math.min(window.devicePixelRatio || 1, low ? 1 : 1.5));
+  pipe.samples = low ? 1 : 4; pipe.bloomEnabled = !low;
+  const size = low ? 1024 : 4096;
+  if (shadows.getShadowMap().getSize().width !== size) shadows.getShadowMap().resize(size);
+  shadows.filteringQuality = low ? B.ShadowGenerator.QUALITY_LOW : B.ShadowGenerator.QUALITY_MEDIUM;
+}
+
+export function createScene(canvas, quality = 'high') {
+  // no preserveDrawingBuffer: it costs a full-screen copy every frame on mobile GPUs and nothing reads the canvas back
+  const engine = new B.Engine(canvas, true, { stencil: true, powerPreference: 'high-performance' }, true);
   const scene = new B.Scene(engine);
   scene.useRightHandedSystem = true;
   scene.clearColor = new B.Color4(LOOK.fog.r, LOOK.fog.g, LOOK.fog.b, 1);
@@ -20,7 +33,7 @@ export function createScene(canvas) {
 
   // diorama camera: wheel zooms here; drag to pan, right/modifier-drag to turn, Q/E, WASD (view/controls.js, main.js)
   const cam = new B.ArcRotateCamera('cam', Math.PI / 2 + 0.45, 0.7, 19, new B.Vector3(0, 0, 0), scene);
-  cam.minZ = 0.3; cam.maxZ = 900; cam.fov = 0.72;
+  cam.minZ = 1;  /* not closer: the zoom stops at 9 m, and a far near plane keeps 16-bit depth (some phones) from z-fighting the ink */ cam.maxZ = 900; cam.fov = 0.72;
   cam.lowerBetaLimit = 0.35; cam.upperBetaLimit = 1.15; cam.lowerRadiusLimit = 9; cam.upperRadiusLimit = 70;
   cam.wheelDeltaPercentage = 0.01; cam.inertia = 0.82; cam.panningInertia = 0.82;
   cam.attachControl(canvas, true);
@@ -53,7 +66,9 @@ export function createScene(canvas) {
   ip.exposure = 1.25; ip.contrast = 1.08;
   ip.vignetteEnabled = true; ip.vignetteWeight = 1.6; ip.vignetteColor = new B.Color4(0.25, 0.12, 0.05, 0); ip.vignetteCameraFov = 0.6;
 
-  return { engine, scene, cam, sun, hemi, shadows, pipe };
+  const ctx = { engine, scene, cam, sun, hemi, shadows, pipe };
+  applyQuality(ctx, quality);
+  return ctx;
 }
 
 // sky dome: vertical gradient, a warm glow around the sun and the sun disc itself (the owner wants the sun visible, §6)

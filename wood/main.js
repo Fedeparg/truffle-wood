@@ -7,7 +7,7 @@ import * as B from '@babylonjs/core';
 import * as E from './core/economy.js';
 import * as F from './core/farm.js';
 import * as S from './core/sim.js';
-import { createScene } from './view/scene.js';
+import { createScene, applyQuality, isPhone } from './view/scene.js';
 import { World } from './view/world.js';
 import { Entities } from './view/entities.js';
 import { UI, fmt } from './view/ui.js';
@@ -50,7 +50,17 @@ setInterval(autosave, 5000); addEventListener('pagehide', autosave); addEventLis
 
 // ---------- scene ----------
 const canvas = document.getElementById('c');
-const { engine, scene, cam, shadows } = createScene(canvas);
+// graphics quality: the Settings choice, or 'auto': phones start low, and any device that can't hold ~40 fps drops to low
+let autoLow = isPhone();
+const quality = () => (settings.gfx === 'auto' || !settings.gfx ? (autoLow ? 'low' : 'high') : settings.gfx);
+const sceneCtx = createScene(canvas, quality());
+const { engine, scene, cam, shadows } = sceneCtx;
+let fpsT = -3, fpsN = 0; // skip the first seconds (shader compiles), then judge over ~5 s
+const watchFps = dt => {
+  if (autoLow || settings.gfx !== 'auto' || document.hidden) return;
+  fpsT += dt; if (fpsT < 0) return; fpsN++;
+  if (fpsT > 5) { if (fpsN / fpsT < 40) { autoLow = true; applyQuality(sceneCtx, 'low'); console.info('[gfx] auto → low', (fpsN / fpsT).toFixed(0), 'fps'); } fpsT = -1e9; }
+};
 const world = new World(scene, shadows, game);
 if (innerWidth < 760) cam.target.z = 3; // narrow screens: the shop is a bottom sheet, so look a bit further south
 const ents = new Entities(scene, shadows, game);
@@ -67,6 +77,7 @@ const applySettings = () => {
   setVolumes(mixer());
   if (music && music !== 'loading') music.setVolume?.(musicVol()); else if (audioStarted()) startMusic();
   life.enabled = settings.life;
+  applyQuality(sceneCtx, quality());
 };
 // (a sound effect may have opened the audio context before the first click, so check the pig voices on their own)
 const startAudio = () => { if (!pigSnd) pigSnd = createPigSounds(audio(), pigsOut()); startMusic(); };
@@ -210,7 +221,7 @@ let wall = performance.now();
 engine.runRenderLoop(() => {
   const now = performance.now(), gap = (now - wall) / 1000; wall = now;
   if (gap > 1.5 && !paused) { const r = catchUp(gap); if (r.land) world.refresh(); if (r.secs > 20) ui.toast(tr('While you were away your pigs made <b>{c}</b> 🪙', { c: fmt(r.coins) })); }
-  const dt = Math.min(engine.getDeltaTime() / 1000, 0.1); t += dt; scene.metadata.time = t;
+  const dt = Math.min(engine.getDeltaTime() / 1000, 0.1); t += dt; scene.metadata.time = t; watchFps(engine.getDeltaTime() / 1000);
   if (!paused) {
     const n = Math.max(1, Math.round(timeScale));
     for (let k = 0; k < n; k++) S.step(game, dt);
@@ -242,7 +253,7 @@ addEventListener('resize', () => engine.resize());
 
 // ---------- debug API (bots and me) ----------
 window.game = {
-  get g() { return game; }, get pigSnd() { return pigSnd; }, get mixer() { return { bus: busGains(), music: music && music !== 'loading' ? +musicVol().toFixed(2) : music }; }, S, E, F, scene, cam, engine, ui, actions, toScreen, hover, click, save,
+  get g() { return game; }, get quality() { return quality(); }, get pigSnd() { return pigSnd; }, get mixer() { return { bus: busGains(), music: music && music !== 'loading' ? +musicVol().toFixed(2) : music }; }, S, E, F, scene, cam, engine, ui, actions, toScreen, hover, click, save,
   reset() { wipe = true; localStorage.removeItem(S.SAVE_KEY); localStorage.removeItem(S.SAVE_KEY + ':at'); location.reload(); },
   give(c) { game.coins += c; },
   skip(secs) { S.advance(game, secs, 0.1); for (const ev of S.takeEvents(game)) if (ev.type === 'land') world.refresh(); },

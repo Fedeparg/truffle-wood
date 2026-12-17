@@ -61,7 +61,7 @@ class ToonPlugin extends B.MaterialPluginBase {
       float tnNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
         return mix(mix(tnHash(i), tnHash(i + vec2(1.0, 0.0)), f.x), mix(tnHash(i + vec2(0.0, 1.0)), tnHash(i + vec2(1.0, 1.0)), f.x), f.y); }
     `, CUSTOM_FRAGMENT_BEFORE_FOG: `
-      vec3 tnN = normalize(normalW);
+      vec3 tnN = normalize(normalW + vec3(0., 1e-4, 0.));
       float tnX = clamp(dot(tnN, normalize(tnSunDir)) * 0.5 + 0.5, 0., 1.) * 8. - 0.5;
       float tnRamp = 0.314 + 0.078 * clamp(tnX - 1., 0., 1.) + 0.275 * clamp(tnX - 2., 0., 1.) + 0.235 * clamp(tnX - 3., 0., 1.) + 0.078 * clamp(tnX - 4., 0., 1.) + 0.020 * clamp(tnX - 5., 0., 1.);
       vec3 tnAmb = mix(tnGround, tnSky, tnN.y * 0.5 + 0.5);
@@ -70,6 +70,7 @@ class ToonPlugin extends B.MaterialPluginBase {
       float tnCl = smoothstep(0.52, 0.78, tnNoise(tnC) * 0.65 + tnNoise(tnC * 2.3 + 7.0) * 0.35);
       tnSh *= 1.0 - tnCloud * tnCl * 0.5;
       color.rgb = baseColor.rgb * vDiffuseColor.rgb * (tnAmb + tnSunCol * tnRamp * tnSh);
+      color.rgb = (color.r >= 0. && color.r < 16. && color.g >= 0. && color.g < 16. && color.b >= 0. && color.b < 16.) ? color.rgb : vec3(0.2, 0.17, 0.12);
       #ifdef IMAGEPROCESSINGPOSTPROCESS
       color.rgb = toGammaSpace(color.rgb);
       #endif
