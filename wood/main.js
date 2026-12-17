@@ -15,6 +15,7 @@ import { FX } from './view/fx.js';
 import { audio, sfx, pigsOut, audioStarted, setVolumes, busGains } from './view/sound.js';
 import { Menu, loadSettings, saveSettings, encodeSave, decodeSave } from './view/menu.js';
 import { setupControls } from './view/controls.js';
+import { t as tr, nameOf } from './view/i18n.js'; // (t is the loop's clock here)
 import { Life } from './view/life.js';
 import { createPigSounds } from './view/pig/sound.js';
 
@@ -83,13 +84,13 @@ const actions = {
   fair: () => { startAudio(); if (S.goToFair(game)) { sfx.chime(); save(); localStorage.setItem('truffle-v2:fairToast', '1'); sessionStorage.setItem('truffle-v2:skipMenu', '1'); setTimeout(() => location.reload(), 400); } },
 };
 const ui = new UI(game, actions);
-if (localStorage.getItem('truffle-v2:fairToast')) { localStorage.removeItem('truffle-v2:fairToast'); ui.toast(`🎀 The judges loved your truffles! You have <b>${game.ribbons}</b> ribbons: every truffle sells for <b>+${Math.round(game.ribbons * E.FAIR.perRibbon * 100)}%</b>`); }
-if (offline) ui.toast(`While you were away (${Math.round(offline.secs / 60)} min) your pigs made <b>${fmt(offline.coins)}</b> 🪙`);
+if (localStorage.getItem('truffle-v2:fairToast')) { localStorage.removeItem('truffle-v2:fairToast'); ui.toast('🎀 ' + tr('The judges loved your truffles! You have <b>{n}</b> ribbons: every truffle sells for <b>+{p}%</b>', { n: game.ribbons, p: Math.round(game.ribbons * E.FAIR.perRibbon * 100) })); }
+if (offline) ui.toast(tr('While you were away ({m} min) your pigs made <b>{c}</b> 🪙', { m: Math.round(offline.secs / 60), c: fmt(offline.coins) }));
 let landPulse = 0;
 
 // ---------- main menu ----------
 const started = () => game.stats.byHand > 0 || game.pigs.length > 0 || game.time > 120;
-const ago = () => { const s = Math.round((Date.now() - lastSave) / 1000); return s < 5 ? 'saved just now' : s < 90 ? `saved ${s} s ago` : `saved ${Math.round(s / 60)} min ago`; };
+const ago = () => { const s = Math.round((Date.now() - lastSave) / 1000); return s < 5 ? tr('saved just now') : s < 90 ? tr('saved {n} s ago', { n: s }) : tr('saved {n} min ago', { n: Math.round(s / 60) }); };
 const restart = () => { sessionStorage.setItem('truffle-v2:skipMenu', '1'); location.reload(); };
 let menuIdle = true, turnTo = null; // turnTo: an alpha the camera eases to (after the title screen, or a 45° turn)
 const HOME_ALPHA = cam.alpha;
@@ -97,7 +98,7 @@ const turn = dir => { turnTo = (turnTo ?? cam.alpha) + dir * Math.PI / 4; };
 addEventListener('keydown', e => { if (e.repeat) return; if (e.code === 'KeyQ') turn(-1); if (e.code === 'KeyE') turn(1); });
 { // on-screen turn buttons (for trackpads and phones)
   const bar = document.createElement('div'); bar.className = 'turnbar';
-  bar.innerHTML = '<button title="Turn left (Q)">⟲</button><button title="Turn right (E)">⟳</button>';
+  bar.innerHTML = `<button title="${tr('Turn left (Q)')}">⟲</button><button title="${tr('Turn right (E)')}">⟳</button>`;
   const [l, r] = bar.querySelectorAll('button'); l.onclick = () => turn(-1); r.onclick = () => turn(1);
   ui.root.append(bar);
 }
@@ -105,6 +106,7 @@ const menu = new Menu(ui.root, {
   settings, hasFarm: started, savedAgo: ago,
   onPlay: () => { if (menuIdle) turnTo = HOME_ALPHA + 2 * Math.PI * Math.round((cam.alpha - HOME_ALPHA) / (2 * Math.PI)); menuIdle = false; startAudio(); },
   onSettings: applySettings,
+  onLang: () => { save(); sessionStorage.setItem('truffle-v2:menuPage', 'settings'); location.reload(); },
   onNew: () => { wipe = true; localStorage.removeItem(S.SAVE_KEY); localStorage.removeItem(S.SAVE_KEY + ':at'); restart(); },
   exportCode: () => { save(); return encodeSave(S.serialize(game)); },
   importCode: code => {
@@ -114,13 +116,14 @@ const menu = new Menu(ui.root, {
     setTimeout(restart, 700); return true;
   },
 });
-if (params.has('play') || sessionStorage.getItem('truffle-v2:skipMenu')) { sessionStorage.removeItem('truffle-v2:skipMenu'); menuIdle = false; } else menu.show();
+if (params.has('play') || sessionStorage.getItem('truffle-v2:skipMenu')) { sessionStorage.removeItem('truffle-v2:skipMenu'); menuIdle = false; }
+else { menu.show(sessionStorage.getItem('truffle-v2:menuPage') || 'main'); sessionStorage.removeItem('truffle-v2:menuPage'); }
 // teach the camera once (the owner didn't know how to turn it)
 if (!localStorage.getItem('truffle-v2:camTip')) {
   localStorage.setItem('truffle-v2:camTip', '1');
   const touch = matchMedia('(pointer: coarse)').matches;
-  setTimeout(() => ui.toast(touch ? '📷 <b>Drag</b> to move · <b>pinch</b> to zoom · <b>twist two fingers</b> or ⟲ ⟳ to turn'
-    : '📷 <b>Drag</b> to move · <b>wheel</b> to zoom · <b>right-drag</b>, <b>Q/E</b> or ⟲ ⟳ to turn'), 1500);
+  setTimeout(() => ui.toast('📷 ' + (touch ? tr('<b>Drag</b> to move · <b>pinch</b> to zoom · <b>twist two fingers</b> or ⟲ ⟳ to turn')
+    : tr('<b>Drag</b> to move · <b>wheel</b> to zoom · <b>right-drag</b> or <b>Shift+drag</b>, <b>Q/E</b> or ⟲ ⟳ to turn'))), 1500);
 }
 
 // screen position of a world point
@@ -148,7 +151,7 @@ function click(h) {
   else if (h.type === 'spot') { if (!S.tapSpot(game, h.tree, h.i)) sfx.nope(); }
   else if (h.type === 'pig') S.pet(game, h.id);
   else if (h.type === 'cart') { if (!S.sell(game)) sfx.nope(); }
-  else if (h.type === 'land') { if (!S.buyLand(game, h.key)) { sfx.nope(); ui.toast(`This plot costs <b>${fmt(E.landCost(game))}</b> 🪙`); } }
+  else if (h.type === 'land') { if (!S.buyLand(game, h.key)) { sfx.nope(); ui.toast(tr('This plot costs <b>{c}</b> 🪙', { c: fmt(E.landCost(game)) })); } }
 }
 let mouse = { x: -1, y: -1 }, hovered = null, touchCard = 0;
 setupControls(canvas, cam, {
@@ -170,32 +173,32 @@ function onEvent(ev) {
       fx.burst(fx.dirt, w.x, F.heightAt(w.x, w.z) + 0.05, w.z, 10); sfx.scratch(1 + ev.taps * 0.15); break; }
     case 'dug': { const t = S.treeById(game, ev.tree), w = S.spotWorld(t, ev.spot), y = F.heightAt(w.x, w.z);
       fx.burst(fx.dirt, w.x, y + 0.05, w.z, 18); fx.burst(fx.gold, w.x, y + 0.2, w.z, 8); sfx.pick();
-      const p = toScreen(w.x, y + 0.3, w.z); ui.float(p.x, p.y, `+1 ${E.TRUFFLES[ev.kind].name.toLowerCase()}`, 'truffle'); break; }
+      const p = toScreen(w.x, y + 0.3, w.z); ui.float(p.x, p.y, `+1 ${nameOf(E.TRUFFLES[ev.kind].name)}`, 'truffle'); break; }
     case 'found': { const p = pigOf(ev.pig); if (!p) break; const y = F.heightAt(p.x, p.z);
       fx.burst(fx.dirt, p.x, y + 0.05, p.z, 12); ents.mood(ev.pig, 'surprised', 0.5);
       if (Math.random() < 0.35) oink(p.kind, 'squeal', 0.35); break; }
     case 'eaten': { const p = pigOf(ev.pig); if (!p) break; const q = toScreen(p.x, F.heightAt(p.x, p.z) + 0.8, p.z);
-      ui.float(q.x, q.y, 'nom!', 'nom'); oink(p.kind, 'grunt', 0.5); break; }
+      ui.float(q.x, q.y, tr('nom!'), 'nom'); oink(p.kind, 'grunt', 0.5); break; }
     case 'deliver': { const p = pigOf(ev.pig); if (p && Math.random() < 0.5) oink(p.kind, 'oink', 0.35); break; }
     case 'sold': { const y = F.heightAt(F.CART.x, F.CART.z); fx.burst(fx.gold, F.CART.x, y + 1.6, F.CART.z, 16 + Math.min(40, ev.n));
       const q = toScreen(F.CART.x, y + 2.2, F.CART.z); ui.float(q.x, q.y, `+${fmt(ev.coins)} 🪙`, 'coins'); ui.earned(ev.coins); sfx.coin(); break; }
     case 'petted': { const p = pigOf(ev.pig); if (!p) break; fx.burst(fx.hearts, p.x, F.heightAt(p.x, p.z) + 0.7, p.z, 6);
       ents.mood(ev.pig, 'happy', 1.5); oink(p.kind, 'happy', 0.6); break; }
-    case 'pig': { const p = pigOf(ev.pig); sfx.buy(); setTimeout(() => oink(p.kind, 'happy', 0.6), 300); ui.toast(`<b>${p.name}</b> joined your farm! 🐷`); break; }
+    case 'pig': { const p = pigOf(ev.pig); sfx.buy(); setTimeout(() => oink(p.kind, 'happy', 0.6), 300); ui.toast(tr('<b>{name}</b> joined your farm! 🐷', { name: p.name })); break; }
     case 'planted': { const t = S.treeById(game, ev.tree); sfx.buy(); fx.burst(fx.dirt, t.x, F.heightAt(t.x, t.z) + 0.1, t.z, 20); break; }
     case 'grown': { const t = S.treeById(game, ev.tree), e = ents.trees.get(ev.tree); if (e) e.pop = 1;
       fx.burst(fx.gold, t.x, F.heightAt(t.x, t.z) + 3, t.z, 20); sfx.special(); break; }
     case 'land': { world.refresh(); sfx.chime(); fitAnim = 3; const k = ev.plot, b = F.biomeOf(k);
       if (Object.keys(game.plots).filter(p => F.biomeOf(p) === b).length === 1 && b !== 'meadow')
-        ui.toast(`New land: <b>${F.BIOMES[b].name}</b>! You can plant ${Object.values(E.TREES).find(t => t.biome === b).name.toLowerCase()}s here`);
+        ui.toast(tr('New land: <b>{biome}</b>! Now you can plant {trees} here', { biome: tr(F.BIOMES[b].name), trees: nameOf(Object.values(E.TREES).find(t => t.biome === b).name + 's') }));
       break; }
     case 'upgrade': sfx.buy(); break;
-    case 'golden': sfx.special(); ui.toast('✨ A <b>golden truffle</b> popped up! Catch it before it sinks'); break;
+    case 'golden': sfx.special(); ui.toast('✨ ' + tr('A <b>golden truffle</b> popped up! Catch it before it sinks')); break;
     case 'caught': { const y = F.heightAt(ev.x, ev.z); fx.burst(fx.gold, ev.x, y + 0.4, ev.z, 50); sfx.chime();
       const q = toScreen(ev.x, y + 0.8, ev.z);
-      if (ev.prize === 'coins') { ui.float(q.x, q.y, `+${fmt(ev.coins)} 🪙`, 'coins'); ui.toast(`✨ Lucky find: <b>+${fmt(ev.coins)}</b> 🪙`); }
-      if (ev.prize === 'rush') ui.toast(`✨ <b>Truffle rush!</b> Every truffle is ripe, and they ripen 4× faster for ${S.GOLDEN.rush} s`);
-      if (ev.prize === 'party') { ui.toast('✨ <b>Pig party!</b> Every pig is happy for 30 s: faster, and no nibbling'); for (const p of game.pigs) { ents.mood(p.id, 'happy', 1.2); fx.burst(fx.hearts, p.x, F.heightAt(p.x, p.z) + 0.7, p.z, 3); } }
+      if (ev.prize === 'coins') { ui.float(q.x, q.y, `+${fmt(ev.coins)} 🪙`, 'coins'); ui.toast('✨ ' + tr('Lucky find: <b>+{c}</b> 🪙', { c: fmt(ev.coins) })); }
+      if (ev.prize === 'rush') ui.toast('✨ ' + tr('<b>Truffle rush!</b> Every truffle is ripe, and they ripen 4× faster for {s} s', { s: S.GOLDEN.rush }));
+      if (ev.prize === 'party') { ui.toast('✨ ' + tr('<b>Pig party!</b> Every pig is happy for 30 s: faster, and no nibbling')); for (const p of game.pigs) { ents.mood(p.id, 'happy', 1.2); fx.burst(fx.hearts, p.x, F.heightAt(p.x, p.z) + 0.7, p.z, 3); } }
       break; }
     case 'goldenGone': break;
   }
@@ -206,7 +209,7 @@ let fitRadius = 0, fitAnim = 0, t = 0, paused = false, timeScale = Number(params
 let wall = performance.now();
 engine.runRenderLoop(() => {
   const now = performance.now(), gap = (now - wall) / 1000; wall = now;
-  if (gap > 1.5 && !paused) { const r = catchUp(gap); if (r.land) world.refresh(); if (r.secs > 20) ui.toast(`While you were away your pigs made <b>${fmt(r.coins)}</b> 🪙`); }
+  if (gap > 1.5 && !paused) { const r = catchUp(gap); if (r.land) world.refresh(); if (r.secs > 20) ui.toast(tr('While you were away your pigs made <b>{c}</b> 🪙', { c: fmt(r.coins) })); }
   const dt = Math.min(engine.getDeltaTime() / 1000, 0.1); t += dt; scene.metadata.time = t;
   if (!paused) {
     const n = Math.max(1, Math.round(timeScale));

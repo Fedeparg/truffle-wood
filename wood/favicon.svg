@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Truffle Pigs icon: a round pink pig head with a black truffle, drawn in the game's toon style (ink outline, flat shades) -->
+  <g stroke="#3b2a22" stroke-width="3" stroke-linejoin="round">
+    <path d="M13 22 L9 6 L25 13 Z" fill="#f29bb0"/>
+    <path d="M51 22 L55 6 L39 13 Z" fill="#f29bb0"/>
+    <ellipse cx="32" cy="35" rx="24" ry="22" fill="#f7b3c2"/>
+    <ellipse cx="32" cy="42" rx="11" ry="8" fill="#ee8ea6"/>
+  </g>
+  <path d="M15 27 Q20 16 32 14" stroke="#fff" stroke-opacity=".55" stroke-width="3" fill="none" stroke-linecap="round"/>
+  <ellipse cx="28" cy="42" rx="2.2" ry="3.2" fill="#3b2a22"/>
+  <ellipse cx="36" cy="42" rx="2.2" ry="3.2" fill="#3b2a22"/>
+  <circle cx="22" cy="30" r="3.2" fill="#3b2a22"/><circle cx="23" cy="29" r="1" fill="#fff"/>
+  <circle cx="42" cy="30" r="3.2" fill="#3b2a22"/><circle cx="43" cy="29" r="1" fill="#fff"/>
+  <ellipse cx="16" cy="38" rx="3.5" ry="2" fill="#ee8ea6" opacity=".8"/>
+  <ellipse cx="48" cy="38" rx="3.5" ry="2" fill="#ee8ea6" opacity=".8"/>
+  <circle cx="50" cy="52" r="8" fill="#2e221d" stroke="#3b2a22" stroke-width="2"/>
+  <circle cx="47" cy="49" r="1.4" fill="#5a463a"/><circle cx="52" cy="54" r="1.4" fill="#5a463a"/><circle cx="53" cy="48.5" r="1.1" fill="#5a463a"/>
+</svg>

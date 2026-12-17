@@ -464,3 +464,8 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
   the stream with foam wakes and splash droplets (refs: Wind Waker / A Short Hike stylised water).
   Didn't know how to turn the camera → Q/E keys and ⟲ ⟳ buttons (45° steps), a one-time controls toast, controls in Settings;
   the camera eases back to its normal angle after the title screen.
+- (owner, Dec 17) **Language selector**, in Settings (not in the way). My pick: English, Español, Français, Italiano, Deutsch,
+  Português (truffle countries + big audiences). Default from the browser language; saved in `truffle-v2:lang`; changing it reloads.
+  Strings live in `wood/view/i18n.js`, keyed by the English text (English needs no table). Pig names stay as they are.
+- (owner) Couldn't turn the camera with a Mac mouse → own drag handler: right-drag, middle-drag or Shift/Alt/Ctrl/Cmd + drag turns;
+  plain drag pans; Q/E and ⟲ ⟳ also turn.
