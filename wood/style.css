@@ -31,7 +31,7 @@ b, h3, .chip, .row .name, .float, .toast, .hint, .sell { font-family: 'Fredoka',
 .row .ic { font-size: 24px; width: 30px; text-align: center; }
 .row .txt { flex: 1; display: flex; flex-direction: column; min-width: 0; }
 .row .name { font-size: 15px; font-weight: 600; }
-.row .sub { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row .sub { font-size: 12px; line-height: 1.25; color: var(--muted); } /* wraps instead of "…": the farm rows have no tooltip, and phones have no hover */
 .row .cost { font-family: 'Fredoka', sans-serif; font-weight: 600; font-size: 14px; white-space: nowrap; }
 .row.flash { animation: flash .5s; }
 @keyframes flash { 0% { background: #ffe39a; } }
