@@ -23,4 +23,6 @@ Browser 3D incremental (Babylon.js + Vite), in `truffles/`. The living design do
 - Saves are in localStorage (`truffle-wood-bjs-v1:slot<N>`); `?reset` wipes the active slot, `?explore&play` gives everything unlocked.
 - Logic is pure in `truffles/sim.js` with `node --test`; tests: `npm test`.
 - **v2 (in `wood/`, merged into main on Dec 17):** http://localhost:5173/wood/, code in `wood/`, save `truffle-v2:farm`, `?reset` wipes it; `window.game` debug API (`fast(secs)`, `autoplay()`, `give()`); bot: `npm run bot`.
+- **Public: https://truferos.fpardo.net** (Docker on the NAS, behind Nginx Proxy Manager). Deploy ONLY when the owner says so:
+  `tools/deploy-truferos.sh [commit]` (builds that exact commit from GitHub main). NPM API: `tools/npm.sh`. PRs are disabled on the repo.
 - Everything free and in-house: no paid services or assets.
