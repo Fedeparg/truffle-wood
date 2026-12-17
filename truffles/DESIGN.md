@@ -409,21 +409,21 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
   - Open (owner taste): eye whites + facets vs the smoother code pig; approve before it becomes the default.
 - (owner, Dec 16) **The round code pig stays.** The faceted low-poly GLB pig doesn't work for the pig ("the round one is cuter"). `?pigmodel=glb` remains only as an experiment. Low-poly is fine for the props, not for the pig.
 
-## 32. Rewrite v2 (owner, Dec 17): start from scratch, my call on tools
-- (owner) Start the game again from scratch, on branch `rewrite-v2`. I choose the tools, play it myself and decide what to build next.
-- **"From scratch" means the code, not the design.** Every ✅ (owner) decision above still holds: taps to dig, loose pickup by click, wells as sell points, the round code pig, pigs hired with coins in zone 2, no invisible walls, many small upgrades, cute round low-poly.
-- **Stack (mine):** Babylon.js + Vite, plain ES modules. Kept because the owner picked Babylon over Three after a side-by-side and the round pig is Babylon code. No physics engine (a tiny in-house one is enough).
-- **New folder `wood/`** (`/wood/` on the dev server). `truffles/` stays untouched as reference until v2 overtakes it.
-- **Shape of the code:**
-  - `wood/core/`: pure logic (economy, map data, truffle field, save), tested with `node --test`, plus a scripted bot that plays the sim for balance.
-  - `wood/view/`: Babylon rendering and input, one small module per thing.
-  - `window.game`: debug API so a bot (and I) can play it in the Browser pane; `?play` skips the menu, `?reset` wipes the save.
-  - A debug panel (backtick key) for tuning constants live.
-- **Smaller, hand-composed map** (my default): ~220 m across instead of 500 m. The 500 m valley cost most of the old effort (streaming, LODs, pop-in) for empty space. Three zones to start, following `research/level-design.md`:
-  1. **Grove** (start): oaks, the first well, everything by hand.
-  2. **Riverside**: across a river; the bridge is broken and repaired with coins. First pigs.
-  3. **Pine Shelf**: a plateau behind a cliff, reached with jump upgrades.
-  - The edges are steep slopes you can't walk up (slope test), never invisible walls.
-- **Art (from `research/art-direction.md`):** our own round trees built from blobs (procedural, instanced), one toon ramp, ink outlines, warm autumn palette, interactables lighter/cooler than the world.
-- **Slice order:** (1) walk + tap-dig + loose pickup + basket + well + shop + save; (2) zones, bridge, jump; (3) pigs (diggers, haulers, crates); (4) sniff, white truffles, chests; (5) menu, settings, music.
-- Saves use a new key prefix `truffle-v2`.
+## 32. Rewrite v2 (owner, Dec 17): a new game, my call
+- (owner) Start again from scratch on branch `rewrite-v2`. Later the same day: "I don't want the same thing. Decide what to do with
+  everything, transform it into whatever you want; just keep it an **incremental** with **truffle pigs**." Sections 1–31 are now
+  history and inspiration, not binding.
+- **Concept (mine): a truffle farm diorama.** A 3D toy-like plot seen from above at an angle (orbit/zoom), cute round pigs, toon look.
+  - You start with a small clearing, one mature oak and your hands: click a ripe truffle spot to dig it, click the cart to sell.
+  - **Pigs** (the round code pig) sniff ripe spots inside their nose radius, trot over, dig, and carry truffles back to the cart.
+    Like real truffle pigs they **sometimes eat one** (appetite); muzzles reduce it. Petting a pig makes it happy (a short speed buff).
+  - **Oaks** are planted, grow from sapling to mature, then ripen truffles around their roots (real truffle orchards: inoculated oaks).
+  - **Land**: buy plots around the farm. New rings bring new trees and truffles (poplar by the stream → white truffles, hazel → burgundy).
+  - **Automation path**: hand digging → pigs; selling at the cart by click → a hired seller; then upgrades multiply.
+  - Later: **Truffle Fair** prestige (sell the season's best truffles for ribbons = permanent bonuses), offline progress.
+- **Why this shape:** everything is clickable, so I can play it myself in the Browser pane; it runs fast; the simulation is pure and
+  can be fast-forwarded by a bot for balance. First-person 3D and the 500 m map ate most of the old effort.
+- **Stack:** Babylon.js + Vite, plain ES modules, folder `wood/` (`/wood/` on the dev server). `truffles/` stays as reference.
+  - `wood/core/`: pure simulation (`node --test`) and a scripted bot. `wood/view/`: rendering, input, UI. `window.game` debug API.
+  - Toon look: one vertex-colour toon ramp + ink hulls (`view/toon.js`), round blob models, the round pig reused.
+- Saves use the key prefix `truffle-v2`.
