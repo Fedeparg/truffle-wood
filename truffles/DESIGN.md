@@ -408,3 +408,67 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
   - Assumptions: ears copy the code pig's rest rotation as quaternions; ink hull from averaged normals; the showcase has a test hook `__show.hold('<pose>')`. References in `research/pig-face.md`; comparison shots in `research/shots/pig-glb/`.
   - Open (owner taste): eye whites + facets vs the smoother code pig; approve before it becomes the default.
 - (owner, Dec 16) **The round code pig stays.** The faceted low-poly GLB pig doesn't work for the pig ("the round one is cuter"). `?pigmodel=glb` remains only as an experiment. Low-poly is fine for the props, not for the pig.
+
+## 32. Rewrite v2 (owner, Dec 17): a new game, my call
+- (owner) Start again from scratch on branch `rewrite-v2`. Later the same day: "I don't want the same thing. Decide what to do with
+  everything, transform it into whatever you want; just keep it an **incremental** with **truffle pigs**." Sections 1–31 are now
+  history and inspiration, not binding.
+- **Concept (mine): a truffle farm diorama.** A 3D toy-like plot seen from above at an angle (orbit/zoom), cute round pigs, toon look.
+  - You start with a small clearing, one mature oak and your hands: click a ripe truffle spot to dig it, click the cart to sell.
+  - **Pigs** (the round code pig) sniff ripe spots inside their nose radius, trot over, dig, and carry truffles back to the cart.
+    Like real truffle pigs they **sometimes eat one** (appetite); muzzles reduce it. Petting a pig makes it happy (a short speed buff).
+  - **Oaks** are planted, grow from sapling to mature, then ripen truffles around their roots (real truffle orchards: inoculated oaks).
+  - **Land**: buy plots around the farm. New rings bring new trees and truffles (poplar by the stream → white truffles, hazel → burgundy).
+  - **Automation path**: hand digging → pigs; selling at the cart by click → a hired seller; then upgrades multiply.
+  - **Golden truffles** (built): every 70–130 s a golden truffle pops up somewhere for 13 s. Clicking it gives a random prize:
+    a rush (all spots ripe + ripening ×4 for 20 s), lucky coins (about a minute of income, min 30) or a pig party (all pigs happy 30 s).
+  - **Truffle Fair** prestige (built): once the season has earned 20k, you can go to the Fair. Ribbons = floor(sqrt(season earned / 2000)),
+    each +10% to every sale price, forever. The farm resets; ribbons, fair count and lifetime earnings stay.
+    Bot: season 1 ≈ 50 min, then about 39 and 30.
+  - **Offline / background progress** (built): on load the sim catches up the time away (capped at 8 h); a background tab catches up
+    the wall-clock gap when it comes back.
+- **Why this shape:** everything is clickable, so I can play it myself in the Browser pane; it runs fast; the simulation is pure and
+  can be fast-forwarded by a bot for balance. First-person 3D and the 500 m map ate most of the old effort.
+- **Stack:** Babylon.js + Vite, plain ES modules, folder `wood/` (`/wood/` on the dev server). `truffles/` stays as reference.
+  - `wood/core/`: pure simulation (`node --test`) and a scripted bot. `wood/view/`: rendering, input, UI. `window.game` debug API.
+  - Toon look: one vertex-colour toon ramp + ink hulls (`view/toon.js`), round blob models, the round pig reused.
+- Saves use the key prefix `truffle-v2` (`truffle-v2:farm`).
+- **Assumption (owner can veto):** v2 builds its props (trees, cart, signs, truffles) in code as lumpy toon blobs instead of .glb files.
+  It is faster to iterate in the prototype; they can be swapped for .glb models later.
+- **Biome looks** (real truffle places): meadow = green grass with flowers (oak, black truffle); stream = lush green with reeds and
+  cattails (Alba-style white truffle in damp poplar valleys); hills = dry ochre grass, limestone rocks and lavender (Burgundy/Provence
+  truffles on dry chalky slopes). Wild land is the same palette, darker.
+- Render note: the blob geometry is wound inside-out; trees and bushes keep it (it gives their inner ink seams, the look we like).
+  Models sunk in the ground (rocks, dig mounds) use `build(..., { solid: true })`, otherwise they look hollow.
+- Saves from an older version are migrated (missing fields filled from defaults); an unreadable save is copied to
+  `truffle-v2:farm:backup-<time>` before starting fresh, so progress is never silently lost.
+- Land is bought only by clicking the sign on a plot (a stray click on grass must never spend coins).
+
+## 33. Owner feedback on v2 (Dec 17): "me encanta" — mobile, menu, saves, more life
+- (owner) Likes it a lot. Asks for: **playable on mobile**; a **main menu**; a bit **more variety / dynamism in the graphics**;
+  **saving** that just works ("cookies or whatever"); **toasts last longer** (no time to read them). Pig names are fine (hover card).
+  Full creative freedom otherwise.
+- My decisions:
+  - Saves stay in localStorage (autosave every 5 s and on leaving), now with a visible "saved" tick and, in the menu,
+    **export / import a save code** (to move a farm between devices or keep a backup). No accounts or servers (free, in-house).
+  - Main menu: title over the live farm (camera slowly circling), Continue / New farm (with confirm), Settings (mute, volume,
+    music, pigs, effects as separate sliders; a quick 🔊/🔇 button always on screen),
+    Save code. Esc or the ☰ button opens it in game.
+  - Mobile: tap to dig/sell/pet, one-finger drag pans, two-finger pinch zooms and twists to orbit; the shop is a bottom sheet you can
+    collapse; bigger hit areas for touch.
+  - Toasts: about 7 s, longer for long text, tap to dismiss, at most 4 on screen.
+  - More life: a few small butterflies, drifting cloud shadows, falling leaves, a gentle gusty wind on trees and grass, a slow
+    light cycle (never dark). Cheap (thin instances / particles), no gameplay effect.
+- (owner, later) Too many / too big butterflies → 7, half size. Birds removed. Trees should move "very slightly" with the wind.
+  The stream looked like still water → toon water shader that flows (streaks running downstream, bank foam, glints), stones in
+  the stream with foam wakes and splash droplets (refs: Wind Waker / A Short Hike stylised water).
+  Didn't know how to turn the camera → Q/E keys and ⟲ ⟳ buttons (45° steps), a one-time controls toast, controls in Settings;
+  the camera eases back to its normal angle after the title screen.
+- (owner, Dec 17) **Language selector**, in Settings (not in the way). My pick: English, Español, Français, Italiano, Deutsch,
+  Português (truffle countries + big audiences). Default from the browser language; saved in `truffle-v2:lang`; changing it reloads.
+  Strings live in `wood/view/i18n.js`, keyed by the English text (English needs no table). Pig names stay as they are.
+- (owner) Couldn't turn the camera with a Mac mouse → own drag handler: right-drag, middle-drag or Shift/Alt/Ctrl/Cmd + drag turns;
+  plain drag pans; Q/E and ⟲ ⟳ also turn.
+- (owner) Stream was buried under the hills and cut off by the ground lower down → the water now has a height profile
+  (`F.waterY`: an upper pool in the hills, a waterfall at `FALL_Z`, the meadow channel) and the terrain carves its channel from
+  the water level, so ground can never cover it. Waterfall: parabolic sheet with fast white ribbons, foam pool and spray at the foot.

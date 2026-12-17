@@ -6,9 +6,10 @@
   "scripts": {
     "dev": "vite --port 5173 --strictPort",
     "build": "vite build",
-    "test": "node --test truffles/*.test.js",
+    "test": "node --test truffles/*.test.js wood/test/*.test.js",
     "map": "node tools/map/map.mjs",
-    "map:textures": "/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python tools/map/stylise_textures.py"
+    "map:textures": "/Applications/Blender.app/Contents/MacOS/Blender -b --factory-startup --python tools/map/stylise_textures.py",
+    "bot": "BOT_PRINT=1 node --test wood/test/sim.test.js"
   },
   "dependencies": {
     "@babylonjs/core": "^9.40.0",

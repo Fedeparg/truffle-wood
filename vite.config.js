@@ -1,4 +1,4 @@
 import { defineConfig } from 'vite';
 export default defineConfig({
-  build: { target: 'esnext', rollupOptions: { input: { main: 'index.html', truffles: 'truffles/index.html', pigsbjs: 'truffles/pig-bjs.html', pigsound: 'truffles/pig-sound.html', music: 'truffles/music.html', piganim: 'truffles/pig-anim.html', worldtest: 'truffles/world-test.html' } } },
+  build: { target: 'esnext', rollupOptions: { input: { main: 'index.html', truffles: 'truffles/index.html', pigsbjs: 'truffles/pig-bjs.html', pigsound: 'truffles/pig-sound.html', music: 'truffles/music.html', piganim: 'truffles/pig-anim.html', worldtest: 'truffles/world-test.html', wood: 'wood/index.html' } } },
 });
