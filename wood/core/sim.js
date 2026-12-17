@@ -29,7 +29,14 @@ const emit = (g, type, data) => (g._ev ||= []).push({ type, ...data });
 
 export const serialize = g => JSON.stringify(g, (k, v) => (k === '_ev' ? undefined : v));
 export function load(text) {
-  try { const g = JSON.parse(text); return g && g.v === VERSION ? Object.assign(createGame(), g) : null; } catch { return null; }
+  let g; try { g = JSON.parse(text); } catch { return null; }
+  if (!g || typeof g !== 'object' || !Array.isArray(g.trees) || !g.v || g.v > VERSION) return null;
+  // never throw a farm away: fill in whatever an older save lacks from a fresh game's defaults
+  const base = createGame(g.seed || 1);
+  for (const k of ['stock', 'levels', 'stats', 'season', 'lifetime']) g[k] = { ...base[k], ...(g[k] || {}) };
+  const out = Object.assign(base, g, { v: VERSION });
+  for (const p of out.pigs) p.happy ??= 0;
+  return out;
 }
 
 // ---------- queries ----------

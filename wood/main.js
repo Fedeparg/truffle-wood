@@ -22,7 +22,10 @@ if (params.has('reset')) { // wipe once, then drop the flag so a later reload do
 }
 
 // ---------- load (with offline progress, up to 8 h) ----------
-let game = S.load(localStorage.getItem(S.SAVE_KEY) || '') || S.createGame(Math.floor(Math.random() * 1e6));
+const savedText = localStorage.getItem(S.SAVE_KEY) || '';
+let game = S.load(savedText);
+if (!game && savedText) localStorage.setItem(S.SAVE_KEY + ':backup-' + Date.now(), savedText); // unreadable save: keep a copy, never lose it
+game ||= S.createGame(Math.floor(Math.random() * 1e6));
 const savedAt = Number(localStorage.getItem(S.SAVE_KEY + ':at') || 0);
 // catch up on time the game didn't see (closed or background tab): same sim, bigger steps, capped at 8 h
 const OFFLINE_CAP = 8 * 3600;

@@ -74,3 +74,14 @@ test('Truffle Fair: ribbons from the season, farm resets, prices go up for good'
   assert.equal(E.priceOf(g, 'black'), 3 * 1.5);
   assert.equal(S.load(S.serialize(g)).ribbons, 5);
 });
+
+test('older saves are migrated, never thrown away', () => {
+  const g = S.createGame(3); S.advance(g, 300, 0.1); g.coins = 777; g.ribbons = 2;
+  const old = JSON.parse(S.serialize(g)); old.v = 1; delete old.stats.golden; delete old.season; delete old.levels.pet;
+  const m = S.load(JSON.stringify(old));
+  assert.ok(m, 'old save loads');
+  assert.equal(m.coins, 777); assert.equal(m.ribbons, 2); assert.equal(m.trees.length, g.trees.length);
+  assert.equal(m.stats.golden, 0); assert.equal(m.levels.pet, 0); assert.deepEqual(m.season, { earned: 0 }); assert.equal(m.v, S.VERSION);
+  S.advance(m, 60, 0.1); // and it still runs
+  assert.equal(S.load('not json'), null);
+});
