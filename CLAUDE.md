@@ -22,4 +22,5 @@ Browser 3D incremental (Babylon.js + Vite), in `truffles/`. The living design do
 - **Owner's play copy:** a frozen build on http://localhost:5174 (`npx vite build --outDir <dir>` then `npx vite preview --outDir <dir> --port 5174`), so agents editing files don't reload or reset the owner's game. **Never update it automatically:** when a new version is ready, tell the owner and update only when they say so.
 - Saves are in localStorage (`truffle-wood-bjs-v1:slot<N>`); `?reset` wipes the active slot, `?explore&play` gives everything unlocked.
 - Logic is pure in `truffles/sim.js` with `node --test`; tests: `npm test`.
+- **v2 (branch `rewrite-v2`):** http://localhost:5173/wood/, code in `wood/`, save `truffle-v2:farm`, `?reset` wipes it; `window.game` debug API (`fast(secs)`, `autoplay()`, `give()`); bot: `npm run bot`.
 - Everything free and in-house: no paid services or assets.

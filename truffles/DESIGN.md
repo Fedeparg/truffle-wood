@@ -420,10 +420,19 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
   - **Oaks** are planted, grow from sapling to mature, then ripen truffles around their roots (real truffle orchards: inoculated oaks).
   - **Land**: buy plots around the farm. New rings bring new trees and truffles (poplar by the stream → white truffles, hazel → burgundy).
   - **Automation path**: hand digging → pigs; selling at the cart by click → a hired seller; then upgrades multiply.
-  - Later: **Truffle Fair** prestige (sell the season's best truffles for ribbons = permanent bonuses), offline progress.
+  - **Golden truffles** (built): every 70–130 s a golden truffle pops up somewhere for 13 s. Clicking it gives a random prize:
+    a rush (all spots ripe + ripening ×4 for 20 s), lucky coins (about a minute of income, min 30) or a pig party (all pigs happy 30 s).
+  - **Truffle Fair** prestige (built): once the season has earned 20k, you can go to the Fair. Ribbons = floor(sqrt(season earned / 2000)),
+    each +10% to every sale price, forever. The farm resets; ribbons, fair count and lifetime earnings stay.
+    Bot: season 1 ≈ 50 min, then about 39 and 30.
+  - **Offline / background progress** (built): on load the sim catches up the time away (capped at 8 h); a background tab catches up
+    the wall-clock gap when it comes back.
 - **Why this shape:** everything is clickable, so I can play it myself in the Browser pane; it runs fast; the simulation is pure and
   can be fast-forwarded by a bot for balance. First-person 3D and the 500 m map ate most of the old effort.
 - **Stack:** Babylon.js + Vite, plain ES modules, folder `wood/` (`/wood/` on the dev server). `truffles/` stays as reference.
   - `wood/core/`: pure simulation (`node --test`) and a scripted bot. `wood/view/`: rendering, input, UI. `window.game` debug API.
   - Toon look: one vertex-colour toon ramp + ink hulls (`view/toon.js`), round blob models, the round pig reused.
-- Saves use the key prefix `truffle-v2`.
+- Saves use the key prefix `truffle-v2` (`truffle-v2:farm`).
+- **Assumption (owner can veto):** v2 builds its props (trees, cart, signs, truffles) in code as lumpy toon blobs instead of .glb files.
+  It is faster to iterate in the prototype; they can be swapped for .glb models later.
+- Land is bought only by clicking the sign on a plot (a stray click on grass must never spend coins).
