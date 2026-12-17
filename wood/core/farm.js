@@ -4,6 +4,7 @@
 export const PLOT = 8;          // plot side (m)
 export const GRID = 3;          // plots go from -GRID to GRID on each axis
 export const CART = { x: -0.6, z: 3.1 };
+export const CART_DROP = { x: CART.x + 0.3, z: CART.z + 1.5 }; // where pigs hand over their truffles, in front of the cart
 
 export const key = (px, pz) => `${px},${pz}`;
 export const parse = k => k.split(',').map(Number);

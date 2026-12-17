@@ -40,7 +40,13 @@ const world = new World(scene, shadows, game);
 const ents = new Entities(scene, shadows, game);
 const fx = new FX(scene);
 let pigSnd = null;
-const startAudio = () => { if (!audioStarted()) { audio(); pigSnd = createPigSounds(audio(), sfxOut()); } };
+// music: the original in-house soundtrack (view/music.js, Tone.js), loaded lazily on the first click; M toggles it
+let music = null, musicOn = localStorage.getItem('truffle-v2:music') !== '0';
+const startMusic = () => { if (music || !musicOn) return; music = 'loading';
+  import('./view/music.js').then(m => { music = m.createMusic(audio()); music.setVolume?.(0.45); return music.start(); }).catch(e => { console.warn('[music]', e); music = null; }); };
+const startAudio = () => { if (!audioStarted()) { audio(); pigSnd = createPigSounds(audio(), sfxOut()); } startMusic(); };
+addEventListener('keydown', e => { if (e.code !== 'KeyM') return; musicOn = !musicOn; localStorage.setItem('truffle-v2:music', musicOn ? '1' : '0');
+  if (musicOn) { if (music && music !== 'loading') music.setVolume?.(0.45); else startMusic(); } else if (music && music !== 'loading') music.setVolume?.(0); });
 const oink = (kind, what = 'oink', gain = 0.6) => pigSnd?.[what]?.({ pitch: kind === 'potbelly' ? 0.85 : 1.1, gain });
 
 // ---------- actions (shop + clicks) ----------
@@ -119,7 +125,7 @@ function onEvent(ev) {
     case 'planted': { const t = S.treeById(game, ev.tree); sfx.buy(); fx.burst(fx.dirt, t.x, F.heightAt(t.x, t.z) + 0.1, t.z, 20); break; }
     case 'grown': { const t = S.treeById(game, ev.tree), e = ents.trees.get(ev.tree); if (e) e.pop = 1;
       fx.burst(fx.gold, t.x, F.heightAt(t.x, t.z) + 3, t.z, 20); sfx.special(); break; }
-    case 'land': { world.refresh(); sfx.chime(); const k = ev.plot, b = F.biomeOf(k);
+    case 'land': { world.refresh(); sfx.chime(); fitAnim = 3; const k = ev.plot, b = F.biomeOf(k);
       if (Object.keys(game.plots).filter(p => F.biomeOf(p) === b).length === 1 && b !== 'meadow')
         ui.toast(`New land: <b>${F.BIOMES[b].name}</b>! You can plant ${Object.values(E.TREES).find(t => t.biome === b).name.toLowerCase()}s here`);
       break; }
@@ -136,7 +142,7 @@ function onEvent(ev) {
 }
 
 // ---------- loop ----------
-let t = 0, paused = false, timeScale = Number(params.get('speed') || 1), autoplay = null;
+let fitRadius = 0, fitAnim = 0, t = 0, paused = false, timeScale = Number(params.get('speed') || 1), autoplay = null;
 engine.runRenderLoop(() => {
   const dt = Math.min(engine.getDeltaTime() / 1000, 0.1); t += dt; scene.metadata.time = t;
   if (!paused) {
@@ -149,6 +155,8 @@ engine.runRenderLoop(() => {
   const pan = 14 * dt * (cam.radius / 30), fwdX = -Math.cos(cam.alpha), fwdZ = -Math.sin(cam.alpha);
   const mx = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0), mz = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0);
   if (mx || mz) { cam.target.x += (fwdX * mz - fwdZ * mx) * pan; cam.target.z += (fwdZ * mz + fwdX * mx) * pan; }
+  { const ext = Math.max(...Object.keys(game.plots).map(k => { const c = F.plotCenter(k); return Math.max(Math.abs(c.x), Math.abs(c.z)); })) + F.PLOT / 2;
+    const want = Math.max(19, ext * 2.3); if (!fitRadius) cam.radius = want; if (fitRadius < want) { fitRadius = want; } if (cam.radius < fitRadius - 0.05 && fitAnim > 0) { cam.radius += (fitRadius - cam.radius) * Math.min(1, dt * 1.5); fitAnim -= dt; } }
   const lim = (F.GRID + 0.5) * F.PLOT; cam.target.x = Math.max(-lim, Math.min(lim, cam.target.x)); cam.target.z = Math.max(-lim, Math.min(lim, cam.target.z));
   ents.update(t, dt);
   hovered = mouse.x >= 0 ? hover(mouse.x, mouse.y) : null;
@@ -163,7 +171,7 @@ addEventListener('resize', () => engine.resize());
 
 // ---------- debug API (bots and me) ----------
 window.game = {
-  get g() { return game; }, S, E, F, scene, cam, engine, ui, actions, toScreen, hover, click, save,
+  get g() { return game; }, get pigSnd() { return pigSnd; }, S, E, F, scene, cam, engine, ui, actions, toScreen, hover, click, save,
   reset() { localStorage.removeItem(S.SAVE_KEY); localStorage.removeItem(S.SAVE_KEY + ':at'); location.reload(); },
   give(c) { game.coins += c; },
   skip(secs) { S.advance(game, secs, 0.1); for (const ev of S.takeEvents(game)) if (ev.type === 'land') world.refresh(); },

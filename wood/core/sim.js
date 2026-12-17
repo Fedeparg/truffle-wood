@@ -71,7 +71,7 @@ export function buyPig(g) {
   const c = E.pigCost(g); if (g.coins < c) return null;
   g.coins -= c;
   const pig = { id: g.nextId++, name: PIG_NAMES[g.pigs.length % PIG_NAMES.length], kind: g.pigs.length % 4 === 3 ? 'potbelly' : 'pink',
-    x: F.CART.x + (rand(g) - 0.5) * 2, z: F.CART.z + 1.2, state: 'wander', tx: F.CART.x, tz: F.CART.z - 2, wait: 0.5,
+    x: F.CART_DROP.x + (rand(g) - 0.5) * 2, z: F.CART_DROP.z + 0.5, state: 'wander', tx: F.CART.x, tz: F.CART.z - 2, wait: 0.5,
     target: null, carry: [], t: 0, happy: 0, idleCarry: 0 };
   g.pigs.push(pig); emit(g, 'pig', { pig: pig.id }); return pig;
 }
@@ -140,7 +140,7 @@ export function goToFair(g) {
 }
 
 // ---------- simulation ----------
-const PIG_REACH = 0.55, CART_REACH = 1.3, SNIFF_EVERY = 0.4;
+const PIG_REACH = 0.55, CART_REACH = 0.6, SNIFF_EVERY = 0.4;
 function moveTo(p, x, z, speed, dt, reach) {
   const dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz);
   if (d <= reach) return true;
@@ -167,6 +167,9 @@ function stepPig(g, p, dt) {
   const happy = p.happy > 0; p.happy = Math.max(0, p.happy - dt);
   const speed = E.stat(g, 'trotters') * (happy ? 1.5 : 1), cap = E.stat(g, 'basket');
   p.t += dt;
+  // keep out of tree trunks and the cart: push out of their circles
+  for (const t of g.trees) { const dx = p.x - t.x, dz = p.z - t.z, d = Math.hypot(dx, dz), r = mature(t) ? 0.75 : 0.35; if (d < r && d > 1e-4) { p.x = t.x + dx / d * r; p.z = t.z + dz / d * r; } }
+  { const dx = p.x - F.CART.x, dz = (p.z - F.CART.z) * 1.6, d = Math.hypot(dx, dz); if (d < 1.2 && d > 1e-4) { p.x = F.CART.x + dx / d * 1.2; p.z = F.CART.z + dz / d * 1.2 / 1.6; } }
   switch (p.state) {
     case 'wander': {
       if (p.t >= SNIFF_EVERY && p.carry.length < cap) {
@@ -197,7 +200,7 @@ function stepPig(g, p, dt) {
     }
     case 'munch': if (p.t > 1.6) { p.state = 'wander'; p.t = 0; } break;
     case 'return': {
-      if (moveTo(p, F.CART.x, F.CART.z, speed, dt, CART_REACH)) {
+      if (moveTo(p, F.CART_DROP.x, F.CART_DROP.z, speed, dt, CART_REACH)) {
         for (const k of p.carry) g.stock[k]++;
         emit(g, 'deliver', { pig: p.id, n: p.carry.length }); p.carry = []; p.state = 'wander'; p.t = 0; p.idleCarry = 0;
         const w = wanderPoint(g); p.tx = w.x; p.tz = w.z; p.wait = 0.3;
