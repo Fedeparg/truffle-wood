@@ -44,7 +44,7 @@ b, h3, .chip, .row .name, .float, .toast, .hint, .sell { font-family: 'Fredoka',
 .hint b { color: var(--gold); }
 .toasts { position: absolute; top: 80px; left: 14px; display: flex; flex-direction: column; gap: 8px; }
 .toast { background: var(--cream); border: 3px solid var(--green); border-radius: 14px; padding: 8px 14px; font-size: 15px; box-shadow: 0 6px 14px #0003;
-  animation: slidein .3s ease-out; transition: opacity .5s, transform .5s; }
+  animation: slidein .3s ease-out; transition: opacity .5s, transform .5s; cursor: pointer; pointer-events: auto; }
 .toast.out { opacity: 0; transform: translateX(-20px); }
 @keyframes slidein { from { opacity: 0; transform: translateX(-20px); } }
 .floats { position: absolute; inset: 0; overflow: hidden; }
@@ -70,12 +70,46 @@ b, h3, .chip, .row .name, .float, .toast, .hint, .sell { font-family: 'Fredoka',
   padding: 5px 10px; font-size: 13px; text-align: center; box-shadow: 0 4px 10px #0004; white-space: nowrap; }
 .pigcard b { font-size: 15px; } .pigcard small { color: var(--muted); }
 .tag.pulse { animation: bob .5s ease-in-out infinite; border-color: #d8573f; }
+/* main menu */
+.menu { position: absolute; inset: 0; z-index: 6; display: none; place-items: center; pointer-events: auto;
+  background: radial-gradient(ellipse at center, #2a1a1200 30%, #2a1a1299 100%); }
+.menu.on { display: grid; animation: fadein .4s; }
+@keyframes fadein { from { opacity: 0; } }
+.menu .panel { width: min(400px, 92vw); max-height: 92vh; overflow-y: auto; background: var(--cream); border: 3px solid var(--wood2); border-radius: 22px;
+  padding: 20px 22px; box-shadow: 0 6px 0 var(--wood2), 0 24px 50px #0007; text-align: center; }
+.menu .title .pig { font-size: 54px; display: block; animation: bob 2s ease-in-out infinite; }
+.menu h1 { font-family: 'Fredoka', sans-serif; font-size: 40px; margin: 2px 0 0; color: var(--wood2); letter-spacing: .02em; }
+.menu .title p { margin: 2px 0 14px; color: var(--muted); }
+.menu h2 { font-family: 'Fredoka', sans-serif; margin: 0 0 12px; }
+.menu .col { display: flex; flex-direction: column; gap: 10px; }
+.menu .row2 { display: flex; gap: 10px; justify-content: center; margin: 6px 0; }
+.menu button { font-family: 'Fredoka', sans-serif; font-size: 18px; font-weight: 600; border: 3px solid var(--wood2); border-radius: 14px; padding: 10px 18px;
+  cursor: pointer; background: #f3e6d0; color: var(--ink); box-shadow: 0 3px 0 var(--wood2); }
+.menu button:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--wood2); }
+.menu button.yes { background: var(--gold); } .menu button.big { font-size: 22px; padding: 12px; } .menu button.danger { background: #e9876a; }
+.menu label { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 10px 4px; font-weight: 600; text-align: left; }
+.menu label.check { justify-content: flex-start; } .menu input[type=range] { width: 55%; accent-color: var(--wood); }
+.menu textarea { width: 100%; height: 64px; font-family: monospace; font-size: 11px; border: 2px solid #e0cdb0; border-radius: 10px; padding: 6px; resize: none; background: #fff; }
+.menu p { font-size: 14px; } .menu .foot { color: var(--muted); font-size: 13px; margin: 14px 0 0; }
+.menu .warn { color: #a5533a; } .menu .msg.ok { color: #4d7a2a; } .menu .msg.bad { color: #a5533a; }
+.menubtn { position: absolute; z-index: 4; left: 14px; bottom: 14px; width: 46px; height: 46px; font-size: 22px; border: 3px solid var(--wood2); border-radius: 14px;
+  background: var(--cream); color: var(--ink); cursor: pointer; box-shadow: 0 4px 0 var(--wood2); }
+.grab { display: none; }
+.ui.menuopen > :not(.menu) { visibility: hidden; }
+
 /* narrow screens: the shop becomes a bottom sheet, the farm stays visible above it */
 @media (max-width: 760px) {
-  .shop { top: auto; left: 8px; right: 8px; bottom: 8px; width: auto; height: 40vh; padding: 2px 8px 8px; }
+  .shop { top: auto; left: 8px; right: 8px; bottom: calc(8px + env(safe-area-inset-bottom)); width: auto; height: 40vh; padding: 0 8px 8px; transition: height .25s; }
+  .shop.min { height: 44px; overflow: hidden; }
+  .grab { display: flex; position: sticky; top: 0; z-index: 1; width: 100%; align-items: center; justify-content: center; gap: 8px; border: 0; background: var(--cream);
+    font-family: 'Fredoka', sans-serif; font-weight: 600; font-size: 15px; color: var(--wood); padding: 8px 0 6px; cursor: pointer; }
+  .grab i { width: 36px; height: 5px; border-radius: 3px; background: #d8c3a5; }
+  .menubtn { left: auto; right: 8px; top: 8px; bottom: auto; width: 38px; height: 38px; font-size: 18px; border-radius: 12px; }
+  .row { min-height: 46px; }
   .top { top: 8px; left: 8px; gap: 6px; flex-wrap: wrap; }
   .chip { padding: 3px 9px 3px 7px; border-radius: 12px; } .chip b { font-size: 19px; } .chip .ic { font-size: 17px; } .chip small { display: none; }
   .sell { font-size: 15px; padding: 5px 11px; }
+  .shop.min ~ .hint { bottom: 64px; }
   .hint { bottom: calc(40vh + 18px); transform: translateX(-50%); font-size: 13px; white-space: normal; width: 86vw; text-align: center; }
   .toasts { top: 52px; left: 8px; right: 8px; } .toast { font-size: 13px; }
   .row { padding: 5px 7px; } .row .ic { font-size: 20px; }

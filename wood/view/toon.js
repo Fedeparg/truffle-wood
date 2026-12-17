@@ -5,7 +5,7 @@ import * as B from '@babylonjs/core';
 import { rng, noise2 } from '../core/rng.js';
 
 export const INK = new B.Color3(0.11, 0.07, 0.07);
-export const TOON = { gain: 0.5, shadowDark: 0.45 }; // shadowDark: how much sun is left inside shadows
+export const TOON = { gain: 0.5, shadowDark: 0.45, cloud: 0 }; // cloud: strength of the drifting cloud shadows (view/life.js) // shadowDark: how much sun is left inside shadows
 
 const hex = h => [((h >> 16) & 255) / 255, ((h >> 8) & 255) / 255, (h & 255) / 255];
 const toLin = v => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
@@ -24,10 +24,10 @@ class ToonPlugin extends B.MaterialPluginBase {
       ubo: [
         { name: 'tnSunDir', size: 3, type: 'vec3' }, { name: 'tnSunCol', size: 3, type: 'vec3' },
         { name: 'tnSky', size: 3, type: 'vec3' }, { name: 'tnGround', size: 3, type: 'vec3' },
-        { name: 'tnTime', size: 1, type: 'float' }, { name: 'tnShadow', size: 1, type: 'float' },
+        { name: 'tnTime', size: 1, type: 'float' }, { name: 'tnShadow', size: 1, type: 'float' }, { name: 'tnCloud', size: 1, type: 'float' },
       ],
       vertex: 'uniform float tnTime;',
-      fragment: 'uniform vec3 tnSunDir; uniform vec3 tnSunCol; uniform vec3 tnSky; uniform vec3 tnGround; uniform float tnShadow;',
+      fragment: 'uniform vec3 tnSunDir; uniform vec3 tnSunCol; uniform vec3 tnSky; uniform vec3 tnGround; uniform float tnShadow; uniform float tnTime; uniform float tnCloud;',
     };
   }
   bindForSubMesh(ub, scene) {
@@ -36,7 +36,7 @@ class ToonPlugin extends B.MaterialPluginBase {
     const sky = hemi.diffuse.scale(hemi.intensity * TOON.gain), gr = hemi.groundColor.scale(hemi.intensity * TOON.gain);
     ub.updateFloat3('tnSunDir', d.x, d.y, d.z); ub.updateFloat3('tnSunCol', sc.r, sc.g, sc.b);
     ub.updateFloat3('tnSky', sky.r, sky.g, sky.b); ub.updateFloat3('tnGround', gr.r, gr.g, gr.b);
-    ub.updateFloat('tnTime', scene.metadata.time || 0); ub.updateFloat('tnShadow', TOON.shadowDark);
+    ub.updateFloat('tnTime', scene.metadata.time || 0); ub.updateFloat('tnShadow', TOON.shadowDark); ub.updateFloat('tnCloud', TOON.cloud);
   }
   getCustomCode(shaderType) {
     // No // comments inside the GLSL strings: Babylon joins the lines.
@@ -52,12 +52,19 @@ class ToonPlugin extends B.MaterialPluginBase {
         #endif
       ` };
     }
-    return { CUSTOM_FRAGMENT_BEFORE_FOG: `
+    return { CUSTOM_FRAGMENT_DEFINITIONS: `
+      float tnHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float tnNoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(tnHash(i), tnHash(i + vec2(1.0, 0.0)), f.x), mix(tnHash(i + vec2(0.0, 1.0)), tnHash(i + vec2(1.0, 1.0)), f.x), f.y); }
+    `, CUSTOM_FRAGMENT_BEFORE_FOG: `
       vec3 tnN = normalize(normalW);
       float tnX = clamp(dot(tnN, normalize(tnSunDir)) * 0.5 + 0.5, 0., 1.) * 8. - 0.5;
       float tnRamp = 0.314 + 0.078 * clamp(tnX - 1., 0., 1.) + 0.275 * clamp(tnX - 2., 0., 1.) + 0.235 * clamp(tnX - 3., 0., 1.) + 0.078 * clamp(tnX - 4., 0., 1.) + 0.020 * clamp(tnX - 5., 0., 1.);
       vec3 tnAmb = mix(tnGround, tnSky, tnN.y * 0.5 + 0.5);
       float tnSh = mix(tnShadow, 1.0, shadow);
+      vec2 tnC = vPositionW.xz * 0.035 + vec2(tnTime * 0.018, tnTime * 0.007);
+      float tnCl = smoothstep(0.52, 0.78, tnNoise(tnC) * 0.65 + tnNoise(tnC * 2.3 + 7.0) * 0.35);
+      tnSh *= 1.0 - tnCloud * tnCl * 0.5;
       color.rgb = baseColor.rgb * vDiffuseColor.rgb * (tnAmb + tnSunCol * tnRamp * tnSh);
       #ifdef IMAGEPROCESSINGPOSTPROCESS
       color.rgb = toGammaSpace(color.rgb);

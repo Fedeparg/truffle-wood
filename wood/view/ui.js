@@ -25,6 +25,9 @@ export class UI {
     root.append(this.top);
     this.top.querySelector('#sell').onclick = () => actions.sell();
     this.shop = el('div', 'shop'); root.append(this.shop);
+    // on phones the shop is a bottom sheet: the grab bar folds it down so the farm gets the whole screen
+    this.grab = el('button', 'grab', '<i></i><span>Shop</span>'); this.shop.append(this.grab);
+    this.grab.onclick = () => { this.shop.classList.toggle('min'); this.grab.querySelector('span').textContent = this.shop.classList.contains('min') ? 'Open shop' : 'Shop'; };
     this.hint = el('div', 'hint'); root.append(this.hint);
     this.toasts = el('div', 'toasts'); root.append(this.toasts);
     this.floats = el('div', 'floats'); root.append(this.floats);
@@ -124,8 +127,13 @@ export class UI {
   }
   earned(v) { this.earn.push({ t: this.game.time, v }); }
   toast(html) {
+    // long enough to read: ~7 s, plus time for long text; tap to dismiss; at most 4 on screen (the oldest goes first)
     const t = el('div', 'toast', html); this.toasts.append(t);
-    setTimeout(() => t.classList.add('out'), 2600); setTimeout(() => t.remove(), 3200);
+    while (this.toasts.children.length > 4) this.toasts.firstChild.remove();
+    const life = 6000 + Math.min(6000, t.textContent.length * 45), bye = () => { t.classList.add('out'); setTimeout(() => t.remove(), 500); };
+    let timer = setTimeout(bye, life);
+    t.onpointerdown = e => { e.stopPropagation(); clearTimeout(timer); bye(); };
+    t.onpointerenter = () => clearTimeout(timer); t.onpointerleave = () => { clearTimeout(timer); timer = setTimeout(bye, 2500); };
   }
   // floating text at a screen position (projected by the caller)
   float(x, y, html, cls = '') {

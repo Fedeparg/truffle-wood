@@ -7,6 +7,9 @@ Built and played (bot + in-browser autoplayer + real clicks):
 - Hand digging (Trowel), selling at the cart (Cart seller automates it), pigs that sniff, dig, sometimes eat one, and carry
   truffles to the cart; petting (Belly rubs); oaks/poplars/hazels that grow then ripen truffles; land plots with three biomes.
 - 11 upgrades, golden truffles (rush / lucky coins / pig party), the Truffle Fair prestige (ribbons = +10% prices each).
+- Main menu (Esc / ☰): continue, new farm, settings (music, sounds, ambient life), save code export/import. Phone controls:
+  tap, drag to pan, pinch to zoom, twist to turn; foldable shop sheet. Ambient: butterflies, leaves, birds, cloud shadows, light cycle.
+- Perf note: ~40 pigs × ~25 meshes each is the main cost (≈45 fps at 1280×800 in the pane); merge pig parts if phones struggle.
 - Old saves are migrated, never dropped. Owner's play copy on :5174 serves `dist/play` (old game at /truffles/, v2 at /wood/).
 - Offline progress (up to 8 h), autosave, soundtrack (M toggles), pig sounds, hover card per pig, camera fits the farm.
 - Pacing (bot): first pig ~1 min, 5 pigs ~7 min, stream ~10 min, fair ready ~50 min; later seasons ~39, ~30 min.

@@ -443,3 +443,18 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
 - Saves from an older version are migrated (missing fields filled from defaults); an unreadable save is copied to
   `truffle-v2:farm:backup-<time>` before starting fresh, so progress is never silently lost.
 - Land is bought only by clicking the sign on a plot (a stray click on grass must never spend coins).
+
+## 33. Owner feedback on v2 (Dec 17): "me encanta" — mobile, menu, saves, more life
+- (owner) Likes it a lot. Asks for: **playable on mobile**; a **main menu**; a bit **more variety / dynamism in the graphics**;
+  **saving** that just works ("cookies or whatever"); **toasts last longer** (no time to read them). Pig names are fine (hover card).
+  Full creative freedom otherwise.
+- My decisions:
+  - Saves stay in localStorage (autosave every 5 s and on leaving), now with a visible "saved" tick and, in the menu,
+    **export / import a save code** (to move a farm between devices or keep a backup). No accounts or servers (free, in-house).
+  - Main menu: title over the live farm (camera slowly circling), Continue / New farm (with confirm), Settings (music, sounds),
+    Save code. Esc or the ☰ button opens it in game.
+  - Mobile: tap to dig/sell/pet, one-finger drag pans, two-finger pinch zooms and twists to orbit; the shop is a bottom sheet you can
+    collapse; bigger hit areas for touch.
+  - Toasts: about 7 s, longer for long text, tap to dismiss, at most 4 on screen.
+  - More life: butterflies over the meadow, drifting cloud shadows, falling leaves, birds, dragonflies by the stream, a slow
+    day light cycle (warm morning → golden evening, never dark). Cheap (thin instances / particles), no gameplay effect.

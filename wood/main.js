@@ -12,10 +12,14 @@ import { World } from './view/world.js';
 import { Entities } from './view/entities.js';
 import { UI, fmt } from './view/ui.js';
 import { FX } from './view/fx.js';
-import { audio, sfx, sfxOut, audioStarted } from './view/sound.js';
+import { audio, sfx, sfxOut, audioStarted, setVolumes } from './view/sound.js';
+import { Menu, loadSettings, saveSettings, encodeSave, decodeSave } from './view/menu.js';
+import { setupControls } from './view/controls.js';
+import { Life } from './view/life.js';
 import { createPigSounds } from './view/pig/sound.js';
 
 const params = new URLSearchParams(location.search);
+const settings = loadSettings();
 if (params.has('reset')) { // wipe once, then drop the flag so a later reload doesn't wipe again
   localStorage.removeItem(S.SAVE_KEY); localStorage.removeItem(S.SAVE_KEY + ':at');
   params.delete('reset'); history.replaceState(null, '', location.pathname + (params.size ? '?' + params : ''));
@@ -37,24 +41,33 @@ function catchUp(secs) {
 }
 let offline = 0;
 if (savedAt && game.time > 0 && (Date.now() - savedAt) / 1000 > 30) offline = catchUp((Date.now() - savedAt) / 1000);
-const save = () => { localStorage.setItem(S.SAVE_KEY, S.serialize(game)); localStorage.setItem(S.SAVE_KEY + ':at', String(Date.now())); };
-setInterval(save, 5000); addEventListener('pagehide', save); addEventListener('visibilitychange', () => document.hidden && save());
+let lastSave = Date.now();
+const save = () => { localStorage.setItem(S.SAVE_KEY, S.serialize(game)); localStorage.setItem(S.SAVE_KEY + ':at', String(Date.now())); lastSave = Date.now(); };
+let wipe = false; // set when the save was replaced on purpose: don't let pagehide write the old farm back
+const autosave = () => { if (!wipe) save(); };
+setInterval(autosave, 5000); addEventListener('pagehide', autosave); addEventListener('visibilitychange', () => document.hidden && autosave());
 
 // ---------- scene ----------
 const canvas = document.getElementById('c');
 const { engine, scene, cam, shadows } = createScene(canvas);
 const world = new World(scene, shadows, game);
-if (innerWidth < 760) cam.target.z = 5; // narrow screens: the shop is a bottom sheet, so look a bit further south
+if (innerWidth < 760) cam.target.z = 3; // narrow screens: the shop is a bottom sheet, so look a bit further south
 const ents = new Entities(scene, shadows, game);
 const fx = new FX(scene);
+const life = new Life(scene, game); life.enabled = settings.life;
 let pigSnd = null;
-// music: the original in-house soundtrack (view/music.js, Tone.js), loaded lazily on the first click; M toggles it
-let music = null, musicOn = localStorage.getItem('truffle-v2:music') !== '0';
-const startMusic = () => { if (music || !musicOn) return; music = 'loading';
-  import('./view/music.js').then(m => { music = m.createMusic(audio()); music.setVolume?.(0.45); return music.start(); }).catch(e => { console.warn('[music]', e); music = null; }); };
-const startAudio = () => { if (!audioStarted()) { audio(); pigSnd = createPigSounds(audio(), sfxOut()); } startMusic(); };
-addEventListener('keydown', e => { if (e.code !== 'KeyM') return; musicOn = !musicOn; localStorage.setItem('truffle-v2:music', musicOn ? '1' : '0');
-  if (musicOn) { if (music && music !== 'loading') music.setVolume?.(0.45); else startMusic(); } else if (music && music !== 'loading') music.setVolume?.(0); });
+// music: the original in-house soundtrack (view/music.js, Tone.js), loaded lazily on the first click; volumes from the settings menu
+let music = null;
+const musicVol = () => settings.music * 0.65;
+const startMusic = () => { if (music || !settings.music) return; music = 'loading';
+  import('./view/music.js').then(m => { music = m.createMusic(audio()); music.setVolume?.(musicVol()); return music.start(); }).catch(e => { console.warn('[music]', e); music = null; }); };
+const applySettings = () => {
+  if (audioStarted()) setVolumes({ sfx: settings.sfx });
+  if (music && music !== 'loading') music.setVolume?.(musicVol()); else if (audioStarted()) startMusic();
+  life.enabled = settings.life;
+};
+const startAudio = () => { if (!audioStarted()) { audio(); setVolumes({ sfx: settings.sfx }); pigSnd = createPigSounds(audio(), sfxOut()); } startMusic(); };
+addEventListener('keydown', e => { if (e.code !== 'KeyM') return; settings.music = settings.music ? 0 : 0.7; saveSettings(settings); applySettings(); });
 const oink = (kind, what = 'oink', gain = 0.6) => pigSnd?.[what]?.({ pitch: kind === 'potbelly' ? 0.85 : 1.1, gain });
 
 // ---------- actions (shop + clicks) ----------
@@ -64,12 +77,32 @@ const actions = {
   plant: kind => { startAudio(); if (!S.plantTree(game, kind)) sfx.nope(); },
   upgrade: k => { startAudio(); if (!S.buyUpgrade(game, k)) sfx.nope(); else ui.flash('up-' + k); },
   landHint: () => { startAudio(); landPulse = 3; },
-  fair: () => { startAudio(); if (S.goToFair(game)) { sfx.chime(); save(); localStorage.setItem('truffle-v2:fairToast', '1'); setTimeout(() => location.reload(), 400); } },
+  fair: () => { startAudio(); if (S.goToFair(game)) { sfx.chime(); save(); localStorage.setItem('truffle-v2:fairToast', '1'); sessionStorage.setItem('truffle-v2:skipMenu', '1'); setTimeout(() => location.reload(), 400); } },
 };
 const ui = new UI(game, actions);
 if (localStorage.getItem('truffle-v2:fairToast')) { localStorage.removeItem('truffle-v2:fairToast'); ui.toast(`🎀 The judges loved your truffles! You have <b>${game.ribbons}</b> ribbons: every truffle sells for <b>+${Math.round(game.ribbons * E.FAIR.perRibbon * 100)}%</b>`); }
 if (offline) ui.toast(`While you were away (${Math.round(offline.secs / 60)} min) your pigs made <b>${fmt(offline.coins)}</b> 🪙`);
 let landPulse = 0;
+
+// ---------- main menu ----------
+const started = () => game.stats.byHand > 0 || game.pigs.length > 0 || game.time > 120;
+const ago = () => { const s = Math.round((Date.now() - lastSave) / 1000); return s < 5 ? 'saved just now' : s < 90 ? `saved ${s} s ago` : `saved ${Math.round(s / 60)} min ago`; };
+const restart = () => { sessionStorage.setItem('truffle-v2:skipMenu', '1'); location.reload(); };
+let menuIdle = true;
+const menu = new Menu(ui.root, {
+  settings, hasFarm: started, savedAgo: ago,
+  onPlay: () => { menuIdle = false; startAudio(); },
+  onSettings: applySettings,
+  onNew: () => { wipe = true; localStorage.removeItem(S.SAVE_KEY); localStorage.removeItem(S.SAVE_KEY + ':at'); restart(); },
+  exportCode: () => { save(); return encodeSave(S.serialize(game)); },
+  importCode: code => {
+    const json = decodeSave(code), g = json && S.load(json); if (!g) return false;
+    localStorage.setItem(S.SAVE_KEY + ':backup-' + Date.now(), S.serialize(game)); // the farm being replaced, just in case
+    wipe = true; localStorage.setItem(S.SAVE_KEY, json); localStorage.setItem(S.SAVE_KEY + ':at', String(Date.now()));
+    setTimeout(restart, 700); return true;
+  },
+});
+if (params.has('play') || sessionStorage.getItem('truffle-v2:skipMenu')) { sessionStorage.removeItem('truffle-v2:skipMenu'); menuIdle = false; } else menu.show();
 
 // screen position of a world point
 const toScreen = (x, y, z) => {
@@ -98,10 +131,12 @@ function click(h) {
   else if (h.type === 'cart') { if (!S.sell(game)) sfx.nope(); }
   else if (h.type === 'land') { if (!S.buyLand(game, h.key)) { sfx.nope(); ui.toast(`This plot costs <b>${fmt(E.landCost(game))}</b> 🪙`); } }
 }
-let down = null, mouse = { x: -1, y: -1 }, hovered = null;
-canvas.addEventListener('pointerdown', e => { if (e.button === 0) down = { x: e.clientX, y: e.clientY }; });
-canvas.addEventListener('pointerup', e => { if (e.button === 0 && down && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 6) click(hover(e.clientX, e.clientY)); down = null; });
-canvas.addEventListener('pointermove', e => { mouse = { x: e.clientX, y: e.clientY }; });
+let mouse = { x: -1, y: -1 }, hovered = null, touchCard = 0;
+setupControls(canvas, cam, {
+  onHover: (x, y) => { mouse = { x, y }; },
+  // a tap: play it; on touch there's no hover, so show the pig card of what was tapped for a moment
+  onTap: (x, y, type) => { const h = hover(x, y); click(h); if (type !== 'mouse') { mouse = { x, y }; touchCard = 2.5; } },
+});
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 const keys = {};
 addEventListener('keydown', e => { keys[e.code] = true; });
@@ -164,9 +199,12 @@ engine.runRenderLoop(() => {
   const mx = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0), mz = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0);
   if (mx || mz) { cam.target.x += (fwdX * mz - fwdZ * mx) * pan; cam.target.z += (fwdZ * mz + fwdX * mx) * pan; }
   { const ext = Math.max(...Object.keys(game.plots).map(k => { const c = F.plotCenter(k); return Math.max(Math.abs(c.x), Math.abs(c.z)); })) + F.PLOT / 2;
-    const want = Math.max(19, ext * 2.3); if (!fitRadius) cam.radius = want; if (fitRadius < want) { fitRadius = want; } if (cam.radius < fitRadius - 0.05 && fitAnim > 0) { cam.radius += (fitRadius - cam.radius) * Math.min(1, dt * 1.5); fitAnim -= dt; } }
+    /* portrait phones: back off so the width fits */ const aspect = canvas.clientWidth / Math.max(1, canvas.clientHeight), want = Math.max(19, ext * 2.3) / Math.min(1, aspect * 1.5); if (!fitRadius) cam.radius = want; if (fitRadius < want) { fitRadius = want; } if (cam.radius < fitRadius - 0.05 && fitAnim > 0) { cam.radius += (fitRadius - cam.radius) * Math.min(1, dt * 1.5); fitAnim -= dt; } }
   const lim = (F.GRID + 0.5) * F.PLOT; cam.target.x = Math.max(-lim, Math.min(lim, cam.target.x)); cam.target.z = Math.max(-lim, Math.min(lim, cam.target.z));
   ents.update(t, dt);
+  if (touchCard > 0 && (touchCard -= dt) <= 0) mouse = { x: -1, y: -1 };
+  if (menu.open && menuIdle) cam.alpha += dt * 0.04; // the title screen: the farm slowly turning behind the menu
+  life.update(t, dt);
   hovered = mouse.x >= 0 ? hover(mouse.x, mouse.y) : null;
   canvas.style.cursor = hovered ? 'pointer' : 'default';
   { const pig = hovered?.type === 'pig' && game.pigs.find(p => p.id === hovered.id); ui.pigCard(pig, pig && toScreen(pig.x, F.heightAt(pig.x, pig.z) + 1.1, pig.z)); }
@@ -181,7 +219,7 @@ addEventListener('resize', () => engine.resize());
 // ---------- debug API (bots and me) ----------
 window.game = {
   get g() { return game; }, get pigSnd() { return pigSnd; }, S, E, F, scene, cam, engine, ui, actions, toScreen, hover, click, save,
-  reset() { localStorage.removeItem(S.SAVE_KEY); localStorage.removeItem(S.SAVE_KEY + ':at'); location.reload(); },
+  reset() { wipe = true; localStorage.removeItem(S.SAVE_KEY); localStorage.removeItem(S.SAVE_KEY + ':at'); location.reload(); },
   give(c) { game.coins += c; },
   skip(secs) { S.advance(game, secs, 0.1); for (const ev of S.takeEvents(game)) if (ev.type === 'land') world.refresh(); },
   pause(v = true) { paused = v; },
