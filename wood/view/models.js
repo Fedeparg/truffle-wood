@@ -14,6 +14,8 @@ export const PAL = {
   stone: lin(0xa39cab), stoneDark: lin(0x7d7688), moss: lin(0x7f9a48),
   wood: lin(0x9a6a40), woodDark: lin(0x6e4a2c), cloth: lin(0xd8573f), cloth2: lin(0xf3e4c6), rope: lin(0xcdb58a),
   grass: lin(0x7f9a3e), grassTip: lin(0xb8b04e),
+  limestone: lin(0xbfb59c), limeDark: lin(0x8f8670), lavender: lin(0x9a7fd1), lavenderDark: lin(0x6f5aa8), sage: lin(0x8d9a78),
+  reed: lin(0x6f9a46), reedTip: lin(0xa9b55a), cattail: lin(0x6b4128), petal: [lin(0xf6f1e4), lin(0xf3d35a), lin(0xe98fa6)],
   truffle: lin(0x2e221d), wart: lin(0x4a372c), white: lin(0xe6d3a8), whiteDark: lin(0xc9b182), burgundy: lin(0x5a2f2a), burgundyDark: lin(0x7a4536),
   dirt: lin(0x6e4e34), dirtDark: lin(0x4a3424), gold: lin(0xf6d36b), goldDark: lin(0xd99a2b), goldGlow: [2.4, 1.7, 0.45], goldGlowDark: [1.6, 0.95, 0.2],
 };
@@ -85,6 +87,42 @@ export function rock(seed) {
   const b = new Builder();
   b.add('sphere', { at: [0, 0.2, 0], size: [1, 0.7, 0.9], ink: 0.03, lumpy: 0.22, seed, shade: 0.4,
     tint: (x, y, z, ny) => (ny > 0.55 ? mixc(PAL.stone, PAL.moss, Math.min(1, (ny - 0.55) * 4)) : PAL.stone) });
+  return b;
+}
+export function limestone(seed) { // pale, flat-topped hill rock
+  const b = new Builder();
+  b.add('sphere', { at: [0, 0.2, 0], size: [1.1, 0.75, 0.9], ink: 0.03, lumpy: 0.25, seed, shade: 0.35,
+    tint: (x, y, z, ny) => mixc(PAL.limeDark, PAL.limestone, Math.max(0, Math.min(1, ny + 0.3))) });
+  return b;
+}
+export function lavender(seed) { // a grey-green mound with purple spikes
+  const r = rng(seed), b = new Builder();
+  b.add('sphere', { at: [0, 0.12, 0], size: [0.42, 0.3, 0.42], color: PAL.sage, ink: 0.02, lumpy: 0.2, seed, shade: 0.4 });
+  for (let k = 0; k < 7; k++) {
+    const a = k * 0.9 + r(), d = 0.12 + r() * 0.15;
+    b.add('cone', { at: [Math.cos(a) * d, 0.25, Math.sin(a) * d], size: [0.05, 0.45 + r() * 0.15, 0.05], tilt: Math.cos(a) * 0.3, yaw: a,
+      tint: (x, y) => mixc(PAL.lavenderDark, PAL.lavender, Math.min(1, (y - 0.3) * 3)) });
+  }
+  return b;
+}
+export function reeds(seed) { // tall stream reeds, a few with cattail heads
+  const r = rng(seed), b = new Builder();
+  for (let k = 0; k < 6; k++) {
+    const a = k * 1.1 + r(), d = r() * 0.2, h = 0.8 + r() * 0.6, t = Math.cos(a) * 0.12;
+    b.add('cone', { at: [Math.cos(a) * d, 0, Math.sin(a) * d], size: [0.035, h, 0.035], tilt: t, yaw: a,
+      tint: (x, y) => mixc(PAL.reed, PAL.reedTip, Math.min(1, y / 1.2)) });
+    if (k % 2 === 0) b.add('sphere', { at: [Math.cos(a) * d - Math.sin(t) * h * 0.85, h * 0.85, Math.sin(a) * d], size: [0.06, 0.16, 0.06], tilt: t,
+      color: PAL.cattail, ink: 0.012 });
+  }
+  return b;
+}
+export function flowers(seed) { // a little clump of meadow flowers
+  const r = rng(seed), b = new Builder(), c = PAL.petal[seed % 3];
+  for (let k = 0; k < 4; k++) {
+    const a = k * 1.6 + r(), d = 0.05 + r() * 0.15, h = 0.2 + r() * 0.15;
+    b.add('cyl', { at: [Math.cos(a) * d, 0, Math.sin(a) * d], size: [0.015, h, 0.015], color: PAL.grass });
+    b.add('sphere', { at: [Math.cos(a) * d, h, Math.sin(a) * d], size: [0.08, 0.05, 0.08], color: c, ink: 0.01 });
+  }
   return b;
 }
 export function tuft(seed) { // a clump of three rounded grass blades (thin capsules), sways in the wind

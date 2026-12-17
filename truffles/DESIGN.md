@@ -435,4 +435,11 @@ First-person 3D incremental in the browser: you **collect truffles** in an **aut
 - Saves use the key prefix `truffle-v2` (`truffle-v2:farm`).
 - **Assumption (owner can veto):** v2 builds its props (trees, cart, signs, truffles) in code as lumpy toon blobs instead of .glb files.
   It is faster to iterate in the prototype; they can be swapped for .glb models later.
+- **Biome looks** (real truffle places): meadow = green grass with flowers (oak, black truffle); stream = lush green with reeds and
+  cattails (Alba-style white truffle in damp poplar valleys); hills = dry ochre grass, limestone rocks and lavender (Burgundy/Provence
+  truffles on dry chalky slopes). Wild land is the same palette, darker.
+- Render note: the blob geometry is wound inside-out; trees and bushes keep it (it gives their inner ink seams, the look we like).
+  Models sunk in the ground (rocks, dig mounds) use `build(..., { solid: true })`, otherwise they look hollow.
+- Saves from an older version are migrated (missing fields filled from defaults); an unreadable save is copied to
+  `truffle-v2:farm:backup-<time>` before starting fresh, so progress is never silently lost.
 - Land is bought only by clicking the sign on a plot (a stray click on grass must never spend coins).

@@ -21,7 +21,7 @@ export class Entities {
     cart.position.set(F.CART.x, F.heightAt(F.CART.x, F.CART.z), F.CART.z + 0.3); cart.rotation.y = Math.PI; cart.scaling.setAll(0.62);
     shadows.addShadowCaster(cart); cart.receiveShadows = true; this.cart = cart;
     // spots: thin instances (mound always under a grown tree's spots; the truffle shows when ripe)
-    this.spotMesh = { mound: Mo.mound().build(scene, 'mound') };
+    this.spotMesh = { mound: Mo.mound().build(scene, 'mound', { solid: true }) };
     for (const kind of Object.keys(E.TRUFFLES)) this.spotMesh[kind] = Mo.truffle(kind).build(scene, 'truffle-' + kind);
     for (const m of Object.values(this.spotMesh)) { m.receiveShadows = true; shadows.addShadowCaster(m); m.alwaysSelectAsActiveMesh = true; if (m.metadata?.hull) m.metadata.hull.alwaysSelectAsActiveMesh = true; }
     this.mat = new B.Matrix(); this.q = new B.Quaternion(); this.v3 = new B.Vector3(); this.s3 = new B.Vector3();

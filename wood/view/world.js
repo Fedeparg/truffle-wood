@@ -8,7 +8,7 @@ import * as Mo from './models.js';
 
 const C = {
   owned: [lin(0x93a64a), lin(0x7d9840), lin(0xb2ad58)], wild: [lin(0x5f7a3c), lin(0x4e6834), lin(0x74803e)],
-  hills: [lin(0x8f9e56), lin(0x7a8a4a)], stream: [lin(0x7fa05a), lin(0x6a9258)],
+  hills: [lin(0xb4ad6a), lin(0x9c9a5c), lin(0xcabf86)], stream: [lin(0x5f9a4c), lin(0x4f8a48), lin(0x78a856)],
   bank: lin(0x6b5640), forest: lin(0x4c6134), path: lin(0xc9aa7c),
 };
 const HALF = 70, STEP = 0.7;
@@ -22,7 +22,13 @@ export class World {
       tuft: Mo.tuft(3).build(scene, 'tuft', { wind: true }),
       post: Mo.post().build(scene, 'post'), rail: Mo.rail().build(scene, 'rail'),
       sign: Mo.sign().build(scene, 'sign'),
+      flowers: [0, 1, 2].map(i => Mo.flowers(i).build(scene, 'flowers' + i, { wind: true })),
+      reeds: Mo.reeds(4).build(scene, 'reeds', { wind: true }),
+      lavender: Mo.lavender(6).build(scene, 'lavender', { wind: true }),
+      limestone: Mo.limestone(8).build(scene, 'limestone', { solid: true }),
     };
+    shadows.addShadowCaster(this.models.limestone); // no receiveShadows: its flat top gets shadow acne
+    for (const m of [...this.models.flowers, this.models.reeds, this.models.lavender]) m.receiveShadows = true;
     for (const m of [...this.models.bush, this.models.post, this.models.rail, this.models.sign]) { shadows.addShadowCaster(m); m.receiveShadows = true; }
     this.models.tuft.receiveShadows = true;
     this.refresh();
@@ -45,10 +51,10 @@ export class World {
     for (let k = 0; k < W * W; k++) {
       const x = pos[k * 3], z = pos[k * 3 + 2], n1 = fbm(x / 9, z / 9, 21), n2 = fbm(x / 3, z / 3, 33);
       const pk = F.plotAt(x, z), owned = plots[pk], inside = F.inGrid(pk);
-      let pal = owned ? C.owned : C.wild;
-      if (owned && F.biomeOf(pk) === 'hills') pal = [mixc(C.owned[0], C.hills[0], 0.6), mixc(C.owned[1], C.hills[1], 0.6), C.owned[2]];
-      if (owned && F.biomeOf(pk) === 'stream') pal = [mixc(C.owned[0], C.stream[0], 0.6), mixc(C.owned[1], C.stream[1], 0.6), C.owned[2]];
+      // each biome has its own grass: dry ochre on the limestone hills, lush green by the stream; wild land is the same, darker
+      const bio = C[F.biomeOf(pk)] || C.owned, pal = [0, 1, 2].map(i => mixc(C.owned[i], bio[i], bio === C.owned ? 0 : 0.75));
       let c = mixc(pal[0], pal[1], 0.5 + 0.5 * n1); c = mixc(c, pal[2], Math.max(0, n2) * 0.5);
+      if (!owned) c = mixc(c, C.wild[0], 0.45);
       if (!inside) c = mixc(c, C.forest, 0.55);
       const sd = Math.abs(x - F.streamX(z)); if (sd < 2) c = mixc(c, C.bank, Math.min(1, (2 - sd) * 0.8));
       // a worn patch in front of the cart
@@ -90,6 +96,7 @@ export class World {
   // overgrowth on land for sale, fences around the owned land, grass tufts, signs on buyable plots
   refresh() {
     const g = this.game, r = rng(5), bushes = [[], [], []], tufts = [], posts = [], rails = [], signs = [];
+    const flowers = [[], [], []], reeds = [], lavender = [], limes = [], none = [{ x: 0, y: -99, z: 0, s: 0 }];
     this.colourGround();
     for (let px = -F.GRID; px <= F.GRID; px++) for (let pz = -F.GRID; pz <= F.GRID; pz++) {
       const k = F.key(px, pz), c = F.plotCenter(k), owned = g.plots[k];
@@ -98,6 +105,20 @@ export class World {
         const x = c.x + (pr() - 0.5) * F.PLOT * 0.9, z = c.z + (pr() - 0.5) * F.PLOT * 0.9;
         if (Math.abs(x - F.streamX(z)) < 1.8) continue;
         bushes[i % 3].push({ x, y: F.heightAt(x, z) - 0.05, z, s: 0.45 + pr() * 0.35, yaw: pr() * 6 });
+      }
+      // biome dressing: flowers in the meadow, reeds along the stream, lavender and limestone on the hills
+      const bio = F.biomeOf(k), slots = [...Array(F.SLOTS).keys()].map(i => F.slotPos(k, i));
+      for (let i = 0; i < (owned ? 14 : 8); i++) {
+        const x = c.x + (pr() - 0.5) * F.PLOT * 0.95, z = c.z + (pr() - 0.5) * F.PLOT * 0.95, sd = Math.abs(x - F.streamX(z));
+        if (sd < 1.2 || Math.hypot(x - F.CART.x, z - F.CART.z) < 2.6) continue;
+        if (slots.some(p => Math.hypot(x - p.x, z - p.z) < 2.2)) continue; // keep the truffle rings around tree slots clear
+        const it = { x, y: F.heightAt(x, z), z, s: 0.8 + pr() * 0.5, yaw: pr() * 6 };
+        if (bio === 'meadow') flowers[i % 3].push(it);
+        else if (bio === 'hills') {
+          if (i % 3) { lavender.push(it); continue; }
+          limes.push({ ...it, s: 0.6 + pr() * 0.6, y: it.y - 0.1 });
+        }
+        else if (sd < 3.2) reeds.push(it); else if (i % 2) flowers[0].push(it);
       }
       const n = owned ? 70 : 25;
       for (let i = 0; i < n; i++) {
@@ -127,6 +148,10 @@ export class World {
     placeInstances(this.models.post, posts.length ? posts : [{ x: 0, y: -99, z: 0, s: 0 }]);
     placeInstances(this.models.rail, rails.length ? rails : [{ x: 0, y: -99, z: 0, s: 0 }]);
     placeInstances(this.models.sign, signs.length ? signs : [{ x: 0, y: -99, z: 0, s: 0 }]);
+    this.models.flowers.forEach((m, i) => placeInstances(m, flowers[i].length ? flowers[i] : none));
+    placeInstances(this.models.reeds, reeds.length ? reeds : none);
+    placeInstances(this.models.lavender, lavender.length ? lavender : none);
+    placeInstances(this.models.limestone, limes.length ? limes : none);
     this.signs = signs;
   }
 }

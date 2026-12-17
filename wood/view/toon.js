@@ -158,6 +158,9 @@ export class Builder {
     const M = mats(scene), mesh = new B.Mesh(name, scene), vd = new B.VertexData();
     vd.positions = this.p; vd.normals = this.n; vd.colors = this.c; vd.indices = this.i; vd.applyToMesh(mesh);
     mesh.material = opts.wind ? M.windy : M.lit; mesh.isPickable = false;
+    // The blob geometry is wound inside-out, so by default we see each blob's far inner wall; that gives trees and bushes their
+    // inner ink seams (the look we keep). Models half sunk in the ground (rocks, mounds) need their real outside: opts.solid.
+    if (opts.solid) mesh.overrideMaterialSideOrientation = B.Material.CounterClockWiseSideOrientation;
     if (this.hp.length) {
       const hull = new B.Mesh(name + 'Ink', scene), hd = new B.VertexData();
       hd.positions = this.hp; hd.indices = this.hi; hd.applyToMesh(hull);
