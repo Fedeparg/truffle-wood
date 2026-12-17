@@ -111,8 +111,8 @@ b, h3, .chip, .row .name, .float, .toast, .hint, .sell { font-family: 'Fredoka',
     font-family: 'Fredoka', sans-serif; font-weight: 600; font-size: 15px; color: var(--wood); padding: 8px 0 6px; cursor: pointer; }
   .grab i { width: 36px; height: 5px; border-radius: 3px; background: #d8c3a5; }
   .menubtn { left: auto; right: 8px; top: 8px; bottom: auto; width: 38px; height: 38px; font-size: 18px; border-radius: 12px; }
-  .turnbar { left: auto; right: 8px; top: 54px; bottom: auto; flex-direction: column; } .turnbar button { width: 38px; height: 38px; font-size: 18px; border-radius: 12px; }
-  .mutebtn { left: auto; right: 52px; top: 8px; bottom: auto; width: 38px; height: 38px; font-size: 16px; border-radius: 12px; }
+  /* phones: only ☰ in the corner. Turning is a two-finger twist; sound lives in Settings (owner: the corner was too busy) */
+  .turnbar, .mutebtn { display: none; }
   .row { min-height: 46px; }
   .top { top: 8px; left: 8px; gap: 6px; flex-wrap: wrap; }
   .chip { padding: 3px 9px 3px 7px; border-radius: 12px; } .chip b { font-size: 19px; } .chip .ic { font-size: 17px; } .chip small { display: none; }
