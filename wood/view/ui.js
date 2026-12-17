@@ -108,9 +108,9 @@ export class UI {
         sub: max ? U.show(U.value(l)) : `${U.show(U.value(l))} → ${U.show(U.value(l + 1))}`, cost: c, can: g.coins >= c, done: max });
     }
     this.updateHint();
-    const rush = g.rushT > 0, party = g.pigs.length && g.pigs.every(p => p.happy > 0);
+    const rush = g.rushT > 0, party = g.partyT > 0;
     this.buff ||= Object.assign(el('div', 'buff'), {}); if (!this.buff.parentNode) this.top.append(this.buff);
-    this.buff.innerHTML = rush ? `🍄 Truffle rush ${Math.ceil(g.rushT)}s` : party ? `💗 Pig party` : ''; this.buff.style.display = rush || party ? '' : 'none';
+    this.buff.innerHTML = rush ? `🍄 Truffle rush ${Math.ceil(g.rushT)}s` : party ? `💗 Pig party ${Math.ceil(g.partyT)}s` : ''; this.buff.style.display = rush || party ? '' : 'none';
   }
   updateHint() {
     const g = this.game, s = g.stats;
@@ -139,7 +139,7 @@ export class UI {
       const e = this.tags[i] || (this.tags[i] = Object.assign(el('div', 'tag'), { onclick: null }));
       if (!e.parentNode) this.root.append(e);
       e.style.display = p.behind ? 'none' : ''; e.style.left = p.x + 'px'; e.style.top = p.y + 'px';
-      e.innerHTML = `🪙 ${fmt(cost)}`; e.classList.toggle('can', can);
+      e.innerHTML = `🪙 ${fmt(cost)}`; e.classList.toggle('can', can); e.classList.toggle('pulse', !can);
     });
     for (let i = list.length; i < this.tags.length; i++) this.tags[i].style.display = 'none';
   }

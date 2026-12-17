@@ -108,7 +108,7 @@ export function pet(g, pigId) {
 export const GOLDEN = { every: [70, 130], life: 13, rush: 20 };
 export const GOLDEN_PRIZES = ['rush', 'coins', 'party'];
 function stepGolden(g, dt) {
-  g.rushT = Math.max(0, g.rushT - dt);
+  g.rushT = Math.max(0, g.rushT - dt); g.partyT = Math.max(0, (g.partyT || 0) - dt);
   if (g.golden) { g.golden.ttl -= dt; if (g.golden.ttl <= 0) { g.golden = null; emit(g, 'goldenGone', {}); } return; }
   if ((g.goldenT -= dt) > 0 || g.time < 40) return;
   const w = wanderPoint(g); g.golden = { x: w.x, z: w.z, ttl: GOLDEN.life };
@@ -124,7 +124,7 @@ export function catchGolden(g) {
   let coins = 0;
   if (prize === 'rush') { g.rushT = GOLDEN.rush; for (const t of g.trees) if (mature(t)) for (const s of t.spots) s.g = 1; }
   if (prize === 'coins') { coins = Math.round(incomeEstimate(g)); g.coins += coins; g.stats.earned += coins; g.season.earned += coins; g.lifetime.earned += coins; }
-  if (prize === 'party') for (const p of g.pigs) p.happy = Math.max(p.happy, 30);
+  if (prize === 'party') { g.partyT = 30; for (const p of g.pigs) p.happy = Math.max(p.happy, 30); }
   emit(g, 'caught', { prize, coins, x, z }); return prize;
 }
 

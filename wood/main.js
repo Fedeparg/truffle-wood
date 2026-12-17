@@ -24,12 +24,16 @@ if (params.has('reset')) { // wipe once, then drop the flag so a later reload do
 // ---------- load (with offline progress, up to 8 h) ----------
 let game = S.load(localStorage.getItem(S.SAVE_KEY) || '') || S.createGame(Math.floor(Math.random() * 1e6));
 const savedAt = Number(localStorage.getItem(S.SAVE_KEY + ':at') || 0);
-let offline = 0;
-if (savedAt && game.time > 0) {
-  offline = Math.min(8 * 3600, (Date.now() - savedAt) / 1000);
-  if (offline > 30) { const c0 = game.coins + S.stockValue(game); S.advance(game, offline, 0.25); S.takeEvents(game); offline = { secs: offline, coins: game.coins + S.stockValue(game) - c0 }; }
-  else offline = 0;
+// catch up on time the game didn't see (closed or background tab): same sim, bigger steps, capped at 8 h
+const OFFLINE_CAP = 8 * 3600;
+function catchUp(secs) {
+  secs = Math.min(OFFLINE_CAP, secs); const c0 = game.coins + S.stockValue(game), plots = Object.keys(game.plots).length;
+  S.advance(game, secs, secs > 600 ? 0.25 : 0.1);
+  const evs = S.takeEvents(game);
+  return { secs, coins: game.coins + S.stockValue(game) - c0, land: Object.keys(game.plots).length !== plots, evs };
 }
+let offline = 0;
+if (savedAt && game.time > 0 && (Date.now() - savedAt) / 1000 > 30) offline = catchUp((Date.now() - savedAt) / 1000);
 const save = () => { localStorage.setItem(S.SAVE_KEY, S.serialize(game)); localStorage.setItem(S.SAVE_KEY + ':at', String(Date.now())); };
 setInterval(save, 5000); addEventListener('pagehide', save); addEventListener('visibilitychange', () => document.hidden && save());
 
@@ -37,6 +41,7 @@ setInterval(save, 5000); addEventListener('pagehide', save); addEventListener('v
 const canvas = document.getElementById('c');
 const { engine, scene, cam, shadows } = createScene(canvas);
 const world = new World(scene, shadows, game);
+if (innerWidth < 760) cam.target.z = 5; // narrow screens: the shop is a bottom sheet, so look a bit further south
 const ents = new Entities(scene, shadows, game);
 const fx = new FX(scene);
 let pigSnd = null;
@@ -79,10 +84,7 @@ function hover(mx, my) {
   for (const p of game.pigs) { const q = toScreen(p.x, F.heightAt(p.x, p.z) + 0.35, p.z); test(q.x, q.y, { type: 'pig', id: p.id }, 40); }
   { const q = toScreen(F.CART.x, F.heightAt(F.CART.x, F.CART.z) + 1.1, F.CART.z); test(q.x, q.y, { type: 'cart' }, 60); }
   for (const s of world.signs) { const q = toScreen(s.x, s.y + 1.5, s.z); test(q.x, q.y, { type: 'land', key: s.key }, 50); }
-  if (best) return best;
-  const r = canvas.getBoundingClientRect(), pick = scene.pick(mx - r.left, my - r.top, m => m === world.ground);
-  if (pick?.hit) { const k = F.plotAt(pick.pickedPoint.x, pick.pickedPoint.z); if (F.buyablePlots(game.plots).includes(k)) return { type: 'land', key: k }; }
-  return null;
+  return best; // land is bought only by clicking its sign (a click on the grass must never spend coins)
 }
 function click(h) {
   startAudio();
@@ -143,7 +145,10 @@ function onEvent(ev) {
 
 // ---------- loop ----------
 let fitRadius = 0, fitAnim = 0, t = 0, paused = false, timeScale = Number(params.get('speed') || 1), autoplay = null;
+let wall = performance.now();
 engine.runRenderLoop(() => {
+  const now = performance.now(), gap = (now - wall) / 1000; wall = now;
+  if (gap > 1.5 && !paused) { const r = catchUp(gap); if (r.land) world.refresh(); if (r.secs > 20) ui.toast(`While you were away your pigs made <b>${fmt(r.coins)}</b> 🪙`); }
   const dt = Math.min(engine.getDeltaTime() / 1000, 0.1); t += dt; scene.metadata.time = t;
   if (!paused) {
     const n = Math.max(1, Math.round(timeScale));
@@ -163,7 +168,8 @@ engine.runRenderLoop(() => {
   canvas.style.cursor = hovered ? 'pointer' : 'default';
   { const pig = hovered?.type === 'pig' && game.pigs.find(p => p.id === hovered.id); ui.pigCard(pig, pig && toScreen(pig.x, F.heightAt(pig.x, pig.z) + 1.1, pig.z)); }
   ui.update(dt);
-  { const can = game.coins >= E.landCost(game); ui.landTags(can ? world.signs.map(sg => toScreen(sg.x, sg.y + 2.0, sg.z)) : [], E.landCost(game), can); }
+  landPulse = Math.max(0, landPulse - dt);
+  { const can = game.coins >= E.landCost(game); ui.landTags(can || landPulse > 0 ? world.signs.map(sg => toScreen(sg.x, sg.y + 2.0, sg.z)) : [], E.landCost(game), can); }
   if (game.golden && Math.random() < 0.3) fx.burst(fx.gold, game.golden.x, F.heightAt(game.golden.x, game.golden.z) + 0.35, game.golden.z, 1);
   scene.render();
 });
@@ -176,6 +182,7 @@ window.game = {
   give(c) { game.coins += c; },
   skip(secs) { S.advance(game, secs, 0.1); for (const ev of S.takeEvents(game)) if (ev.type === 'land') world.refresh(); },
   pause(v = true) { paused = v; },
+  catchUp(secs) { const r = catchUp(secs); if (r.land) world.refresh(); return { secs: r.secs, coins: Math.round(r.coins) }; },
   speed(x) { timeScale = x; },
   // fast-forward with the autoplayer, independent of the render loop (works in a hidden pane)
   fast(seconds) { if (!autoplay) this.autoplay(); for (let k = 0; k < seconds * 10; k++) { S.step(game, 0.1); autoplay(0.1); for (const ev of S.takeEvents(game)) if (ev.type === 'land') world.refresh(); } return this.summary(); },

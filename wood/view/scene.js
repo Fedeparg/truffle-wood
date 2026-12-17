@@ -19,9 +19,9 @@ export function createScene(canvas) {
   scene.fogMode = B.Scene.FOGMODE_EXP2; scene.fogColor = LOOK.fog; scene.fogDensity = LOOK.fogDensity;
 
   // diorama camera: right-drag orbits, wheel zooms, WASD / middle-drag pans (left click is for playing)
-  const cam = new B.ArcRotateCamera('cam', Math.PI / 2 + 0.45, 0.88, 19, new B.Vector3(0, 0, 0), scene);
+  const cam = new B.ArcRotateCamera('cam', Math.PI / 2 + 0.45, 0.7, 19, new B.Vector3(0, 0, 0), scene);
   cam.minZ = 0.3; cam.maxZ = 900; cam.fov = 0.72;
-  cam.lowerBetaLimit = 0.45; cam.upperBetaLimit = 1.22; cam.lowerRadiusLimit = 9; cam.upperRadiusLimit = 70;
+  cam.lowerBetaLimit = 0.35; cam.upperBetaLimit = 1.15; cam.lowerRadiusLimit = 9; cam.upperRadiusLimit = 70;
   cam.wheelDeltaPercentage = 0.01; cam.inertia = 0.82; cam.panningInertia = 0.82;
   cam.attachControl(canvas, true);
   cam.inputs.attached.pointers.buttons = [1, 2]; cam.inputs.attached.pointers._panningMouseButton = 1; cam.panningSensibility = 60;
