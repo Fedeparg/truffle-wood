@@ -1,0 +1,124 @@
+// DOM interface: top bar (coins, rate, stock), the shop panel on the right, onboarding hints, toasts and floating numbers.
+import * as E from '../core/economy.js';
+import * as F from '../core/farm.js';
+import * as S from '../core/sim.js';
+
+export const fmt = n => {
+  n = Math.floor(n);
+  if (n < 10000) return n.toLocaleString('en-US');
+  const u = ['', 'k', 'M', 'B', 'T']; let i = 0; while (n >= 1000 && i < u.length - 1) { n /= 1000; i++; }
+  return n.toFixed(n < 10 ? 2 : n < 100 ? 1 : 0) + u[i];
+};
+const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
+const ICON = { coin: '🪙', pig: '🐷', oak: '🌳', poplar: '🌲', hazel: '🌰', black: '⚫', white: '⚪', burgundy: '🟤',
+  trowel: '🧤', snout: '👃', trotters: '🐾', dig: '⛏️', basket: '🧺', muzzle: '😷', pet: '💗', spores: '🍄', compost: '🪱', grading: '⭐', seller: '🧑‍🌾', land: '🪧' };
+
+export class UI {
+  constructor(game, actions) {
+    this.game = game; this.actions = actions; this.rows = new Map(); this.earn = [];
+    const root = this.root = el('div', 'ui'); document.body.append(root);
+    this.top = el('div', 'top');
+    this.top.innerHTML = `<div class="chip coins"><span class="ic">${ICON.coin}</span><b id="coins">0</b><small id="rate"></small></div>
+      <div class="chip stock" title="Truffles waiting at the cart"><span class="ic">🧺</span><b id="stock">0</b><small id="stockv"></small></div>
+      <button class="sell" id="sell">Sell</button>`;
+    root.append(this.top);
+    this.top.querySelector('#sell').onclick = () => actions.sell();
+    this.shop = el('div', 'shop'); root.append(this.shop);
+    this.hint = el('div', 'hint'); root.append(this.hint);
+    this.toasts = el('div', 'toasts'); root.append(this.toasts);
+    this.floats = el('div', 'floats'); root.append(this.floats);
+    this.tip = el('div', 'tip'); root.append(this.tip);
+    this.buildShop();
+  }
+  section(title) { const s = el('div', 'sec'); s.append(el('h3', '', title)); this.shop.append(s); return s; }
+  row(parent, id, icon, onBuy) {
+    const r = el('button', 'row');
+    r.innerHTML = `<span class="ic">${icon}</span><span class="txt"><b class="name"></b><small class="sub"></small></span><span class="cost"></span>`;
+    r.onclick = () => onBuy(); parent.append(r); this.rows.set(id, r); return r;
+  }
+  buildShop() {
+    const farm = this.section('Farm');
+    this.row(farm, 'pig', ICON.pig, () => this.actions.buyPig());
+    for (const kind of Object.keys(E.TREES)) this.row(farm, 'tree-' + kind, ICON[kind], () => this.actions.plant(kind));
+    this.row(farm, 'land', ICON.land, () => this.actions.landHint());
+    const up = this.section('Upgrades');
+    for (const k of E.UPGRADE_ORDER) this.row(up, 'up-' + k, ICON[k], () => this.actions.upgrade(k)).onmouseenter = e => this.showTip(k, e);
+    this.shop.addEventListener('mouseleave', () => (this.tip.style.display = 'none'));
+  }
+  showTip(k, e) {
+    const g = this.game, U = E.UPGRADES[k], l = E.level(g, k), now = U.show(U.value(l)), next = E.maxed(g, k) ? 'max' : U.show(U.value(l + 1));
+    this.tip.innerHTML = `<b>${U.name}</b> <small>level ${l}/${U.max}</small><p>${U.desc}</p><p class="delta">${now} → <b>${next}</b></p>`;
+    const r = e.currentTarget.getBoundingClientRect();
+    Object.assign(this.tip.style, { display: 'block', top: `${r.top}px`, right: `${innerWidth - r.left + 8}px` });
+  }
+  setRow(id, { name, sub, cost, can, hidden, done }) {
+    const r = this.rows.get(id); if (!r) return;
+    r.style.display = hidden ? 'none' : '';
+    if (hidden) return;
+    r.querySelector('.name').textContent = name; r.querySelector('.sub').textContent = sub;
+    r.querySelector('.cost').innerHTML = done ? '✓' : `${ICON.coin} ${fmt(cost)}`;
+    r.classList.toggle('can', !!can && !done); r.classList.toggle('done', !!done);
+  }
+  update(dt) {
+    const g = this.game, $ = id => this.root.querySelector('#' + id);
+    $('coins').textContent = fmt(g.coins);
+    const now = g.time; this.earn = this.earn.filter(e => now - e.t < 60);
+    const perMin = this.earn.reduce((s, e) => s + e.v, 0) * (60 / Math.max(10, Math.min(60, now - (this.earn[0]?.t ?? now))));
+    $('rate').textContent = perMin > 0 ? `${fmt(perMin)}/min` : '';
+    const n = S.stockCount(g), v = S.stockValue(g);
+    $('stock').textContent = fmt(n); $('stockv').textContent = n ? `worth ${fmt(v)}` : '';
+    const sell = $('sell'); sell.disabled = !n; sell.classList.toggle('hot', n > 0 && !E.level(g, 'seller'));
+    sell.style.display = E.level(g, 'seller') ? 'none' : '';
+    // shop rows
+    const pc = E.pigCost(g);
+    this.setRow('pig', { name: `Truffle pig (${g.pigs.length})`, sub: g.pigs.length ? 'Sniffs, digs, brings truffles back' : 'Finds and digs truffles for you', cost: pc, can: g.coins >= pc, done: g.pigs.length >= E.PIG.max });
+    for (const kind of Object.keys(E.TREES)) {
+      const T = E.TREES[kind], unlocked = S.unlockedTrees(g).includes(kind), free = S.plantable(g, kind).length, c = E.treeCost(g, kind);
+      const count = g.trees.filter(t => t.kind === kind).length;
+      this.setRow('tree-' + kind, { hidden: !unlocked, name: `Plant ${T.name.toLowerCase()} (${count})`,
+        sub: free ? `${E.TRUFFLES[T.truffle].name}s · ${fmt(E.priceOf(g, T.truffle))} each` : `No room: buy ${F.BIOMES[T.biome].name.toLowerCase()} land`, cost: c, can: free && g.coins >= c });
+    }
+    const lc = E.landCost(g), buyable = F.buyablePlots(g.plots).length;
+    this.setRow('land', { name: 'More land', sub: buyable ? 'Click a sign on the map' : 'All land is yours', cost: lc, can: buyable && g.coins >= lc, done: !buyable });
+    for (const k of E.UPGRADE_ORDER) {
+      const U = E.UPGRADES[k], l = E.level(g, k), c = E.upgradeCost(g, k), max = E.maxed(g, k);
+      const show = (k === 'trowel') || g.pigs.length > 0 || g.stats.earned > 60;
+      this.setRow('up-' + k, { hidden: !show || (k === 'seller' && g.stats.earned < 100), name: `${U.name}${l ? ' ' + roman(l) : ''}`,
+        sub: max ? U.show(U.value(l)) : `${U.show(U.value(l))} → ${U.show(U.value(l + 1))}`, cost: c, can: g.coins >= c, done: max });
+    }
+    this.updateHint();
+  }
+  updateHint() {
+    const g = this.game, s = g.stats;
+    let h = '';
+    if (s.byHand === 0) h = 'Click a <b>truffle</b> poking out under the oak to dig it up';
+    else if (s.sold === 0) h = 'Click the <b>cart</b> (or Sell) to sell your truffles';
+    else if (!g.pigs.length) h = `Save up <b>${fmt(E.pigCost(g))}</b> coins for your first <b>truffle pig</b>`;
+    else if (s.petted === 0 && g.time > 0) h = 'Click a pig to <b>pet</b> it: a happy pig trots faster and never eats a truffle';
+    else if (Object.keys(g.plots).length === 1 && g.trees.length >= 2) h = 'Buy <b>land</b>: click a sign on the edge of your farm';
+    this.hint.innerHTML = h; this.hint.style.opacity = h ? 1 : 0;
+  }
+  earned(v) { this.earn.push({ t: this.game.time, v }); }
+  toast(html) {
+    const t = el('div', 'toast', html); this.toasts.append(t);
+    setTimeout(() => t.classList.add('out'), 2600); setTimeout(() => t.remove(), 3200);
+  }
+  // floating text at a screen position (projected by the caller)
+  float(x, y, html, cls = '') {
+    const f = el('div', 'float ' + cls, html); f.style.left = x + 'px'; f.style.top = y + 'px'; this.floats.append(f);
+    setTimeout(() => f.remove(), 1400);
+  }
+  // price tags over the land-for-sale signs: list of { x, y, key } in screen px, and whether you can afford it
+  landTags(list, cost, can) {
+    this.tags ||= [];
+    list.forEach((p, i) => {
+      const e = this.tags[i] || (this.tags[i] = Object.assign(el('div', 'tag'), { onclick: null }));
+      if (!e.parentNode) this.root.append(e);
+      e.style.display = p.behind ? 'none' : ''; e.style.left = p.x + 'px'; e.style.top = p.y + 'px';
+      e.innerHTML = `🪙 ${fmt(cost)}`; e.classList.toggle('can', can);
+    });
+    for (let i = list.length; i < this.tags.length; i++) this.tags[i].style.display = 'none';
+  }
+  flash(id) { const r = this.rows.get(id); if (r) { r.classList.remove('flash'); void r.offsetWidth; r.classList.add('flash'); } }
+}
+const roman = n => ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'][n] || n;

@@ -2,10 +2,10 @@
 import * as B from '@babylonjs/core';
 
 export const LOOK = {
-  sunDir: new B.Vector3(-0.55, -0.42, 0.72).normalize(),  // low sun from the north-east-ish: long shadows, warm light
+  sunDir: new B.Vector3(-0.5, -0.7, 0.55).normalize(),  // low sun from the north-east-ish: long shadows, warm light
   sun: new B.Color3(1.0, 0.86, 0.66), sunI: 2.6,
   sky: new B.Color3(0.62, 0.72, 0.86), ground: new B.Color3(0.42, 0.34, 0.26), hemiI: 1.25,
-  fog: new B.Color3(0.93, 0.80, 0.68), fogDensity: 0.0075,
+  fog: new B.Color3(0.93, 0.80, 0.68), fogDensity: 0.006,
   skyTop: new B.Color3(0.36, 0.55, 0.82), skyHorizon: new B.Color3(0.99, 0.84, 0.66),
 };
 
@@ -18,32 +18,39 @@ export function createScene(canvas) {
   scene.skipPointerMovePicking = true;
   scene.fogMode = B.Scene.FOGMODE_EXP2; scene.fogColor = LOOK.fog; scene.fogDensity = LOOK.fogDensity;
 
-  const cam = new B.UniversalCamera('cam', new B.Vector3(0, 2, 0), scene);
-  cam.minZ = 0.05; cam.maxZ = 900; cam.fov = 1.05; cam.inputs.clear();
+  // diorama camera: right-drag orbits, wheel zooms, WASD / middle-drag pans (left click is for playing)
+  const cam = new B.ArcRotateCamera('cam', Math.PI / 2 + 0.45, 0.88, 19, new B.Vector3(0, 0, 0), scene);
+  cam.minZ = 0.3; cam.maxZ = 900; cam.fov = 0.72;
+  cam.lowerBetaLimit = 0.45; cam.upperBetaLimit = 1.22; cam.lowerRadiusLimit = 9; cam.upperRadiusLimit = 70;
+  cam.wheelDeltaPercentage = 0.01; cam.inertia = 0.82; cam.panningInertia = 0.82;
+  cam.attachControl(canvas, true);
+  cam.inputs.attached.pointers.buttons = [1, 2]; cam.inputs.attached.pointers._panningMouseButton = 1; cam.panningSensibility = 60;
+  cam.inputs.remove(cam.inputs.attached.keyboard);
 
   // the hemisphere light first and the sun second: the toon shader reads the last light's `shadow` (toon.js)
   const hemi = new B.HemisphericLight('sky', new B.Vector3(0, 1, 0), scene);
   hemi.diffuse = LOOK.sky; hemi.groundColor = LOOK.ground; hemi.intensity = LOOK.hemiI; hemi.specular = B.Color3.Black();
   const sun = new B.DirectionalLight('sun', LOOK.sunDir.clone(), scene);
   sun.diffuse = LOOK.sun; sun.intensity = LOOK.sunI; sun.specular = B.Color3.Black();
-  sun.position = LOOK.sunDir.scale(-80);
+  sun.position = LOOK.sunDir.scale(-90);
   scene.metadata = { lights: { sun, hemi }, time: 0 };
 
-  const shadows = new B.CascadedShadowGenerator(2048, sun);
-  shadows.numCascades = 3; shadows.shadowMaxZ = 120; shadows.lambda = 0.85;
-  shadows.stabilizeCascades = true; shadows.usePercentageCloserFiltering = true; shadows.filteringQuality = B.ShadowGenerator.QUALITY_MEDIUM;
-  shadows.bias = 0.004; shadows.normalBias = 0.02; shadows.darkness = 0; shadows.autoCalcDepthBounds = false;
-  shadows.splitFrustum();
+  // one shadow map over the whole farm (a diorama: everything is in view at once)
+  sun.autoUpdateExtends = false; sun.shadowMinZ = 1; sun.shadowMaxZ = 200;
+  sun.orthoLeft = -40; sun.orthoRight = 40; sun.orthoTop = 40; sun.orthoBottom = -40;
+  const shadows = new B.ShadowGenerator(4096, sun);
+  shadows.usePercentageCloserFiltering = true; shadows.filteringQuality = B.ShadowGenerator.QUALITY_MEDIUM;
+  shadows.bias = 0.0015; shadows.normalBias = 0.015; shadows.darkness = 0;
 
   makeSky(scene);
 
   const pipe = new B.DefaultRenderingPipeline('pipe', true, scene, [cam]);
   pipe.fxaaEnabled = true; pipe.samples = 4;
-  pipe.bloomEnabled = true; pipe.bloomThreshold = 0.82; pipe.bloomWeight = 0.35; pipe.bloomKernel = 48; pipe.bloomScale = 0.5;
+  pipe.bloomEnabled = true; pipe.bloomThreshold = 0.92; pipe.bloomWeight = 0.35; pipe.bloomKernel = 48; pipe.bloomScale = 0.5;
   pipe.imageProcessingEnabled = true;
   const ip = pipe.imageProcessing;
   ip.toneMappingEnabled = true; ip.toneMappingType = B.ImageProcessingConfiguration.TONEMAPPING_ACES;
-  ip.exposure = 1.05; ip.contrast = 1.12;
+  ip.exposure = 1.25; ip.contrast = 1.08;
   ip.vignetteEnabled = true; ip.vignetteWeight = 1.6; ip.vignetteColor = new B.Color4(0.25, 0.12, 0.05, 0); ip.vignetteCameraFov = 0.6;
 
   return { engine, scene, cam, sun, hemi, shadows, pipe };

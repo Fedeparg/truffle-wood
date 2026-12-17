@@ -13,7 +13,7 @@ export const TREES = {
   hazel:  { name: 'Hazel', truffle: 'burgundy', grow: 150, ripen: 45, spots: 4, base: 6000, growth: 1.28, biome: 'hills' },
 };
 
-export const PIG = { base: 20, growth: 1.26, max: 40 };
+export const PIG = { base: 18, growth: 1.26, max: 40 };
 export const LAND = { base: 40, growth: 1.55 };
 
 // global upgrades: value(level) is the stat; show(v) the shop text

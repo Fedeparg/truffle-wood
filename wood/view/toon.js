@@ -5,7 +5,7 @@ import * as B from '@babylonjs/core';
 import { rng, noise2 } from '../core/rng.js';
 
 export const INK = new B.Color3(0.11, 0.07, 0.07);
-export const TOON = { gain: 0.42, shadowDark: 0.38 }; // shadowDark: how much sun is left inside shadows
+export const TOON = { gain: 0.5, shadowDark: 0.45 }; // shadowDark: how much sun is left inside shadows
 
 const hex = h => [((h >> 16) & 255) / 255, ((h >> 8) & 255) / 255, (h & 255) / 255];
 const toLin = v => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);

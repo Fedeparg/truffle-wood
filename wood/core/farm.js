@@ -3,7 +3,7 @@
 
 export const PLOT = 8;          // plot side (m)
 export const GRID = 3;          // plots go from -GRID to GRID on each axis
-export const CART = { x: 0, z: 2.6 };
+export const CART = { x: -0.6, z: 3.1 };
 
 export const key = (px, pz) => `${px},${pz}`;
 export const parse = k => k.split(',').map(Number);
@@ -52,3 +52,18 @@ export function buyablePlots(plots) {
   }
   return [...out];
 }
+
+// ground height: a gentle meadow, a shallow stream on the east, hills rising in the north, and a forest bank past the grid
+import { fbm, smoothstep } from './rng.js';
+export const STREAM_X = 1.5 * PLOT - 0.4;
+export const streamX = z => STREAM_X + Math.sin(z / 7) * 0.8;
+export function heightAt(x, z) {
+  let h = fbm(x / 18, z / 18, 3) * 0.35;
+  h += smoothstep(-1.4 * PLOT, -2.4 * PLOT, z) * 2.2;                 // the hills
+  const sd = Math.abs(x - streamX(z));
+  h -= smoothstep(1.6, 0.4, sd) * 0.45;                               // the stream bed
+  const edge = Math.max(Math.abs(x), Math.abs(z)) - (GRID + 0.5) * PLOT;
+  if (edge > 0) h += (Math.min(edge, 30) * 0.12 + fbm(x / 7, z / 7, 9) * Math.min(edge, 6) * 0.15) * smoothstep(1.5, 5, sd);
+  return h;
+}
+export const STREAM_Y = -0.28;
