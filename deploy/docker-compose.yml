@@ -1,6 +1,6 @@
 # Truffle Pigs on the NAS. Builds ONE exact commit, chosen by the owner: nothing deploys by itself
 # (no watchers, no webhooks; PRs are disabled on the repo). Deploy from the Mac with: tools/deploy-truferos.sh
-# Nginx Proxy Manager forwards truferos.fpardo.net -> <NAS ip>:8090
+# Nginx Proxy Manager forwards truferos.fpardo.net -> 192.168.1.199:8090. The chosen commit is kept in .env next to this file.
 services:
   truferos:
     build: https://github.com/Fedeparg/truffle-wood.git#${TRUFEROS_REF:?set TRUFEROS_REF to the commit to deploy}
@@ -8,3 +8,6 @@ services:
     container_name: truferos
     ports: ["8090:80"]
     restart: unless-stopped
+    labels:
+      net.unraid.docker.managed: 'composeman'
+      net.unraid.docker.webui: 'https://truferos.fpardo.net/'
